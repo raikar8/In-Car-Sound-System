@@ -1,0 +1,9 @@
+# Virtual installation: 2-way front, coax rear doors. No center, subwoofer, heights or headrests.
+vehicle: ../vehicles/generic-sedan.yaml
+modules:
+  FL_DOOR_LOW: ../modules/woofer-165.json
+  FL_PILLAR: ../modules/tweeter-25.json
+  FR_DOOR_LOW: ../modules/woofer-165.json
+  FR_PILLAR: ../modules/tweeter-25.json
+  RL_DOOR: ../modules/coax-165.json
+  RR_DOOR: ../modules/coax-165.json

@@ -1,0 +1,24 @@
+{
+  "schema": "ics.module/1",
+  "id": "7ac72db5-6fbd-5c49-b899-99023864e0ed",
+  "vendor": "ICS Reference",
+  "model": "FR-90",
+  "hwRev": "A",
+  "fwVersion": "0.1.0",
+  "kind": "fullrange",
+  "drivers": 1,
+  "band": {
+    "fMinHz": 130,
+    "fMaxHz": 18000,
+    "ref": "-6dB, after layer-1 correction"
+  },
+  "hpMinHz": 120,
+  "lpMaxHz": null,
+  "sensitivityDb": 87,
+  "powerW": 50,
+  "impedanceOhm": 4,
+  "latencySamples": 24,
+  "acousticOffsetMm": 8,
+  "directivity": "wide",
+  "signature": "ed25519:EXAMPLE-NOT-A-REAL-SIGNATURE"
+}

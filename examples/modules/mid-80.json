@@ -1,0 +1,24 @@
+{
+  "schema": "ics.module/1",
+  "id": "02c8ca02-9d0d-5c3c-a3e2-d10e5c87b87a",
+  "vendor": "ICS Reference",
+  "model": "MD-80",
+  "hwRev": "A",
+  "fwVersion": "0.1.0",
+  "kind": "midrange",
+  "drivers": 1,
+  "band": {
+    "fMinHz": 180,
+    "fMaxHz": 9000,
+    "ref": "-6dB, after layer-1 correction"
+  },
+  "hpMinHz": 150,
+  "lpMaxHz": null,
+  "sensitivityDb": 88,
+  "powerW": 50,
+  "impedanceOhm": 4,
+  "latencySamples": 24,
+  "acousticOffsetMm": 10,
+  "directivity": "wide",
+  "signature": "ed25519:EXAMPLE-NOT-A-REAL-SIGNATURE"
+}

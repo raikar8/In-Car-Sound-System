@@ -1,0 +1,24 @@
+{
+  "schema": "ics.module/1",
+  "id": "9e433ddf-4482-5698-85cf-f73146f7e067",
+  "vendor": "ICS Reference",
+  "model": "TW-25",
+  "hwRev": "A",
+  "fwVersion": "0.1.0",
+  "kind": "tweeter",
+  "drivers": 1,
+  "band": {
+    "fMinHz": 1500,
+    "fMaxHz": 20000,
+    "ref": "-6dB, after layer-1 correction"
+  },
+  "hpMinHz": 1600,
+  "lpMaxHz": null,
+  "sensitivityDb": 91,
+  "powerW": 40,
+  "impedanceOhm": 4,
+  "latencySamples": 24,
+  "acousticOffsetMm": 3,
+  "directivity": "wide",
+  "signature": "ed25519:EXAMPLE-NOT-A-REAL-SIGNATURE"
+}

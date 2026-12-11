@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/raikar8/In-Car-Sound-System/spec/module-descriptor.schema.json",
+  "title": "Speaker module descriptor",
+  "description": "What a speaker module reports about itself to the hub. Stored on the module (CBOR on hardware, JSON in simulation). Frequencies in Hz, levels in dB, latency in samples at 48 kHz.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "id", "vendor", "model", "hwRev", "kind", "band",
+    "hpMinHz", "sensitivityDb", "powerW", "latencySamples", "acousticOffsetMm"
+  ],
+  "properties": {
+    "schema": { "const": "ics.module/1" },
+    "id": {
+      "description": "Unique serial identity of this physical module (UUID).",
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "vendor": { "type": "string", "minLength": 1 },
+    "model": { "type": "string", "minLength": 1 },
+    "hwRev": { "type": "string", "minLength": 1 },
+    "fwVersion": { "type": "string" },
+    "kind": {
+      "enum": ["subwoofer", "woofer", "midrange", "tweeter", "fullrange", "coax2way"]
+    },
+    "drivers": { "type": "integer", "minimum": 1 },
+    "band": {
+      "description": "Usable band after the module's own (layer 1) correction, -6 dB points on axis.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fMinHz", "fMaxHz"],
+      "properties": {
+        "fMinHz": { "type": "number", "minimum": 5, "maximum": 20000 },
+        "fMaxHz": { "type": "number", "minimum": 20, "maximum": 40000 },
+        "ref": { "type": "string" }
+      }
+    },
+    "hpMinHz": {
+      "description": "Lowest safe high-pass corner at rated power. The hub never high-passes this module lower.",
+      "type": "number", "minimum": 5
+    },
+    "lpMaxHz": {
+      "description": "Highest usable low-pass corner (subwoofers, woofers); null if not limited.",
+      "type": ["number", "null"], "minimum": 20
+    },
+    "sensitivityDb": {
+      "description": "dB SPL at 1 W / 1 m equivalent, after layer 1 correction.",
+      "type": "number", "minimum": 60, "maximum": 120
+    },
+    "maxSplDb": { "type": "number", "minimum": 60, "maximum": 150 },
+    "powerW": { "type": "number", "exclusiveMinimum": 0 },
+    "impedanceOhm": { "type": "number", "exclusiveMinimum": 0 },
+    "latencySamples": {
+      "description": "Module-internal processing latency at 48 kHz; the hub compensates it in the delay stage.",
+      "type": "integer", "minimum": 0, "maximum": 4800
+    },
+    "acousticOffsetMm": {
+      "description": "Acoustic-centre offset behind the mounting face; added to the path length.",
+      "type": "number", "minimum": -200, "maximum": 500
+    },
+    "directivity": { "enum": ["wide", "medium", "narrow"] },
+    "protection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "thermalLimitC": { "type": "number" },
+        "xmaxMm": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "signature": {
+      "description": "Manufacturer signature over the descriptor. Unsigned modules run in generic (conservative) mode.",
+      "type": "string",
+      "pattern": "^ed25519:.+$"
+    }
+  }
+}

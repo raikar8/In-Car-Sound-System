@@ -1,0 +1,24 @@
+{
+  "schema": "ics.module/1",
+  "id": "2f45a86c-7edd-5c9a-8385-91e42e97c000",
+  "vendor": "ICS Reference",
+  "model": "FR-50HR",
+  "hwRev": "A",
+  "fwVersion": "0.1.0",
+  "kind": "fullrange",
+  "drivers": 1,
+  "band": {
+    "fMinHz": 220,
+    "fMaxHz": 18000,
+    "ref": "-6dB, after layer-1 correction"
+  },
+  "hpMinHz": 200,
+  "lpMaxHz": null,
+  "sensitivityDb": 84,
+  "powerW": 15,
+  "impedanceOhm": 4,
+  "latencySamples": 24,
+  "acousticOffsetMm": 5,
+  "directivity": "wide",
+  "signature": "ed25519:EXAMPLE-NOT-A-REAL-SIGNATURE"
+}

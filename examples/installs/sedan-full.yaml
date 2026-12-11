@@ -1,0 +1,23 @@
+# Virtual installation: every slot populated. Paths are relative to this file.
+vehicle: ../vehicles/generic-sedan.yaml
+modules:
+  FL_DOOR_LOW: ../modules/woofer-165.json
+  FL_DASH_MID: ../modules/mid-80.json
+  FL_PILLAR: ../modules/tweeter-25.json
+  FR_DOOR_LOW: ../modules/woofer-165.json
+  FR_DASH_MID: ../modules/mid-80.json
+  FR_PILLAR: ../modules/tweeter-25.json
+  CENTER_DASH: ../modules/center-90.json
+  RL_DOOR: ../modules/coax-165.json
+  RR_DOOR: ../modules/coax-165.json
+  DECK_L: ../modules/coax-165.json
+  DECK_R: ../modules/coax-165.json
+  ROOF_FL: ../modules/height-100.json
+  ROOF_FR: ../modules/height-100.json
+  ROOF_RL: ../modules/height-100.json
+  ROOF_RR: ../modules/height-100.json
+  HEADREST_DRIVER_L: ../modules/headrest-50.json
+  HEADREST_DRIVER_R: ../modules/headrest-50.json
+  HEADREST_PASSENGER_L: ../modules/headrest-50.json
+  HEADREST_PASSENGER_R: ../modules/headrest-50.json
+  SUB_TRUNK: ../modules/sub-250.json

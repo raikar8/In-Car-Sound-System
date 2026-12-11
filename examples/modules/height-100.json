@@ -1,0 +1,24 @@
+{
+  "schema": "ics.module/1",
+  "id": "1fd81b70-adfb-5305-af4f-961ef93e0164",
+  "vendor": "ICS Reference",
+  "model": "CX-100H",
+  "hwRev": "A",
+  "fwVersion": "0.1.0",
+  "kind": "coax2way",
+  "drivers": 2,
+  "band": {
+    "fMinHz": 110,
+    "fMaxHz": 20000,
+    "ref": "-6dB, after layer-1 correction"
+  },
+  "hpMinHz": 100,
+  "lpMaxHz": null,
+  "sensitivityDb": 86,
+  "powerW": 40,
+  "impedanceOhm": 4,
+  "latencySamples": 24,
+  "acousticOffsetMm": 12,
+  "directivity": "wide",
+  "signature": "ed25519:EXAMPLE-NOT-A-REAL-SIGNATURE"
+}

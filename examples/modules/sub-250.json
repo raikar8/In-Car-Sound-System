@@ -1,0 +1,24 @@
+{
+  "schema": "ics.module/1",
+  "id": "9e5def83-2dff-5f4a-86e7-be895aa7f57f",
+  "vendor": "ICS Reference",
+  "model": "SUB-250",
+  "hwRev": "A",
+  "fwVersion": "0.1.0",
+  "kind": "subwoofer",
+  "drivers": 1,
+  "band": {
+    "fMinHz": 25,
+    "fMaxHz": 200,
+    "ref": "-6dB, after layer-1 correction"
+  },
+  "hpMinHz": 22,
+  "lpMaxHz": 200,
+  "sensitivityDb": 87,
+  "powerW": 300,
+  "impedanceOhm": 2,
+  "latencySamples": 24,
+  "acousticOffsetMm": 40,
+  "directivity": "narrow",
+  "signature": "ed25519:EXAMPLE-NOT-A-REAL-SIGNATURE"
+}

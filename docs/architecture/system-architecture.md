@@ -301,6 +301,11 @@ else:                 fc = geometric centre of the gap; warn "band gap: response
 | Subwoofer present | Each group's lowest module is high-passed at `max(80 Hz, its hpMinHz)`. Everything below goes to the sub(s) together with LFE. |
 | No subwoofer | Each group's lowest module is high-passed at its own `hpMinHz` (protection). No bass redirection. |
 | Multiple subwoofers | All subs receive the bass sum; calibration jointly optimizes their delays and gains across seats (§6). |
+| Small speakers (low edge > 150 Hz, e.g. headrests) | Bass below their high-pass goes to the same-side front door group, not the sub (it would be localizable there). This also applies without a sub. |
+
+The LFE channel itself is band-limited to `min(120 Hz, sub lpMaxHz)` on its input; redirected bass is already low-passed.
+
+**Phase matching (added in Phase 0):** an LR crossover's LP + HP equals an allpass. So every path into a sum gets the same allpass chain. In a group with crossovers xo₀ < xo₁ < …, tier *i* gets HP at every crossover below it, LP at its own upper crossover, and allpasses for the crossovers above it. A group that redirects bass also applies its target group's full allpass chain to its own outputs. With this, every channel sums to within ~0.5 dB in simulation (residual from protection high-passes); without it the dips reached ~4.5 dB.
 
 ### 5.5 Virtual channels and fold-down
 
@@ -315,7 +320,7 @@ The Topology Engine maps virtual channels to present groups. When a group is mis
 | Center (C) | → FL and FR at −3 dB each (phantom center) |
 | Heights (TFL/TFR/TBL/TBR) | → surrounds (SL/SR, then BL/BR) at −3 dB; ambience is never discarded |
 | Rear surrounds (BL/BR) | → SL/SR, else → FL/FR at −6 dB |
-| Headrest pair | → nearest surround on the same side |
+| Headrest pair | Not rendered at all: headrest content is derived from the rest of the bed, so folding it back would duplicate it |
 | Tweeter in a group | The group's mid/coax runs to its own `fMaxHz`; warn "reduced HF extension" |
 
 The result is a sparse **routing matrix** `virtual[N] → group[M]` that the Graph Builder compiles directly.
@@ -464,8 +469,9 @@ docs/
 spec/
   module-descriptor.schema.json         ← module descriptor contract
   vehicle-profile.schema.json           ← vehicle profile contract
-core/                                   ← control plane (Python): registry, topology, calibration, tune store
-engine/                                 ← audio plane (C++): real-time graph executor
-sim/                                    ← virtual modules, cabin simulation
-tests/
+core/                                   ← control plane (Python): registry, topology, tune, graph builder, sim, tests
+examples/                               ← virtual modules, vehicle profiles, virtual installations
+engine/                                 ← audio plane (C++): real-time graph executor (Phase 1)
 ```
+
+**Phase 0 progress:** done: descriptor and vehicle schemas, registry, topology engine, phase matching, safe default tune, DSP graph builder, frequency-domain graph simulation, CLI, tests. Next: simulated cabin impulse responses and the calibration solver.

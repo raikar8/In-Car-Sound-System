@@ -1,0 +1,24 @@
+{
+  "schema": "ics.module/1",
+  "id": "ad926e96-ae61-5fab-8d9c-8c61725b6ab0",
+  "vendor": "ICS Reference",
+  "model": "CX-165",
+  "hwRev": "A",
+  "fwVersion": "0.1.0",
+  "kind": "coax2way",
+  "drivers": 2,
+  "band": {
+    "fMinHz": 50,
+    "fMaxHz": 20000,
+    "ref": "-6dB, after layer-1 correction"
+  },
+  "hpMinHz": 45,
+  "lpMaxHz": null,
+  "sensitivityDb": 89,
+  "powerW": 80,
+  "impedanceOhm": 4,
+  "latencySamples": 24,
+  "acousticOffsetMm": 20,
+  "directivity": "medium",
+  "signature": "ed25519:EXAMPLE-NOT-A-REAL-SIGNATURE"
+}

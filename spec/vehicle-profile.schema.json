@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/raikar8/In-Car-Sound-System/spec/vehicle-profile.schema.json",
+  "title": "Vehicle profile",
+  "description": "Cabin geometry for one vehicle model: seats, speaker slots and listening presets. Coordinates in metres: x forward, y right, z up, from an arbitrary cabin origin.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "vehicle", "seats", "slots", "presets"],
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "group": {
+      "description": "Virtual channel this slot belongs to. Modules sharing a group form one logical speaker.",
+      "type": "string",
+      "pattern": "^(FL|FR|C|LFE|SL|SR|BL|BR|TFL|TFR|TBL|TBR|HR_[A-Za-z0-9]+_[LR])$"
+    },
+    "kind": {
+      "enum": ["subwoofer", "woofer", "midrange", "tweeter", "fullrange", "coax2way"]
+    }
+  },
+  "properties": {
+    "schema": { "const": "ics.vehicle/1" },
+    "vehicle": { "type": "string", "minLength": 1 },
+    "seats": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[A-Za-z0-9]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ear", "row", "side"],
+        "properties": {
+          "ear": { "$ref": "#/$defs/vec3", "description": "Centre of the head (between the ears) for a typical occupant." },
+          "row": { "enum": ["front", "rear"] },
+          "side": { "enum": ["left", "right", "center"] }
+        }
+      }
+    },
+    "slots": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[A-Z0-9_]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pos", "group"],
+        "properties": {
+          "pos": { "$ref": "#/$defs/vec3" },
+          "group": { "$ref": "#/$defs/group" },
+          "allowedKinds": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/kind" },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        }
+      }
+    },
+    "presets": {
+      "description": "Listening presets: which seats delays and levels are optimized for.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" },
+        "minItems": 1,
+        "uniqueItems": true
+      }
+    }
+  }
+}

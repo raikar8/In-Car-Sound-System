@@ -1,0 +1,24 @@
+{
+  "schema": "ics.module/1",
+  "id": "d58dc41f-fe2f-5135-8869-14f891176c4d",
+  "vendor": "ICS Reference",
+  "model": "WF-165",
+  "hwRev": "A",
+  "fwVersion": "0.1.0",
+  "kind": "woofer",
+  "drivers": 1,
+  "band": {
+    "fMinHz": 45,
+    "fMaxHz": 5000,
+    "ref": "-6dB, after layer-1 correction"
+  },
+  "hpMinHz": 40,
+  "lpMaxHz": null,
+  "sensitivityDb": 89,
+  "powerW": 100,
+  "impedanceOhm": 4,
+  "latencySamples": 24,
+  "acousticOffsetMm": 25,
+  "directivity": "medium",
+  "signature": "ed25519:EXAMPLE-NOT-A-REAL-SIGNATURE"
+}
