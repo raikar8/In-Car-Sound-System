@@ -4,7 +4,9 @@ Runs locally: audio to the default (or chosen) output device through the binaura
 and a web UI on http://127.0.0.1:<port>. The server binds to localhost only.
 
 API (JSON):
-  GET  /api/state            installation, seats, slots, modules, presets, settings, issues
+  GET  /api/state            installation, seats, slots, modules, presets, settings, issues,
+                             headroom, level match, blind test (labels only while it runs)
+  GET  /api/live             the latest live frame: meters, ears, DSP load, driver protection
   GET  /api/static           pink-noise seat analysis for the current tune/preset/channels
   GET  /api/response         1/12-octave frequency response at every seat, A and B tunes
   GET  /api/eq               every speaker's filters: crossover, cabin EQ, preset EQ, tone, total
@@ -12,7 +14,8 @@ API (JSON):
   GET  /api/stream           server-sent events: meters + live seat analysis (~6 per second)
   POST /api/control          {"action": ..., ...}: seat, preset, tune, volume, mute, source,
                              solo, tone, tuneEdit, manualBase, target, saveTune, loadTune,
-                             attach, detach, headYaw
+                             attach, detach, headYaw, match, blindStart, blindPlay, blindAnswer,
+                             blindStop
 """
 
 from __future__ import annotations
@@ -37,6 +40,8 @@ from .engine.processor import protection_warnings
 from .engine.runtime import Engine, FileSource, SilenceSource, TestSignal
 from .graph import _bq
 from .hub import Hub
+from .listening import BlindTest
+from .loudness import ear_spectra, match_offsets, seat_loudness
 from .manual import ManualTune
 from .sim import _stages_response, channel_to_outputs
 
@@ -66,9 +71,14 @@ class App:
         self.last_error = ""
         self.rev = 0                 # bumped on every change; windows reload state when it moves
         self._lock = threading.RLock()
+        self.match = True            # level-match A/B/C at the listening seat
+        self.blind: BlindTest | None = None
+        self._ears: dict[tuple, tuple] = {}
+        self._levels_cache: dict[tuple, dict[str, float]] = {}
 
         self.engine = Engine(graph, self.preset, volume_db=volume_db)
         self.engine.set_source(self._make_source(self.source_desc))
+        self._engage(graph)
         self.renderer = BinauralRenderer(st.irs, self.seat, block=self.engine.block)
         self.analyzer = SeatAnalyzer(st.vehicle, st.measurements, self.target.db) if st.measurements else None
         self.backend = HeadphoneOutput(self.engine, self.renderer, device) if audio else VirtualClock(self.engine, self.renderer)
@@ -111,12 +121,58 @@ class App:
     def _tone_key(self) -> tuple:
         return (tuple(sorted(self.tone.items())), json.dumps(self.manual.as_dict(), sort_keys=True))
 
+    # ---- level matching -------------------------------------------------------------------------
+
+    def _match_channels(self) -> tuple[tuple[str, ...], bool]:
+        """Matching signal: pink noise on the test signal's channels; FL+FR for music."""
+        src = self.source_desc
+        if src.get("kind") in ("pink", "sine"):
+            return tuple(src.get("channels", ("FL", "FR"))), bool(src.get("correlated"))
+        return ("FL", "FR"), False
+
+    def levels(self) -> dict[str, float]:
+        """K-weighted loudness of every tune at the listening seat (dB, relative), with pre-gain."""
+        st = self.hub.state
+        channels, corr = self._match_channels()
+        key = (id(st), self.seat, self.preset, channels, corr, self._tone_key())
+        if key not in self._levels_cache:
+            irs = st.irs.get(self.seat)
+            if not irs:
+                return {}
+            ek = (id(st), self.seat)
+            if ek not in self._ears:
+                self._ears = {ek: ear_spectra(irs)}
+            f, ears = self._ears[ek]
+            out = {}
+            for tune in self._tunes():
+                g = self._graph(tune)
+                if self.preset not in g["presets"]:
+                    continue
+                from .engine.dynamics import headroom
+                pre = headroom(g, self.preset).pregain_db
+                out[tune] = seat_loudness(g, self.preset, f, ears, channels, corr, pre)
+            self._levels_cache = {key: out}
+        return self._levels_cache[key]
+
+    def _trim(self, tune: str) -> float:
+        if not (self.match or self.blind):
+            return 0.0
+        return match_offsets(self.levels()).get(tune, 0.0)
+
+    def _engage(self, graph: dict[str, Any] | None = None) -> None:
+        """Swap the engine to the current tune and preset, with its level-match trim (cross-faded)."""
+        self.engine.swap(graph or self._graph(self.tune), self.preset, trim_db=self._trim(self.tune))
+
+    def _no_blind(self, what: str) -> None:
+        if self.blind and not self.blind.done:
+            raise ValueError(f"finish or stop the blind test before you {what}")
+
     def _try_graph(self, change) -> None:
         """Apply a change to tone/manual state, swap to the new graph, or roll back if it is refused."""
         old_tone, old_manual = dict(self.tone), ManualTune.from_dict(self.manual.as_dict())
         try:
             change()
-            self.engine.swap(self._graph(self.tune), self.preset)        # protection-checked
+            self._engage()                                               # protection-checked
         except Exception:
             self.tone, self.manual = old_tone, old_manual
             raise
@@ -150,13 +206,38 @@ class App:
                 self.renderer.set_seat(self.seat)
                 if cmd.get("followPreset", True) and self.seat in self.engine.graph["presets"]:
                     self._set_preset(self.seat)
+                else:
+                    self._engage()                 # the match is measured at the new seat
             elif action == "preset":
                 self._set_preset(cmd["preset"])
             elif action == "tune":
+                self._no_blind("switch tunes by name")
                 if cmd["tune"] not in self._tunes():
                     raise ValueError(f"tune {cmd['tune']!r} not available")
                 self.tune = cmd["tune"]
-                self.engine.swap(self._graph(self.tune), self.preset)
+                self._engage()
+            elif action == "match":
+                self.match = bool(cmd["on"])
+                self._engage()
+            elif action == "blindStart":
+                tunes = [t for t in cmd.get("tunes", []) if t in self._tunes()]
+                self.blind = BlindTest(str(cmd.get("mode", "preference")), tunes, int(cmd.get("trials", 8)))
+                self.tune = self.blind.tune_for(self.blind.playing)
+                self._engage()
+            elif action == "blindPlay":
+                if not self.blind or self.blind.done:
+                    raise ValueError("no blind test running")
+                self.tune = self.blind.tune_for(str(cmd["label"]))
+                self._engage()
+            elif action == "blindAnswer":
+                if not self.blind:
+                    raise ValueError("no blind test running")
+                self.blind.answer(str(cmd["choice"]))
+                if not self.blind.done:
+                    self.tune = self.blind.tune_for(self.blind.playing)
+                    self._engage()
+            elif action == "blindStop":
+                self.blind = None
             elif action == "volume":
                 self.engine.volume_db = float(np.clip(cmd["db"], -60, 0))
             elif action == "mute":
@@ -164,6 +245,7 @@ class App:
             elif action == "source":
                 self.source_desc = {k: v for k, v in cmd.items() if k != "action"}
                 self.engine.set_source(self._make_source(self.source_desc))
+                self._engage()
             elif action == "tone":
                 def change():
                     for k in ("bassDb", "trebleDb"):
@@ -171,16 +253,19 @@ class App:
                             self.tone[k] = float(np.clip(cmd[k], -6, 6))
                 self._try_graph(change)
             elif action == "tuneEdit":
+                self._no_blind("edit a tune")
                 # Editing always means listening to the edit: switch to the manual tune.
                 self.tune = "manual"
                 self._try_graph(lambda: self.manual.apply_op(cmd["slot"], cmd["op"], cmd))
             elif action == "manualBase":
+                self._no_blind("change the base tune")
                 if cmd["base"] not in st.graphs:
                     raise ValueError(f"tune {cmd['base']!r} not available")
                 self._try_graph(lambda: setattr(self.manual, "base", cmd["base"]))
             elif action == "saveTune":
                 return {"ok": True, "path": str(self._save_tune(str(cmd.get("name") or "tune")))}
             elif action == "loadTune":
+                self._no_blind("load a tune")
                 data = json.loads((self.tunes_dir / f"{_safe_name(cmd['name'])}.json").read_text(encoding="utf-8"))
                 self.tune = "manual"
                 self._try_graph(lambda: (setattr(self, "manual", ManualTune.from_dict(data["manual"])),
@@ -203,7 +288,7 @@ class App:
         if preset not in self.engine.graph["presets"]:
             raise ValueError(f"unknown preset {preset!r}")
         self.preset = preset
-        self.engine.swap(self.engine.graph, preset)
+        self._engage(self.engine.graph)
 
     def _apply_solo(self) -> None:
         ids = self.engine.output_ids
@@ -242,7 +327,9 @@ class App:
                 graph = self._graph(self.tune)
                 if self.preset not in graph["presets"]:
                     self.preset = graph["presets"][-1]
-                self.engine.swap(graph, self.preset)
+                self.blind = None                  # the tunes changed under the test
+                self._levels_cache.clear()
+                self._engage(graph)
                 self.renderer.update(st.irs, self.seat)
                 self.analyzer = SeatAnalyzer(st.vehicle, st.measurements, self.target.db) if st.measurements else None
                 self._static_cache.clear()
@@ -270,7 +357,23 @@ class App:
 
     # ---- views -----------------------------------------------------------------------------------
 
+    def _headroom_view(self) -> dict[str, Any]:
+        h = self.engine.headroom
+        return {"pregainDb": h.pregain_db, "peakGainDb": h.peak_gain_db, "worstOutput": h.worst_output,
+                "worstCase": h.worst_case, "allCorrelatedDb": h.all_correlated_db, "perOutput": h.per_output_db,
+                "trimDb": round(self.engine.trim_db, 2)}
+
+    def _headroom_notes(self) -> list[dict[str, str]]:
+        h = self.engine.headroom
+        if h.pregain_db > -3:
+            return []
+        return [{"level": "info", "code": "headroom", "where": h.worst_output,
+                 "message": f"input turned down {-h.pregain_db:.1f} dB: {h.worst_output} gets +{h.peak_gain_db:.1f} dB "
+                            f"({h.worst_case}). EQ boosts and bass sums cost maximum loudness, not clean sound."}]
+
     def state(self) -> dict[str, Any]:
+        hidden = bool(self.blind and not self.blind.done)
+        levels = self.levels()
         st = self.hub.state
         v = st.vehicle
         graph = st.graphs.get(self.tune, st.graphs["default"])
@@ -315,11 +418,17 @@ class App:
                                     if f.get("role") != "manual-eq"]}
                         for o in self._graph(self.tune)["outputs"]],
             "channels": graph["virtualChannels"],
-            "settings": {"seat": self.seat, "preset": self.preset, "tune": self.tune, "volumeDb": self.engine.volume_db,
+            "settings": {"seat": self.seat, "preset": self.preset, "tune": "hidden" if hidden else self.tune,
+                         "volumeDb": self.engine.volume_db,
                          "muted": self.engine.muted, "source": self.source_desc, "solo": sorted(self.solo),
                          "mutedOutputs": sorted(self.muted), "tone": self.tone, "headYaw": self.hub.head.yaw_deg},
             "issues": [{"level": i.level, "code": i.code, "message": i.message, "where": i.where} for i in st.issues]
-                      + protection_warnings(self.engine.graph),
+                      + protection_warnings(self.engine.graph) + ([] if hidden else self._headroom_notes()),
+            "match": {"on": self.match or bool(self.blind),
+                      "levels": {} if hidden else {t: round(float(v), 2) for t, v in levels.items()},
+                      "offsets": {} if hidden else {t: float(v) for t, v in match_offsets(levels).items()}},
+            "headroom": None if hidden else self._headroom_view(),
+            "blind": None if not self.blind else self.blind.public(),
             "metrics": [] if not cal else [{"preset": p, "seat": s, **m} for (p, s), m in cal.metrics.items()],
             "topologyHash": st.topology.hash,
             "audio": {"backend": type(self.backend).__name__, "note": self.audio_note},
@@ -470,6 +579,10 @@ class App:
                         "meters": meters,
                         "ears": [round(x, 1) for x in self.renderer.ear_peak_dbfs],
                         "cpu": round(self.engine.cpu_load * 100, 1),
+                        "protection": {oid[2:]: {"gr": p.gain_reduction_db, "x": p.excursion_mm, "xmax": p.xmax_mm,
+                                                 "coil": p.coil_load, "magnet": p.magnet_load, "thermalDb": p.thermal_db,
+                                                 "events": p.limiting}
+                                       for oid, p in self.engine.protection().items()},
                         "xruns": self.backend.xruns,
                         "busy": self.busy,
                         "rev": self.rev,
@@ -511,6 +624,8 @@ def make_handler(app: App):
             path = urlparse(self.path).path
             if path == "/api/state":
                 return self._json(app.state())
+            if path == "/api/live":
+                return self._json(app.live())
             if path == "/api/static":
                 return self._json(app.static_view())
             if path == "/api/response":

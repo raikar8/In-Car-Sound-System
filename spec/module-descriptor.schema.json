@@ -60,11 +60,18 @@
     },
     "directivity": { "enum": ["wide", "medium", "narrow"] },
     "protection": {
+      "description": "Driver limits for the hub's dynamic protection. Measured per model (e.g. Klippel LSI); missing values fall back to conservative defaults per kind.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "thermalLimitC": { "type": "number" },
-        "xmaxMm": { "type": "number", "exclusiveMinimum": 0 }
+        "thermalLimitC": { "description": "Maximum voice-coil temperature.", "type": "number" },
+        "xmaxMm": { "description": "Linear excursion limit (one way, peak).", "type": "number", "exclusiveMinimum": 0 },
+        "fsHz": { "description": "Resonance of the driver in its enclosure (closed box or door).", "type": "number", "exclusiveMinimum": 0 },
+        "qtc": { "description": "Total Q of the driver in its enclosure.", "type": "number", "exclusiveMinimum": 0 },
+        "excursionMmAtFullScale": { "description": "Peak excursion for a full-scale signal well below fsHz (the stiffness-controlled plateau).", "type": "number", "exclusiveMinimum": 0 },
+        "ampPowerW": { "description": "Power the module's amplifier delivers for a full-scale sine.", "type": "number", "exclusiveMinimum": 0 },
+        "tauCoilS": { "description": "Thermal time constant of the voice coil.", "type": "number", "exclusiveMinimum": 0 },
+        "tauMagnetS": { "description": "Thermal time constant of the magnet and frame.", "type": "number", "exclusiveMinimum": 0 }
       }
     },
     "signature": {

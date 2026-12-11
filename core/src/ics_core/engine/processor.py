@@ -10,8 +10,8 @@ Per block, in graph order:
   g:* -> g:* edges in busOrder (bass redirects; edges that share filters are filtered once)
   g:* -> o:* band filters, cabin EQ, preset EQ, polarity, gain, delay
 
-All filters are biquad cascades run with scipy's sosfilt, one call per signal path, with
-state carried between blocks.
+All filters are biquad cascades (scipy's sosfilt kernel, see fastfilt.py), one call per signal
+path, with state carried between blocks.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
-from scipy.signal import sosfilt
+
+from .fastfilt import new_state, sosfilt_rows
 
 GRAPH_SCHEMA = "ics.graph/1"
 
@@ -43,13 +44,13 @@ class _Chain:
     zi: np.ndarray = field(init=False)
 
     def __post_init__(self) -> None:
-        self.zi = np.zeros((len(self.sos), 2))
+        self.sos = np.ascontiguousarray(self.sos, dtype=np.float64)
+        self.zi = new_state(1, len(self.sos))
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         if not len(self.sos):
             return x
-        y, self.zi = sosfilt(self.sos, x, zi=self.zi)
-        return y
+        return sosfilt_rows(self.sos, x[None], self.zi)[0]
 
 
 class _Delay:
@@ -84,8 +85,8 @@ class GraphProcessor:
         self.output_ids: list[str] = [o["id"] for o in graph["outputs"]]
 
         master = _sos(graph["master"]["filters"])
-        self._master_sos = master
-        self._master_zi = np.zeros((len(master), len(self.channels), 2))
+        self._master_sos = np.ascontiguousarray(master, dtype=np.float64)
+        self._master_zi = new_state(len(self.channels), len(master))
 
         self._in_edges = []
         for e in graph["edges"]:
@@ -123,7 +124,7 @@ class GraphProcessor:
             raise ValueError(f"expected {len(self.channels)} input channels, got {x.shape[0]}")
         n = x.shape[1]
         if len(self._master_sos):
-            x, self._master_zi = sosfilt(self._master_sos, x, axis=-1, zi=self._master_zi)
+            x = sosfilt_rows(self._master_sos, x, self._master_zi)
 
         bus: dict[str, np.ndarray] = {}
         for ch, dst, gain, chain in self._in_edges:

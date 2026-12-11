@@ -11,7 +11,8 @@ Areas:
 - system:    localization, analysis and maps agree with the models they summarise.
 
 Thresholds are engineering choices, not standards; each says where it comes from.
-References: [ISO3382], [Schroeder1965], [Linkwitz1976], [Woodworth1938], [Litovsky1999].
+References: [ISO3382], [Schroeder1965], [Linkwitz1976], [Woodworth1938], [Litovsky1999],
+[ITU-R-BS1770], [ITU-R-BS1116], [Klippel], [Toole2018].
 """
 
 from __future__ import annotations
@@ -624,3 +625,196 @@ def _map(ctx):
             diffs.extend(np.abs(mine - ref))
     mean, mx = float(np.mean(diffs)), float(np.max(diffs))
     return mean <= 1.0 and mx <= 2.5, round(mean, 2), f"max {mx:.2f} dB over 3 speakers × 6 bands × 4 seats"
+
+
+# ---- gain staging, driver protection and fair listening ---------------------------------------
+
+def _boosted(g: dict[str, Any]) -> dict[str, Any]:
+    """A deliberately hot tune: +6 dB bass and treble tone, plus a +9 dB, Q 2 boost at 45 Hz on the lowest driver."""
+    from ..dsp import high_shelf, low_shelf
+    from ..graph import _bq
+    from ..manual import ManualTune
+    order = ("subwoofer", "woofer", "coax2way", "fullrange", "midrange", "tweeter")
+    sub = min(g["outputs"], key=lambda o: order.index(o["module"]["kind"]))["slot"]
+    m = ManualTune()
+    m.apply_op(sub, "addFilter", {"kind": "peak", "fcHz": 45, "q": 2, "gainDb": 9, "enabled": True})
+    h = m.apply(g)
+    fs = h["sampleRate"]
+    tone = [{"type": "low-shelf", "role": "tone", "fcHz": 100, "gainDb": 6, "biquads": [_bq(low_shelf(100, 6, fs))]},
+            {"type": "high-shelf", "role": "tone", "fcHz": 8000, "gainDb": 6, "biquads": [_bq(high_shelf(8000, 6, fs))]}]
+    return dict(h, master={"filters": h["master"]["filters"] + tone})
+
+
+@check("gain-staging", "engine", "Gain staging: no path through any tune can overload the DSP", "worst path after pre-gain ≤ 0 dB",
+       "dB worst", "EQ boosts, the bass target and bass summed into a subwoofer all add gain; a full-scale input "
+       "must still fit. The input is scaled once so the loudest path just reaches full scale.", slow=True)
+def _gainstage(ctx):
+    from ..engine.dynamics import PREGAIN_MIN_DB, headroom
+    worst, notes = -99.0, []
+    for name in ("sedan-basic", "sedan-full"):
+        st = ctx.hub(name).state
+        for tune, g in [("default", st.graphs["default"]), ("calibrated", st.graphs["calibrated"]),
+                        ("boosted", _boosted(st.graphs["calibrated"]))]:
+            for preset in g["presets"]:
+                h = headroom(g, preset)
+                after = h.peak_gain_db + h.pregain_db
+                if h.pregain_db <= PREGAIN_MIN_DB:
+                    after = 0.0                    # clamped: the peak limiter takes the rest
+                worst = max(worst, after)
+            notes.append(f"{name}/{tune} {h.pregain_db:+.1f}")
+    return worst <= 0.01, round(worst, 2), "input gain (preset all): " + ", ".join(notes)
+
+
+@check("peak-limiter", "engine", "Speaker limiter: ceiling holds, below it nothing changes", "peak ≤ −1.5 dBFS; bit-exact below",
+       "dBFS", "A look-ahead limiter turns overloads down before they reach the amplifier, instead of clipping "
+       "them into harsh distortion; when nothing is too loud it must be a plain delay.")
+def _peaklim(ctx):
+    from ..engine.dynamics import PEAK_CEILING_DBFS, OutputDynamics
+    rng = np.random.default_rng(7)
+    dyn = OutputDynamics(48000, 512)
+    outs = [{"id": f"o:{k}", "module": {"kind": "tweeter", "powerW": 1e9, "protection": {}}} for k in range(4)]
+    dyn.configure(outs)
+    blocks = []
+    for b in range(200):
+        x = 0.3 * rng.standard_normal((4, 512))
+        if b % 7 == 3:
+            x[:, rng.integers(0, 512)] *= 12        # sharp transients up to ~+20 dBFS
+        blocks.append(x)
+    y = np.concatenate([dyn.process(x) for x in blocks], axis=1)
+    peak = 20 * np.log10(np.max(np.abs(y)))
+    quiet = OutputDynamics(48000, 512)
+    quiet.configure(outs)
+    xq = [0.1 * rng.standard_normal((4, 512)) for _ in range(20)]
+    yq = np.concatenate([quiet.process(x) for x in xq], axis=1)
+    L = quiet.L
+    exact = np.array_equal(yq[:, L:], np.concatenate(xq, axis=1)[:, :-L])
+    ok = peak <= PEAK_CEILING_DBFS + 1e-9 and exact
+    return ok, round(float(peak), 3), f"noise with transients to +20 dBFS; quiet noise delayed {L} samples, bit-exact: {exact}"
+
+
+def _excursion_true(eng, oid: str, y: np.ndarray) -> tuple[float, float]:
+    from scipy.signal import sosfilt
+
+    from ..engine.dynamics import excursion_sos
+    o = next(o for o in eng.graph["outputs"] if o["id"] == oid)
+    p = o["module"]["protection"]
+    x = sosfilt(excursion_sos(p["fsHz"], p["qtc"], eng.fs), y) * p["excursionMmAtFullScale"]
+    return float(np.max(np.abs(x[eng.fs // 10:]))), p["xmaxMm"]
+
+
+@check("excursion", "engine", "Woofers and subwoofers stay within Xmax", "true excursion ≤ Xmax; no reduction at −20 dBFS",
+       "% of Xmax", "Past Xmax a cone's motor and suspension go non-linear: distortion rises steeply, then the "
+       "driver is damaged. Bass boosts make this the first limit a car system hits [Klippel].", slow=True)
+def _excursion(ctx):
+    from ..engine.runtime import Engine, TestSignal, render_offline
+    g = _boosted(_graph(ctx))
+    worst, notes = 0.0, []
+    for f in (20, 30, 45, 70):
+        eng = Engine(g, "all", volume_db=0)
+        eng.set_source(TestSignal("sine", ("FL", "FR"), level_dbfs=-3.01, freq_hz=f))
+        ids, y = render_offline(eng, 1.5)
+        for oid in ids:
+            o = next(o for o in eng.graph["outputs"] if o["id"] == oid)
+            if not (o["module"].get("protection") or {}).get("xmaxMm") or o["module"]["kind"] == "tweeter":
+                continue
+            xm, xmax = _excursion_true(eng, oid, y[ids.index(oid)])
+            worst = max(worst, xm / xmax)
+        sub = next(i for i in ids if "SUB" in i)
+        notes.append(f"{f} Hz sub {eng.protection()[sub].gain_reduction_db:.1f} dB GR")
+    eng = Engine(_graph(ctx), "all", volume_db=0)
+    eng.set_source(TestSignal("sine", ("FL", "FR"), level_dbfs=-20, freq_hz=30))
+    render_offline(eng, 1.0)
+    quiet = max(p.gain_reduction_db for p in eng.protection().values())
+    ok = worst <= 1.0 and quiet < 0.01
+    return ok, round(worst * 100, 1), "full-scale sines on FL+FR, boosted tune: " + ", ".join(notes) + f"; at −20 dBFS max GR {quiet:.2f} dB"
+
+
+@check("thermal", "engine", "Drivers stay within their power rating", "long-term power ≤ 1.05× rating; short-term ≤ 2×",
+       "× rating", "A voice coil heats in seconds and the magnet in minutes; sustained power above the rating "
+       "burns the coil even when every peak is clean.")
+def _thermal(ctx):
+    from ..engine.dynamics import OutputDynamics
+    from ..engine.runtime import TestSignal
+    rated, amp = 15.0, 600.0                                  # an amplifier far too big for the driver
+    dyn = OutputDynamics(48000, 512)
+    dyn.configure([{"id": "o:W", "module": {"kind": "woofer", "powerW": rated,
+                                            "protection": {"ratedPowerW": rated, "ampPowerW": amp, "tauCoilS": 4, "tauMagnetS": 40}}}])
+    sig = TestSignal("pink", ("X",), level_dbfs=-14, seed=3)    # ~3x the rating unprotected; peaks stay clear of the limiter
+    n_blocks = int(240 * 48000 / 512)
+    p = np.empty(n_blocks)
+    for b in range(n_blocks):
+        y = dyn.process(sig.read(512)["X"][None])
+        p[b] = amp * 2 * float(np.mean(y ** 2))
+    per_s = 48000 // 512
+    tail = p[-60 * per_s:].mean() / rated                 # last minute: magnet time scale
+    a = math.exp(-1 / (4 * per_s))                        # coil temperature rise ~ power through its own time constant
+    from scipy.signal import lfilter
+    short = float(np.max(lfilter([1 - a], [1, -a], p))) / rated
+    raw = amp * 2 * 10 ** (-14 / 10) / rated
+    ok = tail <= 1.05 and short <= 2.0 * 1.05
+    final = dyn.status()["o:W"].thermal_db
+    return ok, round(float(tail), 3), f"input {raw:.1f}× rating for 4 min; coil (4 s) peak {short:.2f}×, final reduction {final:.1f} dB"
+
+
+@check("level-match", "system", "A/B/C comparisons are level-matched at the ears", "K-weighted ear loudness within ±0.5 dB",
+       "dB spread", "A version that is only 0.5–1 dB louder is reliably preferred, so unmatched A/B tests reward "
+       "loudness, not quality [Toole2018]. Measured by rendering through the engine and the head model [ITU-R-BS1770].",
+       slow=True)
+def _levelmatch(ctx):
+    from scipy.signal import lfilter
+
+    from ..engine.auralizer import BinauralRenderer
+    from ..engine.dynamics import headroom
+    from ..engine.runtime import Engine, TestSignal
+    from ..loudness import _K1, _K2, ear_spectra, match_offsets, seat_loudness
+    st = ctx.hub().state
+    seat, preset = "driver", "driver"
+    tunes = {"default": st.graphs["default"], "calibrated": st.graphs["calibrated"], "boosted": _boosted(st.graphs["calibrated"])}
+    f, ears = ear_spectra(st.irs[seat])
+    levels = {t: seat_loudness(g, preset, f, ears, ("FL", "FR"), False, headroom(g, preset).pregain_db) for t, g in tunes.items()}
+    off = match_offsets(levels)
+    measured = {}
+    for t, g in tunes.items():
+        eng = Engine(g, preset, volume_db=-12)
+        eng.swap(trim_db=off[t])
+        eng.set_source(TestSignal("pink", ("FL", "FR"), level_dbfs=-20, seed=11))
+        ren = BinauralRenderer(st.irs, seat, block=eng.block)
+        out = []
+        for i in range(1240):                       # ~13 s: bass loudness needs time to average
+            ids, y = eng.render()
+            e = ren.process(ids, y)
+            if i >= 40:
+                out.append(e)
+        e = np.concatenate(out, axis=1)
+        k = lfilter(*_K2, lfilter(*_K1, e, axis=1), axis=1)
+        measured[t] = 10 * np.log10(np.sum(np.mean(k ** 2, axis=1)))
+    spread = max(measured.values()) - min(measured.values())
+    before = {t: v - off[t] for t, v in measured.items()}       # the trim is a pure gain
+    raw = max(before.values()) - min(before.values())
+    return spread <= 0.5, round(float(spread), 2), f"unmatched spread {raw:.1f} dB; offsets " + ", ".join(f"{t} {v:+.1f}" for t, v in off.items())
+
+
+@check("abx-stats", "system", "Blind-test statistics are exact and do not flatter guessing", "exact binomial p; guessers pass ≤ 5%",
+       "% false passes", "A listening test is only evidence if chance is accounted for: 7 of 10 right happens 17% of "
+       "the time by guessing. The verdict must only claim a difference when guessing would rarely do as well [ITU-R-BS1116].")
+def _abxstats(ctx):
+    import random
+
+    from ..listening import BlindTest, binomial_p, needed_for_significance
+    exact = abs(binomial_p(9, 10) - 11 / 1024) < 1e-12 and abs(binomial_p(7, 10) - 176 / 1024) < 1e-12
+    table = needed_for_significance(10) == 9 and needed_for_significance(16) == 12 and needed_for_significance(20) == 15
+    rng = random.Random(5)
+    passes, sims = 0, 3000
+    for _ in range(sims):
+        bt = BlindTest("abx", ["default", "calibrated"], 16, seed=rng.randrange(1 << 30))
+        while not bt.done:
+            bt.answer(rng.choice("AB"))
+        passes += bt.result()["p"] < 0.05
+    rate = 100 * passes / sims
+    perfect = BlindTest("abx", ["default", "calibrated"], 16, seed=1)
+    while not perfect.done:
+        perfect.answer(perfect.tune_for("X") == perfect.tunes[0] and "A" or "B")
+    detects = perfect.result()["p"] < 0.001
+    ok = exact and table and rate <= 5.0 and detects
+    best = perfect.result()["p"]
+    return ok, round(rate, 2), f"exact p for 9/10 and 7/10: {exact}; criteria 9/10, 12/16, 15/20: {table}; a perfect listener scores p = {best}"

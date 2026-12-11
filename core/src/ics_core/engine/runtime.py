@@ -10,7 +10,12 @@ Bench safety, in this order:
 - Graph and preset changes cross-fade (default 60 ms) instead of switching abruptly, so a
   topology change cannot produce a click or a burst through a tweeter.
 - Volume changes ramp per block. Mute ramps to silence.
-- A per-output limiter holds every output below -1 dBFS; clips are counted for the monitor.
+- Gain staging: the input is scaled by the graph's worst-case gain, so EQ boosts and bass sums
+  cannot overload the DSP, and a cut-only tune is not needlessly quiet (engine/dynamics.py).
+- Per output: a 2 ms look-ahead limiter (sample peak -1.5 dBFS and predicted cone excursion
+  below 95% of xmax) and a thermal limiter (power vs the driver's rating over its coil and
+  magnet time constants). A soft clipper at -1 dBFS stays as the last backstop; its
+  activations are counted as clips.
 - Start-up begins muted and fades in.
 """
 
@@ -25,6 +30,8 @@ from typing import Any, Protocol
 import numpy as np
 from scipy.signal import butter, resample_poly, sosfilt, tf2sos
 
+from .dynamics import Headroom, OutputDynamics, OutputStatus, headroom
+from .fastfilt import new_state, sosfilt_rows
 from .processor import GraphError, GraphProcessor, check_protection
 
 LIMIT_DBFS = -1.0
@@ -67,7 +74,8 @@ class TestSignal:
         impulse[0] = 1.0
         self._pink_norm = 1.0 / float(np.sqrt(np.sum(sosfilt(self._pink_sos, impulse) ** 2)))
         n_streams = 1 if correlated else len(self.channels)
-        self._zi = np.zeros((len(self._pink_sos), n_streams, 2))
+        self._pink_sos = np.ascontiguousarray(self._pink_sos, dtype=np.float64)
+        self._zi = new_state(n_streams, len(self._pink_sos))
 
     def read(self, n: int) -> dict[str, np.ndarray]:
         if self.kind == "silence":
@@ -77,8 +85,8 @@ class TestSignal:
             self._phase = float((t[-1] + 2 * np.pi * self.freq / self.fs) % (2 * np.pi))
             s = self.gain * np.sqrt(2) * np.sin(t)
             return {ch: s for ch in self.channels}
-        white = self._rng.standard_normal((self._zi.shape[1], n))
-        pink, self._zi = sosfilt(self._pink_sos, white, axis=-1, zi=self._zi)
+        white = self._rng.standard_normal((self._zi.shape[0], n))
+        pink = sosfilt_rows(self._pink_sos, white, self._zi)
         pink *= self.gain * self._pink_norm          # RMS = requested level
         if self.correlated:
             return {ch: pink[0] for ch in self.channels}
@@ -186,7 +194,9 @@ class Engine:
         self.block = block
         self.fs = int(graph["sampleRate"])
         self._lock = threading.Lock()
-        self._proc = self._compile(graph, preset)
+        self.trim_db = 0.0                      # extra input gain (level matching), <= 0
+        self._proc = self._compile(graph, preset, self.trim_db)
+        self.dynamics = OutputDynamics(self.fs, block)
         self._old: GraphProcessor | None = None
         self._fade_pos = 0
         self._fade_len = max(int(crossfade_ms / 1000 * self.fs), 1)
@@ -206,11 +216,22 @@ class Engine:
 
     # -- control (any thread) --
     @staticmethod
-    def _compile(graph: dict[str, Any], preset: str | None) -> GraphProcessor:
+    def _compile(graph: dict[str, Any], preset: str | None, trim_db: float = 0.0) -> GraphProcessor:
         problems = check_protection(graph)
         if problems:
             raise GraphError("graph refused by module protection:\n  " + "\n  ".join(problems))
-        return GraphProcessor(graph, preset)
+        proc = GraphProcessor(graph, preset)
+        proc.headroom = headroom(graph, proc.preset)
+        proc.input_gain = 10 ** ((proc.headroom.pregain_db + min(trim_db, 0.0)) / 20)
+        return proc
+
+    @property
+    def headroom(self) -> Headroom:
+        return self._proc.headroom
+
+    def protection(self) -> dict[str, OutputStatus]:
+        """Per-output limiter, excursion and thermal state (last block)."""
+        return self.dynamics.status()
 
     @property
     def graph(self) -> dict[str, Any]:
@@ -224,12 +245,15 @@ class Engine:
     def output_ids(self) -> list[str]:
         return self._proc.output_ids
 
-    def swap(self, graph: dict[str, Any] | None = None, preset: str | None = None) -> None:
-        """Cross-fade to a new graph and/or preset. Compiles and checks before touching audio."""
+    def swap(self, graph: dict[str, Any] | None = None, preset: str | None = None,
+             trim_db: float | None = None) -> None:
+        """Cross-fade to a new graph, preset and/or input trim. Compiles and checks before touching audio."""
         graph = graph or self._proc.graph
         if preset is None or preset not in graph["presets"]:
             preset = self._proc.preset if self._proc.preset in graph["presets"] else None
-        new = self._compile(graph, preset)
+        trim = self.trim_db if trim_db is None else float(trim_db)
+        new = self._compile(graph, preset, trim)
+        self.trim_db = trim
         with self._lock:
             self._old, self._proc, self._fade_pos = self._proc, new, 0
             for oid in new.output_ids:
@@ -273,6 +297,13 @@ class Engine:
                 x[i] = s
         return x
 
+    @staticmethod
+    def _outputs_of(proc: GraphProcessor, ids: list[str]) -> list[dict[str, Any]]:
+        by_id = getattr(proc, "_by_id", None)
+        if by_id is None:
+            by_id = proc._by_id = {o["id"]: o for o in proc.graph["outputs"]}
+        return [by_id[oid] for oid in ids]
+
     def render(self, n: int | None = None) -> tuple[list[str], np.ndarray]:
         """Produce the next n samples for every current output. Returns (output ids, (n_out, n))."""
         t0 = time.perf_counter()
@@ -281,13 +312,13 @@ class Engine:
             proc, old, source = self._proc, self._old, self.source
             fade_pos = self._fade_pos
         sig = source.read(n)
-        y = proc.process(self._inputs(proc, sig, n))
+        y = proc.process(self._inputs(proc, sig, n) * proc.input_gain)
         ids = proc.output_ids
         if old is not None:
             fade_in = np.clip((fade_pos + np.arange(n)) / self._fade_len, 0, 1)
             w_in = np.sin(0.5 * np.pi * fade_in)              # equal-power cross-fade
             w_out = np.cos(0.5 * np.pi * fade_in)
-            y_old = old.process(self._inputs(old, sig, n))
+            y_old = old.process(self._inputs(old, sig, n) * old.input_gain)
             y = y * w_in
             for k, oid in enumerate(old.output_ids):
                 if oid in ids:
@@ -305,6 +336,8 @@ class Engine:
                 y[k] *= g_new if g_new == g_old else np.linspace(g_old, g_new, n, endpoint=False)
         self._out_applied = {oid: out_gain.get(oid, 1.0) for oid in ids}
         y = y * self._gain_ramp(n)
+        self.dynamics.configure(self._outputs_of(proc, ids))
+        y = self.dynamics.process(y)
         y, over = soft_limit(y, self._limit)
 
         with self._lock:

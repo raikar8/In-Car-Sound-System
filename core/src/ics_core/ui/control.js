@@ -40,6 +40,7 @@ function render() {
   renderAcoustics();
   renderIssues();
   renderTuning();
+  renderBlind();
 }
 
 function seg(container, items, current, onPick) {
@@ -348,7 +349,8 @@ function renderTuning() {
   const out = S.outputs.find((o) => o.slot === slot);
   if (!out) { panel.append(el("p", { class: "hint", text: "No speakers are playing." })); return; }
   const edit = S.manual.outputs[slot] || { filters: [], trimDb: 0, delayMs: 0, invert: false, crossoverHz: {} };
-  if (S.settings.tune !== "manual") panel.append(el("p", { class: "banner", text: "You are listening to " + S.settings.tune + ". Any edit switches you to C · Your tune." }));
+  if (S.settings.tune === "hidden") panel.append(el("p", { class: "banner", text: "Blind test running: editing is paused until it ends." }));
+  else if (S.settings.tune !== "manual") panel.append(el("p", { class: "banner", text: "You are listening to " + S.settings.tune + ". Any edit switches you to C · Your tune." }));
 
   // Level, delay, polarity.
   const trim = el("input", { type: "range", min: -24, max: 6, step: 0.5, value: edit.trimDb, "aria-label": "Level trim" });
@@ -556,6 +558,76 @@ function renderIssues() {
     ul.append(el("li", {}, el("span", { class: `lvl lvl-${i.level}`, text: i.level }),
       el("span", { text: `${i.where ? i.where + ": " : ""}${i.message}` })));
   }
+}
+
+// ---- listening test ---------------------------------------------------------------------------------
+const blindSetup = { mode: "abx", tunes: ["default", "calibrated"], trials: 10 };
+
+function renderBlind() {
+  const box = clear($("blindBox"));
+  const b = S.blind;
+  const name = (t) => `${TUNE_LABEL[t]} (${({ default: "A", calibrated: "B", manual: "C" })[t]})`;
+  if (!b) {
+    const avail = ["default", "calibrated", "manual"].filter((t) => S.tunes.includes(t));
+    blindSetup.tunes = blindSetup.tunes.filter((t) => avail.includes(t));
+    const modeSeg = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Test type" });
+    seg(modeSeg, [{ value: "abx", label: "ABX: can I hear a difference?" }, { value: "preference", label: "Blind preference: which do I like?" }],
+      blindSetup.mode, (v) => { blindSetup.mode = v; blindSetup.trials = v === "abx" ? 10 : 6; renderBlind(); });
+    const picks = el("div", { style: "display:flex;gap:14px;flex-wrap:wrap" }, ...avail.map((t) => {
+      const cb = el("input", { type: "checkbox", id: `bt-${t}` });
+      cb.checked = blindSetup.tunes.includes(t);
+      cb.addEventListener("change", () => {
+        blindSetup.tunes = cb.checked ? [...new Set([...blindSetup.tunes, t])] : blindSetup.tunes.filter((x) => x !== t);
+        renderBlind();
+      });
+      return el("label", { for: `bt-${t}`, style: "display:flex;gap:6px;align-items:center" }, cb, name(t));
+    }));
+    const trials = el("input", { type: "number", min: 1, max: 40, value: blindSetup.trials, style: "width:64px", "aria-label": "Trials" });
+    trials.addEventListener("change", () => { blindSetup.trials = Math.max(1, Math.min(40, +trials.value || 1)); });
+    const need = blindSetup.mode === "abx" ? 2 : null;
+    const n = blindSetup.tunes.length;
+    const ok = blindSetup.mode === "abx" ? n === 2 : n >= 2 && n <= 3;
+    const start = el("button", { type: "button", class: "primary", text: "Start blind test", disabled: !ok,
+      onclick: () => send({ action: "blindStart", mode: blindSetup.mode, tunes: blindSetup.tunes, trials: blindSetup.trials }) });
+    if (!ok) start.setAttribute("disabled", "");
+    box.append(
+      modeSeg,
+      el("div", { style: "display:flex;gap:18px;align-items:center;flex-wrap:wrap" },
+        el("span", { class: "hint", text: need ? "Compare two tunes:" : "Compare two or three tunes:" }), picks,
+        el("label", { style: "display:flex;gap:6px;align-items:center" }, "Trials", trials), start),
+      el("p", { class: "why", text: blindSetup.mode === "abx"
+        ? "Each trial: listen to A, B and X (X is secretly A or B), then say which one X is. Ten or more trials tell skill from luck. Use pink noise for tonal differences, music you know for everything else."
+        : "Each trial the tunes come back as X, Y, Z in a new random order. Listen, pick the one you prefer. A consistent favourite across trials is a real preference; a random one means they sound alike to you." }),
+      el("p", { class: "why", text: "During the test the tunes are level-matched at your seat and the Monitor is hidden, so neither loudness nor a graph can give the answer away." }));
+    return;
+  }
+  const pct = Math.round((b.answered / b.trials) * 100);
+  box.append(el("div", { class: "progress", role: "progressbar", "aria-valuenow": pct, "aria-valuemin": 0, "aria-valuemax": 100 },
+    el("i", { style: `width:${pct}%` })));
+  if (!b.done) {
+    box.append(
+      el("div", { style: "display:flex;justify-content:space-between;align-items:center" },
+        el("b", { text: `Trial ${b.trial} of ${b.trials}` }),
+        el("button", { type: "button", class: "ghost", text: "Stop test", onclick: () => send({ action: "blindStop" }) })),
+      el("div", { class: "big" }, ...b.labels.map((l) => el("button", { type: "button", "aria-pressed": String(l === b.playing),
+        title: `Listen to ${l} (key ${l})`, text: l, onclick: () => send({ action: "blindPlay", label: l }) }))),
+      b.mode === "abx"
+        ? el("div", { class: "answer", style: "display:flex;gap:8px;align-items:center" }, el("span", { text: "X is the same as:" }),
+            ...["A", "B"].map((l) => el("button", { type: "button", class: "primary", text: l, onclick: () => send({ action: "blindAnswer", choice: l }) })))
+        : el("div", { class: "answer", style: "display:flex;gap:8px;align-items:center" }, el("span", { text: "I prefer:" }),
+            ...b.labels.map((l) => el("button", { type: "button", class: "primary", text: l, onclick: () => send({ action: "blindAnswer", choice: l }) }))),
+      el("p", { class: "why", text: "Switch as often as you like (keys " + b.labels.join(", ") + "). Short loops of the same passage work best." }));
+    return;
+  }
+  const r = b.result;
+  const detail = b.mode === "abx"
+    ? `${r.correct} of ${r.trials} correct · p = ${r.p}${r.needed !== null ? ` · ${r.needed} needed for p < 0.05` : ""}`
+    : Object.entries(r.counts).map(([t, c]) => `${name(t)}: ${c}`).join(" · ") + ` · p = ${r.p}`;
+  box.append(
+    el("div", { class: "verdict", text: r.verdict }),
+    el("div", { class: "hint", text: `${b.mode === "abx" ? `${name(r.tunes[0])} vs ${name(r.tunes[1])}` : "Blind preference"} — ${detail}` }),
+    el("p", { class: "why", text: "p is the chance of doing at least this well by guessing. Below 0.05 is the usual bar; a single test can still be lucky, so repeat on another day." }),
+    el("div", {}, el("button", { type: "button", class: "primary", text: "New test", onclick: () => send({ action: "blindStop" }) })));
 }
 
 // ---- controls -------------------------------------------------------------------------------------

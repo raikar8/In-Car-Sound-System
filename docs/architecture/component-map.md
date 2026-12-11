@@ -29,6 +29,10 @@ flowchart LR
         D5[Your EQ, manual<br/>PEQ · shelves]
         D6[Preset gain · delay · polarity<br/>per seat focus]
         D7[Protection check<br/>filter shape ≥ 12 dB down]
+        D8[Thermal budget · excursion + peak<br/>look-ahead limiter, per speaker<br/><i>engine/dynamics.py</i>]
+    end
+    subgraph GS[Gain staging]
+        G1[Input gain from the worst path<br/>+ level-match trim<br/><i>dynamics.headroom · loudness.py</i>]
     end
     subgraph AMP[Amplifiers + modules]
         E1[Class-D amp channel]
@@ -40,14 +44,25 @@ flowchart LR
         F3[Partitioned convolution<br/>+ soft limiter<br/><i>engine/auralizer.py</i>]
         F4((Headphones))
     end
-    A1 --> B1 --> B2 --> C1 --> D1 --> D2 --> D3 --> D4 --> D5 --> D6
+    A1 --> B1 --> G1 --> B2 --> C1 --> D1 --> D2 --> D3 --> D4 --> D5 --> D6 --> D8
     D7 -. gates every graph swap .- D6
-    D6 --> E1 --> E2
-    D6 --> F1 --> F2 --> F3 --> F4
+    D8 --> E1 --> E2
+    D8 --> F1 --> F2 --> F3 --> F4
 ```
 
 Graph changes (preset, tune, edit) are compiled, protection-checked, then **cross-faded** in
 (`engine/runtime.py: Engine.swap`), so nothing clicks and an unsafe graph never plays.
+
+Two protections work at different time scales:
+- **Static, per graph:** the filter-shape check refuses a crossover that drives a speaker below its
+  range. Gain staging then scales the input so the loudest path through the tune just reaches full
+  scale.
+- **Dynamic, per speaker, while playing** (`engine/dynamics.py`):
+  - **Thermal budget** (seconds to minutes): heat in the voice coil and magnet, from a first-order model.
+  - **Look-ahead limiter** (2 ms): keeps sample peaks under −1.5 dBFS and predicted cone excursion under 90% of Xmax.
+
+**Fair listening** (`loudness.py`, `listening.py`): A/B/C are level-matched at the listener's ears
+(K-weighted, BS.1770), and blind preference and ABX tests keep the tune names on the server.
 
 ## 2. Hardware
 
@@ -97,7 +112,8 @@ flowchart TB
         H[hub.py<br/>orchestrates, caches, re-solves on change]
     end
     subgraph RT[Real-time: engine/]
-        P[processor.py<br/>graph DSP + protection]
+        P[processor.py · fastfilt.py<br/>graph DSP + protection check]
+        DY[dynamics.py<br/>gain staging, limiter,<br/>excursion, thermal]
         RU[runtime.py<br/>sources, cross-fade, meters, taps]
         AU[auralizer.py · binaural.py<br/>headphone rendering]
         IO[audio.py<br/>device or virtual clock]
@@ -110,14 +126,16 @@ flowchart TB
     subgraph UI[App: app.py + ui/]
         SV[HTTP + SSE server<br/>127.0.0.1 only]
         CW[Control window<br/>transport, cabin, modules, tuning bench]
-        MW[Monitor window<br/>RTA, responses, EQ, map, meters]
+        MW[Monitor window<br/>RTA, responses, EQ, map, meters,<br/>gain staging and protection]
+        LT[Listening test<br/>level match · blind preference · ABX<br/><i>loudness.py · listening.py</i>]
     end
     S1 & S2 --> R
     R --> L --> T --> TU --> G
     M --> C --> G
     H --> R & M & C
     G --> MT --> P
-    P --> RU --> AU --> IO
+    P --> DY --> RU --> AU --> IO
+    LT --> RU
     RU --> AY
     G --> AY & FM
     H & RU & AY & FM --> SV --> CW & MW
@@ -128,6 +146,7 @@ flowchart TB
 |---|---|
 | Schemas, registry, topology, graph | `tests/test_schemas.py`, `test_topology.py`, `test_tune_graph.py`, `test_dsp_crossover.py` |
 | Cabin, measurement, calibration | `tests/test_simulation.py`; scorecard: reverb-time, calibration-gain, eq-limits, fault-detection |
-| Engine and protection | `tests/test_manual_tuning.py`; scorecard: engine-vs-model, protection, click-free-switch, limiter, realtime |
+| Engine and protection | `tests/test_manual_tuning.py`, `test_dynamics_listening.py`; scorecard: engine-vs-model, protection, click-free-switch, limiter, realtime, gain-staging, peak-limiter, excursion, thermal |
+| Fair listening | `tests/test_dynamics_listening.py`, `test_app_api.py`; scorecard: level-match, abx-stats |
 | Analysis, map, localization | scorecard: live-vs-predicted, spatial-map, localization, stereo-alignment |
 | App API | `tests/test_app_api.py` |

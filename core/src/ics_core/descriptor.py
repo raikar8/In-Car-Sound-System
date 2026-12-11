@@ -12,6 +12,19 @@ from .schemas import validate
 
 KINDS = ("subwoofer", "woofer", "midrange", "tweeter", "fullrange", "coax2way")
 
+# Conservative driver limits per kind, used when a descriptor does not declare its own (typical
+# car-audio drivers in closed boxes or doors). A real module states measured values [Klippel].
+# xmax: linear excursion (mm, peak); xfs: excursion for full scale below resonance (mm);
+# ampx: amplifier full-scale power as a multiple of the rated power; taus: thermal time constants.
+PROTECTION_DEFAULTS: dict[str, dict[str, float | None]] = {
+    "subwoofer": {"xmaxMm": 10.0, "qtc": 0.71, "xfs": 1.6, "ampx": 1.5, "tauCoilS": 8.0, "tauMagnetS": 120.0},
+    "woofer":    {"xmaxMm": 5.0, "qtc": 0.9, "xfs": 1.5, "ampx": 1.5, "tauCoilS": 5.0, "tauMagnetS": 90.0},
+    "coax2way":  {"xmaxMm": 3.5, "qtc": 0.9, "xfs": 1.4, "ampx": 1.5, "tauCoilS": 4.0, "tauMagnetS": 60.0},
+    "fullrange": {"xmaxMm": 2.0, "qtc": 1.0, "xfs": 1.3, "ampx": 1.5, "tauCoilS": 3.0, "tauMagnetS": 60.0},
+    "midrange":  {"xmaxMm": 1.5, "qtc": 1.0, "xfs": 1.2, "ampx": 1.5, "tauCoilS": 3.0, "tauMagnetS": 60.0},
+    "tweeter":   {"xmaxMm": None, "qtc": 1.0, "xfs": 1.0, "ampx": 1.5, "tauCoilS": 2.0, "tauMagnetS": 40.0},
+}
+
 
 @dataclass(frozen=True)
 class ModuleDescriptor:
@@ -41,6 +54,28 @@ class ModuleDescriptor:
     def model_key(self) -> str:
         """Identity of the model (not the individual unit) used for the topology hash."""
         return f"{self.vendor}|{self.model}|{self.hw_rev}"
+
+    def protection(self) -> dict[str, float | None]:
+        """Driver limits for dynamic protection: declared values, else defaults for the kind.
+
+        Excursion is modelled as a closed-box driver: displacement follows a 2nd-order low-pass
+        at fsHz (Q = qtc), flat at excursionMmAtFullScale below resonance. A tweeter has no
+        excursion model (its high-pass keeps it far above resonance).
+        """
+        d = PROTECTION_DEFAULTS[self.kind]
+        p = dict(self.raw.get("protection") or {})
+        xmax = p.get("xmaxMm", d["xmaxMm"])
+        return {
+            "xmaxMm": xmax,
+            "fsHz": float(p.get("fsHz", self.f_min_hz)),
+            "qtc": float(p.get("qtc", d["qtc"])),
+            "excursionMmAtFullScale": None if xmax is None else float(p.get("excursionMmAtFullScale", d["xfs"] * xmax)),
+            "ratedPowerW": self.power_w,
+            "ampPowerW": float(p.get("ampPowerW", d["ampx"] * self.power_w)),
+            "tauCoilS": float(p.get("tauCoilS", d["tauCoilS"])),
+            "tauMagnetS": float(p.get("tauMagnetS", d["tauMagnetS"])),
+            "declared": sorted(p),
+        }
 
     @property
     def band_center_hz(self) -> float:

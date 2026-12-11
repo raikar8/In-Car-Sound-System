@@ -34,8 +34,8 @@ class _Convolver:
             padded[:, : ir.shape[1]] = ir
             for p in range(self.p):
                 h[p, self.index[oid]] = np.fft.rfft(padded[:, p * n:(p + 1) * n], 2 * n)
-        # Stored as (ear, partition*output, bin) so the accumulation is one contraction.
-        self.h = np.ascontiguousarray(h.transpose(2, 0, 1, 3)).reshape(2, self.p * len(self.ids), n + 1)
+        # Stored as (ear, partition, output, bin): each ring-buffer half is one contraction.
+        self.h = np.ascontiguousarray(h.transpose(2, 0, 1, 3))
         self.fdl = np.zeros((self.p, len(self.ids), n + 1), dtype=np.complex64)
         self.prev = np.zeros((len(self.ids), n), dtype=np.float32)
         self.head = 0
@@ -46,9 +46,12 @@ class _Convolver:
         self.prev = x.astype(np.float32)
         self.head = (self.head - 1) % self.p
         self.fdl[self.head] = np.fft.rfft(frame, axis=1)
-        order = (self.head + np.arange(self.p)) % self.p              # newest first
-        spectra = self.fdl[order].reshape(self.p * len(self.ids), self.n + 1)
-        y = np.einsum("kb,ekb->eb", spectra, self.h)
+        # The newest block sits at `head`; ring slot head+j holds the block delayed by j partitions.
+        # Two contractions over the ring's halves avoid copying it into order every block.
+        k = self.p - self.head
+        y = np.einsum("pkb,epkb->eb", self.fdl[self.head:], self.h[:, :k])
+        if self.head:
+            y += np.einsum("pkb,epkb->eb", self.fdl[:self.head], self.h[:, k:])
         return np.fft.irfft(y, 2 * self.n, axis=1)[:, self.n:]
 
 

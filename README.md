@@ -30,9 +30,14 @@ On the example sedan, the calibrated tune halves the deviation from the target c
 - A real-time DSP engine runs the compiled graph, with click-free cross-fades and a protection check on every change.
 - **ICS Studio**, a headphone app, lets you listen from any seat through a binaural simulation of the cabin. It has two windows: Control (seats, A/B/C tunes, modules, tuning bench with a draggable EQ) and Monitor (live analyzer, per-seat responses, filter curves, spatial maps, meters).
 - Modules can be plugged into any slot, including free mounting points that are located acoustically.
-- `ics-core verify` runs a 19-check scorecard (engine, acoustics, tuning, system) and writes `out/verification.md`.
+- `ics-core verify` runs a 25-check scorecard (engine, acoustics, tuning, system) and writes `out/verification.md`.
 
-**Next:** Phase 2, real hardware on the bench.
+**Phase 1.5 (product DSP basics)** is complete.
+- **Gain staging:** the input is scaled so the loudest path through any tune just reaches full scale.
+- **Driver protection, per speaker:** a 2 ms look-ahead peak limiter, an excursion limiter that keeps woofer cone travel under Xmax (closed-box model), and a thermal budget for voice coil and magnet.
+- **Fair listening:** A/B/C are level-matched at the listener's ears (K-weighted, ITU-R BS.1770), and the app runs blind preference and ABX tests with exact statistics.
+
+**Next:** Phase 2, the self-identifying module bus. It needs an A2B evaluation kit and prototype modules, so it waits for hardware.
 
 ## Quick start
 

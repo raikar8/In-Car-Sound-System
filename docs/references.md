@@ -25,6 +25,8 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 | `locate.py` | Finding a module mounted anywhere from its arrival times (multilateration) | [Kay1993], [Gustafsson2003] |
 | `analysis.py`, `fieldmap.py` | Seat analysis in 1/3-octave bands, precedence, spatial pressure maps | [IEC61260], [Litovsky1999], [Morse1968], [Kuttruff2016], [AllenBerkley1979] |
 | `manual.py`, `engine/processor.py` | Manual tuning layer, protection rule (filter shape, not level) | [Toole2018], [Klippel], [RBJ] |
+| `engine/dynamics.py` | Gain staging, look-ahead peak limiter, excursion (closed-box) and thermal protection | [Small1973], [Klippel], [Giannoulis2012] |
+| `loudness.py`, `listening.py` | Level-matched comparisons, blind preference and ABX tests | [ITU-R-BS1770], [Toole2018], [ITU-R-BS1116], [Clark1982] |
 | `evals/` | Sound-engineering scorecard: reverberation, cues, crossovers, safety | [ISO3382], [Schroeder1965], [Linkwitz1976], [Woodworth1938] |
 | `docs/learn/tuning-guide.md` | Learner's handbook: tuning workflow, placement, evaluation | [Toole2018], [Dennis2015], [Olive2013], [Welti2006], [ITU-R-BS1116], [ITU-R-BS1534], [Tervo2013] |
 | Architecture (`docs/architecture/`) | Bus, module identity, diagnostics, upmix, tuning workflow | [ADI-A2B], [TI-TAS6424], [Klippel], [Logic7], [QuantumLogic], patents below |
@@ -91,6 +93,14 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 - **[ITU-R-BS1116]** Recommendation ITU-R BS.1116-3, *Methods for the subjective assessment of small impairments in audio systems*, 2015.
 - **[ITU-R-BS1534]** Recommendation ITU-R BS.1534-3, *Method for the subjective assessment of intermediate quality level of audio systems (MUSHRA)*, 2015.
   - Both: formal listening-test methods referenced in the handbook's evaluation section.
+- **[ITU-R-BS1770]** Recommendation ITU-R BS.1770-4, *Algorithms to measure audio programme loudness and true-peak audio level*, 2015.
+  - K-weighting (head shelf + RLB high-pass) used to level-match tunes at the listener's ears.
+- **[Clark1982]** D. Clark, "High-resolution subjective testing using a double-blind comparator," *J. Audio Eng. Soc.* 30(5):330–338, 1982.
+  - The ABX method: X is secretly A or B, scored against guessing with the binomial distribution.
+- **[Small1973]** R. H. Small, "Closed-box loudspeaker systems, Part I: Analysis," *J. Audio Eng. Soc.* 20(10):798–808, 1972; Part II: Synthesis, 21(1):11–18, 1973.
+  - Cone displacement of a sealed-box driver as a 2nd-order low-pass at the system resonance (fc, Qtc): the excursion model.
+- **[Giannoulis2012]** D. Giannoulis, M. Massberg, J. D. Reiss, "Digital dynamic range compressor design: a tutorial and analysis," *J. Audio Eng. Soc.* 60(6):399–408, 2012.
+  - Gain-computer, attack/release and look-ahead structure of the per-speaker limiter.
 
 ## Interior materials
 

@@ -148,6 +148,10 @@ export function mountTransport(root, page, { reload }) {
   const vehicle = el("span", { class: "sub", text: "" });
   const seats = el("div", { class: "seg", role: "radiogroup", "aria-label": "Listen from seat" });
   const tunes = el("div", { class: "seg abc", role: "radiogroup", "aria-label": "Tune" });
+  const match = el("button", { type: "button", class: "toggle match", "aria-pressed": "true",
+    title: "Level-match A/B/C at your seat. A louder version always sounds better for a moment, so compare at equal loudness.",
+    text: "= LEVEL" });
+  const matchOut = el("span", { class: "readout small", title: "Trim on the tune you hear, to match the quietest" });
   const source = el("select", { "aria-label": "Source" }, ...SOURCES.map(([v, t]) => el("option", { value: v, text: t })));
   const vol = el("input", { type: "range", min: -60, max: 0, step: 1, "aria-label": "Master volume" });
   const volOut = el("span", { class: "readout" });
@@ -163,7 +167,7 @@ export function mountTransport(root, page, { reload }) {
       el("a", { href: "/", target: "ics-control", "aria-current": page === "control" ? "page" : null, text: "Control" }),
       el("a", { href: "/monitor", target: "ics-monitor", "aria-current": page === "monitor" ? "page" : null, text: "Monitor ↗" })),
     el("div", { class: "tgroup" }, el("span", { class: "label", text: "Seat" }), seats),
-    el("div", { class: "tgroup" }, el("span", { class: "label", text: "Tune" }), tunes),
+    el("div", { class: "tgroup" }, el("span", { class: "label", text: "Tune" }), tunes, match, matchOut),
     el("div", { class: "tgroup" }, el("span", { class: "label", text: "Source" }), source),
     el("div", { class: "tgroup fader" }, el("span", { class: "label", text: "Master" }), vol, volOut, mute),
     el("div", { class: "tgroup ears" }, el("span", { text: "L" }), el("div", { style: "display:flex;gap:4px;align-items:center" }, earL, clipL),
@@ -181,6 +185,7 @@ export function mountTransport(root, page, { reload }) {
     volTimer = setTimeout(() => api("/api/control", { action: "volume", db: +vol.value }), 60);
   });
   mute.addEventListener("click", () => send({ action: "mute", muted: !(S && S.settings.muted) }));
+  match.addEventListener("click", () => send({ action: "match", on: !(S && S.match.on) }));
   source.addEventListener("change", () => {
     const cmd = sourceCommand(source.value, S.channels);
     if (!cmd) { source.value = sourceKey(S.settings.source); return; }
@@ -191,8 +196,14 @@ export function mountTransport(root, page, { reload }) {
     if (!S || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input, select, textarea")) return;
     const n = parseInt(e.key, 10);
     if (n >= 1 && n <= S.seats.length) { send({ action: "seat", seat: S.seats[n - 1].name }); e.preventDefault(); return; }
-    const t = { a: "default", b: "calibrated", c: "manual" }[e.key.toLowerCase()];
-    if (t && S.tunes.includes(t) && !e.shiftKey) { send({ action: "tune", tune: t }); e.preventDefault(); return; }
+    const blind = S.blind && !S.blind.done;
+    if (blind) {
+      const label = e.key.toUpperCase();
+      if (S.blind.labels.includes(label) && !e.shiftKey) { send({ action: "blindPlay", label }); e.preventDefault(); return; }
+    } else {
+      const t = { a: "default", b: "calibrated", c: "manual" }[e.key.toLowerCase()];
+      if (t && S.tunes.includes(t) && !e.shiftKey) { send({ action: "tune", tune: t }); e.preventDefault(); return; }
+    }
     if (e.key === " " && !e.target.matches("button")) { mute.click(); e.preventDefault(); }
   });
 
@@ -206,11 +217,25 @@ export function mountTransport(root, page, { reload }) {
         "aria-pressed": String(st.name === state.settings.seat), "aria-checked": String(st.name === state.settings.seat),
         text: st.name, onclick: () => send({ action: "seat", seat: st.name }) })));
       clear(tunes);
-      for (const t of ["default", "calibrated", "manual"].filter((x) => state.tunes.includes(x))) {
-        tunes.append(el("button", { type: "button", role: "radio", title: `${TUNE_LABEL[t]} (${TUNE_LETTER[t]})`,
-          "aria-pressed": String(t === state.settings.tune), "aria-checked": String(t === state.settings.tune),
-          text: TUNE_LETTER[t], onclick: () => send({ action: "tune", tune: t }) }));
+      const blind = state.blind && !state.blind.done;
+      tunes.classList.toggle("blind", !!blind);
+      if (blind) {
+        for (const label of state.blind.labels) {
+          tunes.append(el("button", { type: "button", role: "radio", title: `Blind ${label} (key ${label})`,
+            "aria-pressed": String(label === state.blind.playing), "aria-checked": String(label === state.blind.playing),
+            text: label, onclick: () => send({ action: "blindPlay", label }) }));
+        }
+      } else {
+        for (const t of ["default", "calibrated", "manual"].filter((x) => state.tunes.includes(x))) {
+          tunes.append(el("button", { type: "button", role: "radio", title: `${TUNE_LABEL[t]} (${TUNE_LETTER[t]})`,
+            "aria-pressed": String(t === state.settings.tune), "aria-checked": String(t === state.settings.tune),
+            text: TUNE_LETTER[t], onclick: () => send({ action: "tune", tune: t }) }));
+        }
       }
+      match.setAttribute("aria-pressed", String(state.match.on));
+      match.disabled = !!state.blind;
+      const off = state.match.offsets?.[state.settings.tune];
+      matchOut.textContent = blind ? "blind" : state.match.on && off !== undefined ? `${off === 0 ? "ref" : fmtDb(off, 1) + " dB"}` : "";
       source.value = sourceKey(state.settings.source);
       if (document.activeElement !== vol) { vol.value = state.settings.volumeDb; volOut.textContent = `${fmtDb(state.settings.volumeDb, 0)} dB`; }
       mute.setAttribute("aria-pressed", String(state.settings.muted));
@@ -230,6 +255,11 @@ export function mountTransport(root, page, { reload }) {
       led(cpu < 50 ? "on-good" : cpu < 80 ? "on-warn" : "on-crit", `DSP ${cpu.toFixed(0)}%`, "Processing time per audio block");
       led(clips ? "on-crit" : "", clips ? `Clip ${clips}` : "Clip", "Any speaker output hit full scale");
       led(frame?.xruns ? "on-warn" : "", `Dropouts ${frame?.xruns || 0}`, "Audio blocks the engine could not deliver in time");
+      const prot = Object.values(frame?.protection || {});
+      const lim = prot.filter((p) => p.gr - (p.thermalDb || 0) > 0.5).length;
+      const hot = prot.filter((p) => p.thermalDb > 0.1).length;
+      led(lim ? "on-warn" : "", lim ? `Limit ${lim}` : "Limit", "Outputs where the peak or excursion limiter is reducing gain right now");
+      led(hot ? "on-crit" : "", hot ? `Thermal ${hot}` : "Thermal", "Outputs turned down to keep a driver within its power rating");
       if (S?.audio?.backend !== "HeadphoneOutput") led("on-warn", "No audio device", S?.audio?.note || "Running on a virtual clock");
       if (frame?.busy || S?.busy) led("on-warn", (frame?.busy || S.busy) + "…");
     },

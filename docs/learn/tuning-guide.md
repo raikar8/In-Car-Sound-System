@@ -83,7 +83,33 @@ above, each speaker's footprint. Engineers see this in FEM/BEM simulations durin
 design phase, or with an array of measurements across the cabin. *In ICS Studio:* Monitor →
 **Spatial map**.
 
-### 2.7 Also used (not yet in ICS Studio)
+### 2.7 Gain staging and driver protection
+
+Every boost in a tune costs headroom. A +6 dB EQ peak, the bass target and the bass of several
+channels summed into one subwoofer all add gain. If the input is at full scale, something must
+give. ICS Studio does what a product DSP does:
+
+- **Gain staging.** It finds the loudest path from any input to any speaker over frequency
+  (including FL + FR in phase into the sub). It then scales the input once, so that path just
+  reaches full scale. A cut-only tune gets unused headroom back; a boosted one is turned down.
+  Balance between speakers is unchanged. *Rule of thumb:* if the input is turned down more than
+  about 6 dB, the tune's boosts are too big.
+- **Peak limiter.** It looks 2 ms ahead and turns a speaker down smoothly before a peak would clip
+  the amplifier, which is far less audible than clipping. Below the ceiling it is a plain delay.
+- **Excursion limiter.** A cone can only travel ±Xmax before its motor and suspension go
+  non-linear [Klippel]. Each woofer's travel is predicted from its box model (a 2nd-order
+  low-pass at the box resonance [Small1973]), and the limiter keeps it under 90% of Xmax. This
+  is the limit a car system hits first when someone turns up the bass.
+- **Thermal budget.** The voice coil heats in seconds and the magnet in minutes. Power above
+  the rating, sustained, burns the coil even if every peak is clean. The heat in each is tracked
+  with its own time constant. The gain is the largest that keeps both within budget: a cold
+  driver may take a burst, a hot one is turned down slowly, so there is no pumping.
+
+On the Monitor, the **Gain staging & protection** card shows all of this per speaker. The
+**Limit** and **Thermal** lights in the top bar show when either is working. A good tune at
+normal volume leaves them idle.
+
+### 2.8 Also used (not yet in ICS Studio)
 - **Waterfall / decay plots:** how long each frequency rings (modal decay).
 - **Distortion (THD) vs frequency** at high level: shows whether a driver is pushed below its
   comfortable range [Klippel].
@@ -198,7 +224,9 @@ are capped at +3 dB, and every graph passes the protection check.
 | Bass consistency | Spread 40–120 Hz across seats | ≤ 6 dB (modes make this hard) | Spatial map, heatmap |
 | Crossover summation | Total minus power sum at each crossover | No dip below −3 dB | Summation chart |
 | Imaging | First arrivals within ~1 ms come from the front pair | Front speakers mark the image | Arrival order |
-| Headroom | Peak per output at the highest volume used | No clips; limiter not engaged | LED meters, ear meters, Clip LED |
+| Headroom | Worst-case path gain through the tune, and peaks per output at the highest volume used | Input turned down ≤ 6 dB; limiter idle in normal listening | Monitor · Gain staging & protection; Limit LED |
+| Excursion | Predicted cone travel against Xmax on loud bass | Under 70% at the loudest normal volume | Monitor · Excursion bars |
+| Thermal load | Power into coil (seconds) and magnet (minutes) against the rating | Under 70% on sustained programme | Monitor · Thermal bars; Thermal LED |
 | Driver safety | High-pass margin below the module's rated minimum | ≥ 12 dB down at half the rating | Enforced; warnings in Notes |
 
 ### 5.2 Listening criteria (what golden ears judge)
@@ -217,9 +245,19 @@ are capped at +3 dB, and every graph passes the protection check.
 
 1. **Measure first:** the multi-mic average at each seat and the numbers in 5.1.
 2. **Listen level-matched** (within about 0.5 dB, measured with pink noise), because a louder
-   version is preferred out of bias, not quality.
-3. **Blind where possible:** switch A/B/C without knowing which is which (have someone else press
-   the keys).
+   version is preferred out of bias, not quality [Toole2018]. In ICS Studio the **= LEVEL**
+   button (on by default) does this at your seat:
+   - it measures each tune's K-weighted loudness at both ears [ITU-R-BS1770]
+   - it turns the louder tunes down to the quietest
+   - the readout next to it shows the trim on the tune you are hearing
+3. **Blind where possible.** The **Listening test** card in the Control window runs two kinds of test:
+   - *Blind preference:* the tunes come back as X, Y, Z in a new random order every trial, and
+     you pick the one you like.
+   - *ABX* [Clark1982]: X is secretly A or B, and you say which. Ten or more trials separate
+     hearing from guessing.
+
+   During a test the tune names never reach the browser, and the Monitor is hidden. The result
+   gives the exact chance of scoring as well by guessing (p). Below 0.05 is the usual bar.
 4. **Use reference tracks you know well** and a fixed vocabulary (tonal balance, image, width,
    height, bass, clarity), and write down scores.
 5. **Repeat** across seats and on another day. Formal methods exist for small differences

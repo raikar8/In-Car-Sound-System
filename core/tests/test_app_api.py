@@ -98,3 +98,43 @@ def test_bad_requests_are_rejected(api):
     for body in ({"action": "tune", "tune": "nope"}, {"action": "no-such-action"}):
         with pytest.raises(urllib.error.HTTPError):
             api("/api/control", body)
+
+
+def test_level_match_trims_louder_tunes(api):
+    api("/api/control", {"action": "match", "on": True})
+    s = api("/api/state")
+    off = s["match"]["offsets"]
+    assert off and min(off.values()) < 0 and max(off.values()) == 0        # quieter tunes are the reference; never boosted
+    api("/api/control", {"action": "tune", "tune": "default"})
+    assert api("/api/state")["headroom"]["trimDb"] == off["default"]
+    api("/api/control", {"action": "match", "on": False})
+    assert api("/api/state")["headroom"]["trimDb"] == 0
+    api("/api/control", {"action": "match", "on": True})
+
+
+def test_blind_test_hides_the_answer_until_it_ends(api):
+    api("/api/control", {"action": "blindStart", "mode": "abx", "tunes": ["default", "calibrated"], "trials": 3})
+    s = api("/api/state")
+    assert s["settings"]["tune"] == "hidden" and s["headroom"] is None
+    assert s["match"]["on"] and not s["match"]["offsets"]
+    assert "default" not in json.dumps(s["blind"]) and "calibrated" not in json.dumps(s["blind"])
+    with pytest.raises(urllib.error.HTTPError):                           # no peeking by name, no edits
+        api("/api/control", {"action": "tune", "tune": "default"})
+    with pytest.raises(urllib.error.HTTPError):
+        api("/api/control", {"action": "tuneEdit", "slot": "FL_DASH_MID", "op": "trim", "db": -1})
+    api("/api/control", {"action": "blindPlay", "label": "X"})
+    for _ in range(3):
+        api("/api/control", {"action": "blindAnswer", "choice": "A"})
+    b = api("/api/state")["blind"]
+    assert b["done"] and b["result"]["tunes"] == ["default", "calibrated"] and 0 < b["result"]["p"] <= 1
+    api("/api/control", {"action": "blindStop"})
+    assert api("/api/state")["blind"] is None
+
+
+def test_live_frame_reports_protection(api):
+    import time
+    time.sleep(0.5)
+    f = api("/api/live")
+    p = f["protection"]["SUB_TRUNK"]
+    assert p["xmax"] == 13 and p["x"] is not None and p["gr"] >= 0
+    assert f["protection"]["FL_PILLAR"]["x"] is None                     # tweeters: no excursion model

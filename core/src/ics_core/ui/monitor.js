@@ -40,7 +40,7 @@ function loadMap() {
   clearTimeout(mapTimer);
   mapTimer = setTimeout(async () => {
     const bands = mapBands();
-    if (!bands.length) return;
+    if (!bands.length || S.settings.tune === "hidden") return;   // blind test: nothing to show
     const id = ++mapReq;
     $("mapSvg").style.opacity = 0.5;                 // hold the previous render while loading
     const q = new URLSearchParams({ band: bands[mapBand], tune: mapTune || S.settings.tune, slot: mapSlot });
@@ -62,7 +62,7 @@ function renderMapControls() {
   const tl = TUNE_LABEL;
   const t = clear($("mapTune"));
   for (const x of S.tunes) t.append(el("option", { value: x, text: tl[x] || x }));
-  t.value = mapTune || S.settings.tune;
+  t.value = mapTune || (S.settings.tune === "hidden" ? "calibrated" : S.settings.tune);
   const sl = clear($("mapSlot"));
   sl.append(el("option", { value: "", text: "All playing" }));
   for (const o of S.slots.filter((x) => x.playing)) sl.append(el("option", { value: o.id, text: `${o.id} only · ${o.module.kind}` }));
@@ -157,6 +157,8 @@ function renderAll() {
   renderHeat();
   renderArrivals();
   renderMeters();
+  renderProtection();
+  renderVeil();
   if (M) renderMap();
 }
 
@@ -546,6 +548,50 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// ---- gain staging and protection ----------------------------------------------------------------------
+const status = (v, warn, crit) => (v >= crit ? "var(--critical)" : v >= warn ? "var(--warning)" : "var(--good)");
+
+function renderProtection() {
+  const h = S.headroom;
+  $("gainSummary").textContent = !h ? "Hidden during the blind test." :
+    `Input ${h.pregainDb >= 0 ? "+" : ""}${h.pregainDb.toFixed(1)} dB · loudest path ${h.worstOutput} ` +
+    `${h.peakGainDb >= 0 ? "+" : ""}${h.peakGainDb.toFixed(1)} dB (${h.worstCase})` +
+    (h.trimDb ? ` · level match ${h.trimDb.toFixed(1)} dB` : "");
+  const table = clear($("protTable"));
+  const prot = live?.protection || {};
+  table.append(el("thead", {}, el("tr", {}, ...["Speaker", "Limit", "Excursion", "Thermal"].map((t) => el("th", { text: t })))));
+  const body = el("tbody");
+  const bar = (frac, color) => el("span", { class: "bar" }, el("i", { style: `width:${Math.min(100, frac * 100).toFixed(1)}%;background:${color}` }));
+  for (const slot of Object.keys(prot).sort()) {
+    const p = prot[slot];
+    const xf = p.x !== null && p.xmax ? p.x / p.xmax : null;
+    const th = Math.max(p.coil, p.magnet);
+    const lim = Math.max(0, p.gr - (p.thermalDb || 0));
+    body.append(el("tr", {},
+      el("td", { text: slot }),
+      el("td", {}, el("span", { class: "num", style: lim > 0.5 ? "color:var(--warning)" : "", text: lim > 0.05 ? `−${lim.toFixed(1)} dB` : "—" })),
+      el("td", { title: xf === null ? "Tweeters have no excursion model; their high-pass protects them" : `${p.x.toFixed(1)} of ${p.xmax} mm Xmax` },
+        xf === null ? el("span", { class: "num", text: "n/a" }) :
+        el("span", {}, bar(xf, status(xf, 0.7, 0.95)), el("span", { class: "num", text: `${Math.round(xf * 100)}%` }))),
+      el("td", { title: `Voice coil ${Math.round(p.coil * 100)}% · magnet ${Math.round(p.magnet * 100)}% of the long-term rating` },
+        bar(th, status(th, 0.7, 1.0)),
+        el("span", { class: "num", style: p.thermalDb > 0.1 ? "color:var(--critical)" : "", text: p.thermalDb > 0.1 ? `−${p.thermalDb.toFixed(1)} dB` : `${Math.round(th * 100)}%` }))));
+  }
+  table.append(body);
+}
+
+function renderVeil() {
+  let veil = $("blindVeil");
+  const on = S.blind && !S.blind.done;
+  if (!on) { veil?.remove(); return; }
+  if (!veil) {
+    veil = el("div", { id: "blindVeil", class: "blind-veil", role: "dialog", "aria-modal": "true", "aria-labelledby": "veilTitle" },
+      el("div", {}, el("h2", { id: "veilTitle", text: "Blind test running" }),
+        el("p", { text: "The monitor is hidden so the graphs cannot tell you which tune is playing. Listen and answer in the Control window; the monitor comes back when the test ends." })));
+    document.body.append(veil);
+  }
+}
+
 let lastDraw = 0;
 connect({
   onFrame: (fr) => {
@@ -556,6 +602,7 @@ connect({
     lastDraw = now;
     renderLive();
     renderMeters();
+    renderProtection();
     renderTiles();
     transport.live(fr, true);
   },

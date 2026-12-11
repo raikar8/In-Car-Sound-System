@@ -20,5 +20,14 @@
   "latencySamples": 24,
   "acousticOffsetMm": 25,
   "directivity": "medium",
+  "protection": {
+    "xmaxMm": 5.5,
+    "fsHz": 55.0,
+    "qtc": 0.9,
+    "excursionMmAtFullScale": 9.0,
+    "ampPowerW": 120.0,
+    "tauCoilS": 5.0,
+    "tauMagnetS": 90.0
+  },
   "signature": "ed25519:EXAMPLE-NOT-A-REAL-SIGNATURE"
 }

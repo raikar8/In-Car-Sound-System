@@ -88,7 +88,9 @@ def build_graph(topology: Topology, tune: Tune) -> dict[str, Any]:
                        "genericMode": out.module.generic_mode,
                        # Protection limits: the audio plane refuses a graph that would drive a
                        # module below its safe high-pass frequency.
-                       "hpMinHz": d.hp_min_hz, "fMinHz": d.f_min_hz, "fMaxHz": d.f_max_hz},
+                       "hpMinHz": d.hp_min_hz, "fMinHz": d.f_min_hz, "fMaxHz": d.f_max_hz,
+                       # Dynamic protection (excursion, thermal) in the audio plane.
+                       "powerW": d.power_w, "protection": d.protection()},
             "filters": [_filter_stage(f, fs) for f in out.filters],
             "eq": _eq_stages(tune.eq.get(out.slot, ()), fs),
             "polarity": tune.polarity.get(out.slot, 1),

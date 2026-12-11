@@ -265,3 +265,29 @@ details.read b { color: var(--text-primary); }
 #mapSvg { flex: 1; min-width: 0; height: 540px; display: block; border-radius: 8px; }
 .map-side { width: 180px; font-size: 12px; }
 #arrivals td, #arrivals th { white-space: nowrap; }
+
+/* level match + blind test */
+.readout.small { font-size: 11px; color: var(--text-secondary); min-width: 46px; }
+.match { height: 26px; padding: 0 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; margin-left: 6px; }
+.seg.abc.blind button[aria-pressed="true"] { background: var(--warning); color: #111; box-shadow: 0 0 12px rgba(251, 179, 21, 0.4); }
+.blindbox { display: grid; gap: 12px; }
+.blindbox .big { display: flex; gap: 10px; flex-wrap: wrap; }
+.blindbox .big button { min-width: 72px; height: 56px; font-size: 22px; font-weight: 750; border-radius: 10px; }
+.blindbox .big button[aria-pressed="true"] { background: var(--warning); color: #111; border-color: transparent; }
+.blindbox .answer button { height: 34px; }
+.progress { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.progress > i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.verdict { font-size: 15px; font-weight: 650; }
+.blind-veil { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(10, 12, 16, 0.92); backdrop-filter: blur(6px); }
+.blind-veil div { max-width: 460px; text-align: center; color: var(--text-primary); line-height: 1.5; }
+.blind-veil h2 { font-size: 13px; margin-bottom: 8px; color: var(--warning); }
+/* protection */
+.prot { width: 100%; border-collapse: collapse; font-size: 12px; }
+.prot th { text-align: left; font-weight: 600; color: var(--text-secondary); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 6px; }
+.prot td { padding: 3px 6px; border-top: 1px solid var(--border); white-space: nowrap; }
+.prot .bar { position: relative; width: 52px; height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; display: inline-block; vertical-align: middle; }
+.prot .bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.prot .num { font-variant-numeric: tabular-nums; color: var(--text-secondary); margin-left: 6px; display: inline-block; min-width: 34px; }
+.prot td:first-child { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.card.wide { grid-column: 1 / -1; }
+.blindbox > .seg { justify-self: start; }

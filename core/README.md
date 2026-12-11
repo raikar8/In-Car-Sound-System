@@ -31,6 +31,10 @@ Every method is cited in [`docs/references.md`](../docs/references.md); docstrin
 | `hub.py` | Orchestrates registry, measurement, calibration and binaural responses; re-solves on attach/detach; disk cache |
 | `manual.py` | Tuning bench layer: your PEQ, trims, delays, polarity and crossover moves on top of a base tune |
 | `engine/` | Real-time engine: graph processor and protection check, sources, cross-fades, meters, headphone auralizer, audio device or virtual clock |
+| `engine/dynamics.py` | Gain staging (worst-path headroom), per-speaker look-ahead peak and excursion limiter, thermal budget |
+| `engine/fastfilt.py` | Low-overhead biquad filtering for the audio thread (SciPy's kernel, self-checked against `sosfilt`) |
+| `loudness.py` | K-weighted (BS.1770) loudness at a seat's ears, for level-matched comparisons |
+| `listening.py` | Blind preference and ABX tests with exact binomial statistics |
 | `binaural.py` | Head model (ITD, ILD, pinna, diffuse-field EQ) and binaural cabin responses |
 | `analysis.py` | Seat analysis: live 1/3-octave analyzer, 1/12-octave predicted responses, contributions, arrivals |
 | `fieldmap.py` | Spatial pressure map of the cabin per band |
@@ -89,15 +93,26 @@ uv run ics-core app ../examples/installs/sedan-full.yaml --open
 ```
 
 Put on headphones. Two browser windows open:
-- **Control:** pick the seat you listen from (keys 1–4), compare tunes A (safe default), B (calibrated) and C (yours) with A/B/C, mute with Space. Plug, unplug and place modules, solo or mute speakers (S/M), and edit your tune in the tuning bench: drag EQ bands, change trims, delays, polarity and crossovers.
-- **Monitor:** what the seat hears (live analyzer), responses at every seat, the filters per speaker, a spatial map of the cabin per band, arrival order and output meters.
+- **Control:**
+  - Pick the seat you listen from (keys 1–4), and mute with Space.
+  - Compare tunes A (safe default), B (calibrated) and C (yours) with A/B/C, level-matched at your seat (**= LEVEL**, on by default).
+  - Run a blind preference or ABX **Listening test**.
+  - Plug, unplug and place modules, and solo or mute speakers (S/M).
+  - Edit your tune in the tuning bench: drag EQ bands, and change trims, delays, polarity and crossovers.
+- **Monitor:**
+  - what the seat hears (live analyzer)
+  - responses at every seat
+  - the filters per speaker
+  - a spatial map of the cabin per band
+  - arrival order and output meters
+  - gain staging and per-speaker protection: limiter, cone excursion against Xmax, thermal load
 
 The first start renders the binaural responses (a minute or two); later starts use `../out/cache`. `--no-audio` runs without a sound device. Saved tunes go to `../out/tunes`. New to tuning? Read [docs/learn/tuning-guide.md](../docs/learn/tuning-guide.md).
 
 ### Verify
 
 ```powershell
-uv run ics-core verify            # all 19 checks, about 4 minutes
+uv run ics-core verify            # all 25 checks, about 7 minutes
 uv run ics-core verify --quick    # skip the slow ones
 ```
 
