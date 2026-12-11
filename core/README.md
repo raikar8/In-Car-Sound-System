@@ -1,4 +1,4 @@
-# ics-core: control plane (Phase 0)
+# ics-core: control plane, engine and headphone app (Phases 0–1)
 
 Python implementation of the hub's control plane from [`docs/architecture/system-architecture.md`](../docs/architecture/system-architecture.md). No hardware needed: virtual installations stand in for modules discovered on the bus.
 
@@ -27,7 +27,16 @@ Every method is cited in [`docs/references.md`](../docs/references.md); docstrin
 | `eqfit.py` | Variable fractional-octave smoothing, cut-biased parametric EQ fit (shelves + peaking) |
 | `calibrate.py` | Calibration solver: installation checks, cabin EQ, levels and delays per preset, sub alignment, crossover alignment, verification |
 | `report.py` | Calibration report figure (optional `plot` extra: matplotlib) |
-| `cli.py` | `ics-core solve`, `ics-core calibrate` |
+| `locate.py` | Finds a module mounted in a free slot from its arrival times (multilateration) and assigns its channel group |
+| `hub.py` | Orchestrates registry, measurement, calibration and binaural responses; re-solves on attach/detach; disk cache |
+| `manual.py` | Tuning bench layer: your PEQ, trims, delays, polarity and crossover moves on top of a base tune |
+| `engine/` | Real-time engine: graph processor and protection check, sources, cross-fades, meters, headphone auralizer, audio device or virtual clock |
+| `binaural.py` | Head model (ITD, ILD, pinna, diffuse-field EQ) and binaural cabin responses |
+| `analysis.py` | Seat analysis: live 1/3-octave analyzer, 1/12-octave predicted responses, contributions, arrivals |
+| `fieldmap.py` | Spatial pressure map of the cabin per band |
+| `evals/` | Verification scorecard behind `ics-core verify` |
+| `app.py`, `ui/` | ICS Studio: local HTTP/SSE server, Control and Monitor windows |
+| `cli.py` | `ics-core solve`, `calibrate`, `app`, `verify` |
 
 ## Setup
 
@@ -73,10 +82,33 @@ Options:
 - `--seed N` gives a different simulated car.
 - Fault injection: `--reverse FR_PILLAR` for a tweeter wired backwards (compensated, with a warning), and `--swap FL_PILLAR=FR_PILLAR --swap FR_PILLAR=FL_PILLAR` for crossed connectors (blocks the tune, exit code 2).
 
+### Headphone app (ICS Studio)
+
+```powershell
+uv run ics-core app ../examples/installs/sedan-full.yaml --open
+```
+
+Put on headphones. Two browser windows open:
+- **Control:** pick the seat you listen from (keys 1–4), compare tunes A (safe default), B (calibrated) and C (yours) with A/B/C, mute with Space. Plug, unplug and place modules, solo or mute speakers (S/M), and edit your tune in the tuning bench: drag EQ bands, change trims, delays, polarity and crossovers.
+- **Monitor:** what the seat hears (live analyzer), responses at every seat, the filters per speaker, a spatial map of the cabin per band, arrival order and output meters.
+
+The first start renders the binaural responses (a minute or two); later starts use `../out/cache`. `--no-audio` runs without a sound device. Saved tunes go to `../out/tunes`. New to tuning? Read [docs/learn/tuning-guide.md](../docs/learn/tuning-guide.md).
+
+### Verify
+
+```powershell
+uv run ics-core verify            # all 19 checks, about 4 minutes
+uv run ics-core verify --quick    # skip the slow ones
+```
+
+Writes `../out/verification.md` and `.json`: each check's measured value, pass threshold and why it matters.
+
 ## Test
 
 ```powershell
-uv run pytest
+uv run pytest            # fast tests
+uv run pytest -m ""      # everything, including slow scorecard and app tests
+uv run ruff check src tests
 ```
 
 ## Key behaviours

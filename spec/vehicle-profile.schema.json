@@ -5,11 +5,19 @@
   "description": "Cabin geometry for one vehicle model: seats, speaker slots and listening presets. Coordinates in metres: x forward, y right, z up, from an arbitrary cabin origin.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "vehicle", "seats", "slots", "presets"],
+  "required": [
+    "schema",
+    "vehicle",
+    "seats",
+    "slots",
+    "presets"
+  ],
   "$defs": {
     "vec3": {
       "type": "array",
-      "items": { "type": "number" },
+      "items": {
+        "type": "number"
+      },
       "minItems": 3,
       "maxItems": 3
     },
@@ -19,92 +27,215 @@
       "pattern": "^(FL|FR|C|LFE|SL|SR|BL|BR|TFL|TFR|TBL|TBR|HR_[A-Za-z0-9]+_[LR])$"
     },
     "kind": {
-      "enum": ["subwoofer", "woofer", "midrange", "tweeter", "fullrange", "coax2way"]
+      "enum": [
+        "subwoofer",
+        "woofer",
+        "midrange",
+        "tweeter",
+        "fullrange",
+        "coax2way"
+      ]
     },
     "surface": {
       "oneOf": [
-        { "type": "string", "minLength": 1 },
+        {
+          "type": "string",
+          "minLength": 1
+        },
         {
           "type": "object",
           "minProperties": 1,
-          "additionalProperties": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+          "additionalProperties": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          }
         }
       ]
     }
   },
   "properties": {
-    "schema": { "const": "ics.vehicle/1" },
-    "vehicle": { "type": "string", "minLength": 1 },
+    "schema": {
+      "const": "ics.vehicle/1"
+    },
+    "vehicle": {
+      "type": "string",
+      "minLength": 1
+    },
     "seats": {
       "type": "object",
       "minProperties": 1,
-      "propertyNames": { "pattern": "^[A-Za-z0-9]+$" },
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9]+$"
+      },
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["ear", "row", "side"],
+        "required": [
+          "ear",
+          "row",
+          "side"
+        ],
         "properties": {
-          "ear": { "$ref": "#/$defs/vec3", "description": "Centre of the head (between the ears) for a typical occupant." },
-          "row": { "enum": ["front", "rear"] },
-          "side": { "enum": ["left", "right", "center"] }
+          "ear": {
+            "$ref": "#/$defs/vec3",
+            "description": "Centre of the head (between the ears) for a typical occupant."
+          },
+          "row": {
+            "enum": [
+              "front",
+              "rear"
+            ]
+          },
+          "side": {
+            "enum": [
+              "left",
+              "right",
+              "center"
+            ]
+          }
         }
       }
     },
     "slots": {
       "type": "object",
       "minProperties": 1,
-      "propertyNames": { "pattern": "^[A-Z0-9_]+$" },
+      "propertyNames": {
+        "pattern": "^[A-Z0-9_]+$"
+      },
       "additionalProperties": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["pos", "group"],
-        "properties": {
-          "pos": { "$ref": "#/$defs/vec3" },
-          "group": { "$ref": "#/$defs/group" },
-          "allowedKinds": {
-            "type": "array",
-            "items": { "$ref": "#/$defs/kind" },
-            "minItems": 1,
-            "uniqueItems": true
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "pos",
+              "group"
+            ],
+            "properties": {
+              "pos": {
+                "$ref": "#/$defs/vec3"
+              },
+              "group": {
+                "$ref": "#/$defs/group"
+              },
+              "allowedKinds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/kind"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            },
+            "description": "Fixed slot: a harness connector at a known position, feeding a known group."
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "free"
+            ],
+            "description": "Free slot: a connector (or bus node) whose module can be mounted anywhere in the cabin. Its position is found acoustically during calibration and its group is assigned from that position.",
+            "properties": {
+              "free": {
+                "const": true
+              },
+              "allowedKinds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/kind"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            }
           }
-        }
+        ]
       }
     },
     "cabin": {
       "description": "Simplified acoustic model of the cabin for simulation: a box whose six surfaces are covered by interior materials, plus seats and occupants inside it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["boxMin", "boxMax", "surfaces"],
+      "required": [
+        "boxMin",
+        "boxMax",
+        "surfaces"
+      ],
       "properties": {
-        "boxMin": { "$ref": "#/$defs/vec3" },
-        "boxMax": { "$ref": "#/$defs/vec3" },
+        "boxMin": {
+          "$ref": "#/$defs/vec3"
+        },
+        "boxMax": {
+          "$ref": "#/$defs/vec3"
+        },
         "surfaces": {
           "description": "Material of each box surface: a material name, or {material: area fraction} summing to 1.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["front", "rear", "left", "right", "floor", "ceiling"],
+          "required": [
+            "front",
+            "rear",
+            "left",
+            "right",
+            "floor",
+            "ceiling"
+          ],
           "properties": {
-            "front": { "$ref": "#/$defs/surface" },
-            "rear": { "$ref": "#/$defs/surface" },
-            "left": { "$ref": "#/$defs/surface" },
-            "right": { "$ref": "#/$defs/surface" },
-            "floor": { "$ref": "#/$defs/surface" },
-            "ceiling": { "$ref": "#/$defs/surface" }
+            "front": {
+              "$ref": "#/$defs/surface"
+            },
+            "rear": {
+              "$ref": "#/$defs/surface"
+            },
+            "left": {
+              "$ref": "#/$defs/surface"
+            },
+            "right": {
+              "$ref": "#/$defs/surface"
+            },
+            "floor": {
+              "$ref": "#/$defs/surface"
+            },
+            "ceiling": {
+              "$ref": "#/$defs/surface"
+            }
           }
         },
-        "seatMaterial": { "enum": ["cloth", "leather"] },
+        "seatMaterial": {
+          "enum": [
+            "cloth",
+            "leather"
+          ]
+        },
         "occupants": {
           "description": "Seats occupied during measurement (people absorb sound).",
-          "type": "array", "items": { "type": "string" }, "uniqueItems": true
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
         },
         "materials": {
           "description": "Extra materials: absorption coefficients in octave bands 125, 250, 500, 1k, 2k, 4k Hz.",
           "type": "object",
           "additionalProperties": {
-            "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 0.99 }, "minItems": 6, "maxItems": 6
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.99
+            },
+            "minItems": 6,
+            "maxItems": 6
           }
         },
-        "leakCornerHz": { "description": "Below this the sealed-cabin pressure gain flattens from 12 to 6 dB/octave (air leakage).", "type": "number", "exclusiveMinimum": 0 }
+        "leakCornerHz": {
+          "description": "Below this the sealed-cabin pressure gain flattens from 12 to 6 dB/octave (air leakage).",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
       }
     },
     "presets": {
@@ -113,7 +244,9 @@
       "minProperties": 1,
       "additionalProperties": {
         "type": "array",
-        "items": { "type": "string" },
+        "items": {
+          "type": "string"
+        },
         "minItems": 1,
         "uniqueItems": true
       }

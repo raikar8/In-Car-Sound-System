@@ -3,11 +3,10 @@ import json
 
 import pytest
 
+from conftest import EXAMPLES
 from ics_core.descriptor import ModuleDescriptor, load_descriptor
 from ics_core.schemas import SchemaError
 from ics_core.vehicle import VehicleProfile
-
-from conftest import EXAMPLES
 
 
 def _example_doc():

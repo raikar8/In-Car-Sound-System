@@ -204,9 +204,13 @@ def _refine(p: Peq, eq: np.ndarray, freqs, fs, cost, limits: FitLimits, q_cap: f
             (1, 1.25, 1), (1, 0.8, 1),
             (1, 1, 1.15), (1, 1, 0.85),
         ):
+            fc = float(np.clip(best.fc_hz * fc_mul, band[0], band[1]))
+            # The Q limit follows the band's current frequency: a band that starts below 400 Hz
+            # and slides above it must also obey the narrower high-frequency limit.
+            cap = min(q_cap, limits.q_max_low if fc < 400 else limits.q_max_high)
             cand = Peq(
-                fc_hz=float(np.clip(best.fc_hz * fc_mul, band[0], band[1])),
-                q=float(np.clip(best.q * q_mul, limits.q_min, q_cap)),
+                fc_hz=fc,
+                q=float(np.clip(best.q * q_mul, limits.q_min, cap)),
                 gain_db=float(np.clip(best.gain_db * g_mul, -limits.max_cut_db, limits.max_boost_db)),
             )
             c = cost(eq + peq_db([cand], freqs, fs))

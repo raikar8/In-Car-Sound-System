@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICS Studio · Control</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="transport" class="transport"></header>
+
+<nav class="subbar" aria-label="Preset and tone">
+  <label class="field">
+    <span class="label">Preset (seat focus)</span>
+    <select id="preset"></select>
+  </label>
+  <label class="field">
+    <span class="label">Bass <output id="bassOut">0 dB</output></span>
+    <input id="toneBass" type="range" min="-6" max="6" step="0.5" value="0">
+  </label>
+  <label class="field">
+    <span class="label">Treble <output id="trebleOut">0 dB</output></span>
+    <input id="toneTreble" type="range" min="-6" max="6" step="0.5" value="0">
+  </label>
+  <label class="field">
+    <span class="label">Head turn <output id="yawOut">0°</output></span>
+    <input id="yaw" type="range" min="-60" max="60" step="5" value="0">
+  </label>
+  <span class="hint" style="margin-left:auto">Shortcuts: <kbd>1</kbd>–<kbd>4</kbd> seat · <kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> tune · <kbd>Space</kbd> mute · select a speaker then <kbd>S</kbd> solo, <kbd>M</kbd> mute</span>
+</nav>
+
+<main class="grid control">
+  <section class="card plan" aria-labelledby="planTitle">
+    <div class="card-head">
+      <h2 id="planTitle">Cabin</h2>
+      <p class="hint">Click a seat to listen from it. Click a speaker or an empty slot to select it; <kbd>S</kbd> solo, <kbd>M</kbd> mute, <kbd>Esc</kbd> clear.</p>
+    </div>
+    <svg id="planSvg" role="img" aria-label="Top view of the cabin with seats and speakers"></svg>
+    <div class="legend" id="planLegend"></div>
+  </section>
+
+  <section class="card" aria-labelledby="slotTitle">
+    <div class="card-head">
+      <h2 id="slotTitle">Modules</h2>
+      <p class="hint">Plug, unplug or move a module. The system re-solves, re-measures and re-tunes, and the sound cross-fades to the new setup.</p>
+    </div>
+    <div class="slot-panel" id="slotPanel"></div>
+    <h3>Free slots</h3>
+    <p class="hint">Spare connectors: mount the module anywhere, and calibration finds where it is and what it should play.</p>
+    <div id="freeSlots"></div>
+    <h3>Solo and mute</h3>
+    <div id="soloList" class="solo-list"></div>
+  </section>
+
+  <section class="card" aria-labelledby="calTitle">
+    <div class="card-head">
+      <h2 id="calTitle">Calibration</h2>
+      <p class="hint">FL + FR deviation from the target, 40 Hz – 12 kHz (dB RMS, lower is better)</p>
+    </div>
+    <div id="metrics"></div>
+    <h3>Cabin</h3>
+    <div id="acoustics"></div>
+    <h3>Notes</h3>
+    <ul id="issues" class="issues"></ul>
+  </section>
+  <section class="card tuning" aria-labelledby="tuneTitle">
+    <div class="card-head">
+      <h2 id="tuneTitle">Tuning bench</h2>
+      <p class="hint">Your edits form tune C, layered on top of an automatic tune. Every change is safety-checked, cross-faded,
+        and shows up at once in the monitor window. New to tuning? Start with the steps on the right.</p>
+    </div>
+    <div class="tune-grid">
+      <div>
+        <div class="row">
+          <label class="field"><span class="label">Speaker</span><select id="tuneOut"></select></label>
+          <label class="field"><span class="label">Edits sit on</span><select id="manualBase"></select></label>
+          <button type="button" id="resetOut">Reset this speaker</button>
+        </div>
+        <div id="tuneOutPanel"></div>
+      </div>
+      <div>
+        <h3>Target curve</h3>
+        <p class="hint">The tonal balance the auto-tuner aims for at the seats. Most listeners prefer a bass lift and a gently falling treble in a car, not flat.</p>
+        <div id="targetPanel"></div>
+        <h3>Save and load</h3>
+        <div class="row">
+          <input type="text" id="tuneName" placeholder="name" aria-label="Tune name" style="width:140px">
+          <button type="button" id="saveTune">Save tune</button>
+          <select id="savedTunes" aria-label="Saved tunes"></select>
+          <button type="button" id="loadTune">Load</button>
+        </div>
+        <h3>Learn: the tuning order</h3>
+        <ol class="steps" id="learnSteps"></ol>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="tooltip" class="tooltip" role="status" hidden></div>
+<script src="/control.js" type="module"></script>
+</body>
+</html>

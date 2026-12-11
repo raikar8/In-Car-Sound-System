@@ -1,0 +1,580 @@
+"""Headphone app: sit in any seat of the virtual car, and see what each seat is made of.
+
+Runs locally: audio to the default (or chosen) output device through the binaural renderer,
+and a web UI on http://127.0.0.1:<port>. The server binds to localhost only.
+
+API (JSON):
+  GET  /api/state            installation, seats, slots, modules, presets, settings, issues
+  GET  /api/static           pink-noise seat analysis for the current tune/preset/channels
+  GET  /api/response         1/12-octave frequency response at every seat, A and B tunes
+  GET  /api/eq               every speaker's filters: crossover, cabin EQ, preset EQ, tone, total
+  GET  /api/map?band=63&tune=calibrated&slot=   spatial sound-pressure map of one band at ear height
+  GET  /api/stream           server-sent events: meters + live seat analysis (~6 per second)
+  POST /api/control          {"action": ..., ...}: seat, preset, tune, volume, mute, source,
+                             solo, tone, tuneEdit, manualBase, target, saveTune, loadTune,
+                             attach, detach, headYaw
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from dataclasses import replace
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+import numpy as np
+
+from .analysis import SeatAnalyzer
+from .calibrate import CalibrationConfig, TargetCurve
+from .dsp import high_shelf, low_shelf
+from .engine.audio import HeadphoneOutput, VirtualClock
+from .engine.auralizer import BinauralRenderer
+from .engine.processor import protection_warnings
+from .engine.runtime import Engine, FileSource, SilenceSource, TestSignal
+from .graph import _bq
+from .hub import Hub
+from .manual import ManualTune
+from .sim import _stages_response, channel_to_outputs
+
+STATIC_DIR = Path(__file__).parent / "ui"
+
+KIND_ORDER = ("subwoofer", "woofer", "coax2way", "midrange", "fullrange", "tweeter")
+
+
+class App:
+    def __init__(self, install: str | Path, *, audio: bool = True, device: int | str | None = None,
+                 cache_dir: str | Path | None = None, seed: int = 0, volume_db: float = -18.0,
+                 tunes_dir: str | Path | None = None) -> None:
+        self.hub = Hub(install, seed=seed, cache_dir=cache_dir)
+        self.target = TargetCurve()
+        self.manual = ManualTune()
+        self.tunes_dir = Path(tunes_dir) if tunes_dir else (Path(cache_dir).parent / "tunes" if cache_dir else Path("tunes"))
+        self.tone = {"bassDb": 0.0, "bassHz": 100.0, "trebleDb": 0.0, "trebleHz": 8000.0}
+        st = self.hub.state
+        self.seat = "driver" if "driver" in st.vehicle.seats else sorted(st.vehicle.seats)[0]
+        self.tune = "calibrated" if "calibrated" in st.graphs else "default"
+        graph = self._graph(self.tune)
+        self.preset = self.seat if self.seat in graph["presets"] else graph["presets"][-1]
+        self.source_desc = {"kind": "pink", "channels": ["FL", "FR"], "levelDbfs": -20.0}
+        self.solo: set[str] = set()
+        self.muted: set[str] = set()
+        self.busy = ""
+        self.last_error = ""
+        self.rev = 0                 # bumped on every change; windows reload state when it moves
+        self._lock = threading.RLock()
+
+        self.engine = Engine(graph, self.preset, volume_db=volume_db)
+        self.engine.set_source(self._make_source(self.source_desc))
+        self.renderer = BinauralRenderer(st.irs, self.seat, block=self.engine.block)
+        self.analyzer = SeatAnalyzer(st.vehicle, st.measurements, self.target.db) if st.measurements else None
+        self.backend = HeadphoneOutput(self.engine, self.renderer, device) if audio else VirtualClock(self.engine, self.renderer)
+        self.audio_note = ""
+        try:
+            self.backend.start()
+        except Exception as exc:                     # no device: keep the monitor running
+            self.audio_note = f"audio device unavailable ({exc}); running silently"
+            self.backend = VirtualClock(self.engine, self.renderer)
+            self.backend.start()
+        self._live: dict[str, Any] = {}
+        self._static_cache: dict[tuple, Any] = {}
+        self._analysis_thread = threading.Thread(target=self._analysis_loop, daemon=True)
+        self._running = True
+        self._analysis_thread.start()
+
+    # ---- graphs ----------------------------------------------------------------------------------
+
+    def _tunes(self) -> list[str]:
+        return sorted(self.hub.state.graphs) + ["manual"]
+
+    def _manual_base(self) -> str:
+        return self.manual.base if self.manual.base in self.hub.state.graphs else "default"
+
+    def _graph(self, tune: str) -> dict[str, Any]:
+        """The graph for a tune (manual = engineer's edits on its base), with tone as master filters."""
+        if tune == "manual":
+            g = self.manual.apply(self.hub.state.graphs[self._manual_base()])
+        else:
+            g = self.hub.state.graphs[tune]
+        fs, t, stages = g["sampleRate"], self.tone, []
+        if t["bassDb"]:
+            stages.append({"type": "low-shelf", "role": "tone", "fcHz": t["bassHz"], "gainDb": t["bassDb"],
+                           "biquads": [_bq(low_shelf(t["bassHz"], t["bassDb"], fs))]})
+        if t["trebleDb"]:
+            stages.append({"type": "high-shelf", "role": "tone", "fcHz": t["trebleHz"], "gainDb": t["trebleDb"],
+                           "biquads": [_bq(high_shelf(t["trebleHz"], t["trebleDb"], fs))]})
+        return dict(g, master={"filters": g["master"]["filters"] + stages}) if stages else g
+
+    def _tone_key(self) -> tuple:
+        return (tuple(sorted(self.tone.items())), json.dumps(self.manual.as_dict(), sort_keys=True))
+
+    def _try_graph(self, change) -> None:
+        """Apply a change to tone/manual state, swap to the new graph, or roll back if it is refused."""
+        old_tone, old_manual = dict(self.tone), ManualTune.from_dict(self.manual.as_dict())
+        try:
+            change()
+            self.engine.swap(self._graph(self.tune), self.preset)        # protection-checked
+        except Exception:
+            self.tone, self.manual = old_tone, old_manual
+            raise
+
+    # ---- sources ------------------------------------------------------------------------------
+
+    def _make_source(self, d: dict[str, Any]):
+        kind = d.get("kind", "pink")
+        if kind == "silence":
+            return SilenceSource()
+        if kind == "file":
+            return FileSource(d["path"], fs=self.engine.fs if hasattr(self, "engine") else 48000,
+                              upmix=d.get("upmix", "matrix"))
+        return TestSignal(kind, tuple(d.get("channels", ("FL", "FR"))), float(d.get("levelDbfs", -20)),
+                          float(d.get("freqHz", 1000)), correlated=bool(d.get("correlated", False)))
+
+    # ---- control --------------------------------------------------------------------------------
+
+    def control(self, cmd: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return self._control(cmd)
+        finally:
+            self.rev += 1
+
+    def _control(self, cmd: dict[str, Any]) -> dict[str, Any]:
+        action = cmd.get("action")
+        with self._lock:
+            st = self.hub.state
+            if action == "seat":
+                self.seat = cmd["seat"]
+                self.renderer.set_seat(self.seat)
+                if cmd.get("followPreset", True) and self.seat in self.engine.graph["presets"]:
+                    self._set_preset(self.seat)
+            elif action == "preset":
+                self._set_preset(cmd["preset"])
+            elif action == "tune":
+                if cmd["tune"] not in self._tunes():
+                    raise ValueError(f"tune {cmd['tune']!r} not available")
+                self.tune = cmd["tune"]
+                self.engine.swap(self._graph(self.tune), self.preset)
+            elif action == "volume":
+                self.engine.volume_db = float(np.clip(cmd["db"], -60, 0))
+            elif action == "mute":
+                self.engine.muted = bool(cmd["muted"])
+            elif action == "source":
+                self.source_desc = {k: v for k, v in cmd.items() if k != "action"}
+                self.engine.set_source(self._make_source(self.source_desc))
+            elif action == "tone":
+                def change():
+                    for k in ("bassDb", "trebleDb"):
+                        if k in cmd:
+                            self.tone[k] = float(np.clip(cmd[k], -6, 6))
+                self._try_graph(change)
+            elif action == "tuneEdit":
+                # Editing always means listening to the edit: switch to the manual tune.
+                self.tune = "manual"
+                self._try_graph(lambda: self.manual.apply_op(cmd["slot"], cmd["op"], cmd))
+            elif action == "manualBase":
+                if cmd["base"] not in st.graphs:
+                    raise ValueError(f"tune {cmd['base']!r} not available")
+                self._try_graph(lambda: setattr(self.manual, "base", cmd["base"]))
+            elif action == "saveTune":
+                return {"ok": True, "path": str(self._save_tune(str(cmd.get("name") or "tune")))}
+            elif action == "loadTune":
+                data = json.loads((self.tunes_dir / f"{_safe_name(cmd['name'])}.json").read_text(encoding="utf-8"))
+                self.tune = "manual"
+                self._try_graph(lambda: (setattr(self, "manual", ManualTune.from_dict(data["manual"])),
+                                         self.tone.update(data.get("tone", {}))))
+            elif action == "target":
+                threading.Thread(target=self._rebuild, args=(cmd,), daemon=True).start()
+                return {"ok": True, "busy": True}
+            elif action == "solo":
+                self.solo = set(cmd.get("solo", []))
+                self.muted = set(cmd.get("muted", []))
+                self._apply_solo()
+            elif action in ("attach", "detach", "headYaw"):
+                threading.Thread(target=self._rebuild, args=(cmd,), daemon=True).start()
+                return {"ok": True, "busy": True}
+            else:
+                raise ValueError(f"unknown action {action!r}")
+        return {"ok": True}
+
+    def _set_preset(self, preset: str) -> None:
+        if preset not in self.engine.graph["presets"]:
+            raise ValueError(f"unknown preset {preset!r}")
+        self.preset = preset
+        self.engine.swap(self.engine.graph, preset)
+
+    def _apply_solo(self) -> None:
+        ids = self.engine.output_ids
+        gains = {}
+        for oid in ids:
+            slot = oid[2:]
+            if (self.solo and slot not in self.solo) or slot in self.muted:
+                gains[oid] = 0.0
+        self.engine.set_output_gains(gains)
+
+    def _rebuild(self, cmd: dict[str, Any]) -> None:
+        action = cmd["action"]
+        self.busy = {"attach": f"adding {cmd.get('module')} to {cmd.get('slot')}",
+                     "detach": f"removing {cmd.get('slot')}", "headYaw": "turning head",
+                     "target": "re-tuning to the new target"}[action]
+        try:
+            if action == "attach":
+                at = tuple(cmd["at"]) if cmd.get("at") else None
+                st = self.hub.attach(cmd["slot"], cmd["module"], at)
+            elif action == "detach":
+                st = self.hub.detach(cmd["slot"])
+            elif action == "target":
+                t = self.target
+                self.target = TargetCurve(bass_db=float(np.clip(cmd.get("bassDb", t.bass_db), 0, 15)),
+                                          bass_hz=float(np.clip(cmd.get("bassHz", t.bass_hz), 40, 200)),
+                                          tilt_db_per_oct=float(np.clip(cmd.get("tiltDbPerOct", t.tilt_db_per_oct), -3, 1)),
+                                          tilt_start_hz=t.tilt_start_hz)
+                self.hub.cal_config = CalibrationConfig(target=self.target)
+                st = self.hub._commit()
+            else:
+                self.hub.head = replace(self.hub.head, yaw_deg=float(cmd["deg"]))
+                st = self.hub._commit()
+            with self._lock:
+                if self.tune not in self._tunes():
+                    self.tune = "default"
+                graph = self._graph(self.tune)
+                if self.preset not in graph["presets"]:
+                    self.preset = graph["presets"][-1]
+                self.engine.swap(graph, self.preset)
+                self.renderer.update(st.irs, self.seat)
+                self.analyzer = SeatAnalyzer(st.vehicle, st.measurements, self.target.db) if st.measurements else None
+                self._static_cache.clear()
+                self.solo &= set(st.positions)
+                self.muted &= set(st.positions)
+                self._apply_solo()
+            self.last_error = ""
+        except Exception as exc:
+            self.last_error = f"{action} failed: {exc}"
+        finally:
+            self.busy = ""
+            self.rev += 1
+
+    def _save_tune(self, name: str) -> Path:
+        self.tunes_dir.mkdir(parents=True, exist_ok=True)
+        path = self.tunes_dir / f"{_safe_name(name)}.json"
+        t = self.target
+        path.write_text(json.dumps({
+            "name": name, "vehicle": self.hub.state.vehicle.id, "topologyHash": self.hub.state.topology.hash,
+            "manual": self.manual.as_dict(), "tone": self.tone,
+            "target": {"bassDb": t.bass_db, "bassHz": t.bass_hz, "tiltDbPerOct": t.tilt_db_per_oct},
+            "graph": self._graph("manual"),
+        }, indent=1), encoding="utf-8")
+        return path
+
+    # ---- views -----------------------------------------------------------------------------------
+
+    def state(self) -> dict[str, Any]:
+        st = self.hub.state
+        v = st.vehicle
+        graph = st.graphs.get(self.tune, st.graphs["default"])
+        outputs = {o["slot"]: o for o in graph["outputs"]}
+        slots = []
+        for sid, s in self.hub.base_vehicle.slots.items():
+            placed = v.slots[sid]
+            desc = self.hub.modules.get(sid)
+            slots.append({
+                "id": sid, "free": s.free, "pos": placed.pos, "group": placed.group,
+                "allowedKinds": list(s.allowed_kinds) if s.allowed_kinds else None,
+                "module": None if desc is None else {"model": desc.model, "kind": desc.kind, "fMinHz": desc.f_min_hz,
+                                                     "fMaxHz": desc.f_max_hz},
+                "physical": st.positions.get(sid),
+                "playing": sid in outputs,
+                "location": (lambda loc: None if loc is None else {
+                    "pos": loc.pos, "group": loc.group, "reason": loc.reason, "uncertaintyM": loc.uncertainty_m,
+                    "confident": loc.confident})(st.locations.get(sid)),
+            })
+        cal = st.calibration
+        return {
+            "vehicle": v.id,
+            "cabin": {"boxMin": v.cabin["boxMin"], "boxMax": v.cabin["boxMax"]} if v.cabin else None,
+            "acoustics": None if not st.measurements or not st.measurements.cabin else st.measurements.cabin.__dict__,
+            "seats": [{"name": s.name, "ear": s.ear, "row": s.row, "side": s.side} for s in v.seats.values()],
+            "slots": slots,
+            "library": {k: {"kind": d.kind, "model": d.model, "fMinHz": d.f_min_hz, "fMaxHz": d.f_max_hz}
+                        for k, d in self.hub.library.items()},
+            "groups": {g: [m.slot for t in p.tiers for m in t.modules] for g, p in st.topology.groups.items()},
+            "presets": graph["presets"],
+            "presetSeats": {p: list(v.presets[p]) for p in graph["presets"]},
+            "tunes": self._tunes(),
+            "manual": self.manual.as_dict(), "manualBase": self._manual_base(),
+            "target": {"bassDb": self.target.bass_db, "bassHz": self.target.bass_hz,
+                       "tiltDbPerOct": self.target.tilt_db_per_oct},
+            "savedTunes": sorted(p.stem for p in self.tunes_dir.glob("*.json")) if self.tunes_dir.exists() else [],
+            "outputs": [{"slot": o["slot"], "kind": o["module"]["kind"], "group": o["src"][2:],
+                         "filters": [{"index": i, "role": f.get("role"), "type": f["type"], "fcHz": f.get("fcHz"),
+                                      "edited": f.get("edited", False)} for i, f in enumerate(o["filters"])],
+                         "autoEq": [{"type": f["type"], "fcHz": f.get("fcHz"), "q": f.get("q"), "gainDb": f.get("gainDb"),
+                                     "role": f.get("role")} for f in o["eq"] + o["presets"].get(self.preset, {}).get("eq", [])
+                                    if f.get("role") != "manual-eq"]}
+                        for o in self._graph(self.tune)["outputs"]],
+            "channels": graph["virtualChannels"],
+            "settings": {"seat": self.seat, "preset": self.preset, "tune": self.tune, "volumeDb": self.engine.volume_db,
+                         "muted": self.engine.muted, "source": self.source_desc, "solo": sorted(self.solo),
+                         "mutedOutputs": sorted(self.muted), "tone": self.tone, "headYaw": self.hub.head.yaw_deg},
+            "issues": [{"level": i.level, "code": i.code, "message": i.message, "where": i.where} for i in st.issues]
+                      + protection_warnings(self.engine.graph),
+            "metrics": [] if not cal else [{"preset": p, "seat": s, **m} for (p, s), m in cal.metrics.items()],
+            "topologyHash": st.topology.hash,
+            "audio": {"backend": type(self.backend).__name__, "note": self.audio_note},
+            "busy": self.busy, "error": self.last_error, "rev": self.rev,
+        }
+
+    def static_view(self) -> dict[str, Any]:
+        if self.analyzer is None:
+            return {}
+        src = self.source_desc
+        channels = tuple(src.get("channels", ("FL", "FR"))) if src.get("kind") in ("pink", "sine") else ("FL", "FR")
+        key = (self.hub.state.topology.hash, self.tune, self.preset, channels, bool(src.get("correlated")),
+               tuple(sorted(self.solo)), tuple(sorted(self.muted)), self._tone_key())
+        if key not in self._static_cache:
+            graph = self._graph(self.tune)
+            if self.solo or self.muted:
+                graph = dict(graph, outputs=[o for o in graph["outputs"]
+                                             if (not self.solo or o["slot"] in self.solo) and o["slot"] not in self.muted])
+            views = self.analyzer.static(graph, self.preset, channels, bool(src.get("correlated")))
+            self._static_cache[key] = {s: v.as_dict() for s, v in views.items()}
+        return self._static_cache[key]
+
+    def response_view(self) -> dict[str, Any]:
+        """1/12-octave response at every seat, for every available tune (A/B), current preset/source."""
+        if self.analyzer is None:
+            return {}
+        src = self.source_desc
+        channels = tuple(src.get("channels", ("FL", "FR"))) if src.get("kind") in ("pink", "sine") else ("FL", "FR")
+        key = ("fine", self.hub.state.topology.hash, self.preset, channels, bool(src.get("correlated")),
+               self._tone_key())
+        if key not in self._static_cache:
+            out: dict[str, Any] = {"preset": self.preset, "channels": list(channels), "tunes": {}}
+            for tune in sorted(self.hub.state.graphs) + (["manual"] if self.manual.outputs else []):
+                graph = self._graph(tune)
+                if self.preset in graph["presets"]:
+                    out["tunes"][tune] = self.analyzer.fine(graph, self.preset, channels, bool(src.get("correlated")))
+            self._static_cache[key] = out
+        return self._static_cache[key]
+
+    def eq_view(self) -> dict[str, Any]:
+        """What every output's filters do, for the current tune and preset (electrical, not acoustic)."""
+        key = ("eq", self.hub.state.topology.hash, self.tune, self.preset, self._tone_key())
+        if key in self._static_cache:
+            return self._static_cache[key]
+        graph = self._graph(self.tune)
+        fs, preset = graph["sampleRate"], self.preset
+        f = np.geomspace(20, 20000, 241)                              # 24 points per octave
+        db = lambda h: [round(float(v), 2) for v in 20 * np.log10(np.maximum(np.abs(h), 1e-6))]  # noqa: E731
+        tone = _stages_response(graph["master"]["filters"], f, fs)
+        outs = []
+        for o in graph["outputs"]:
+            p = o["presets"].get(preset)
+            if p is None:
+                continue
+            xo = _stages_response(o["filters"], f, fs)
+            auto = [st for st in o["eq"] + p["eq"] if st.get("role") != "manual-eq"]
+            man = [st for st in o["eq"] if st.get("role") == "manual-eq"]
+            cab = _stages_response(auto, f, fs)
+            pre = _stages_response(man, f, fs)
+            gain = 10 ** (p["gainDb"] / 20)
+            listed = [{"role": st.get("role", ""), "type": st["type"], "fcHz": st.get("fcHz"), "q": st.get("q"),
+                       "gainDb": st.get("gainDb")} for st in o["filters"] + o["eq"] + p["eq"]]
+            outs.append({
+                "slot": o["slot"], "group": o["src"][2:], "kind": o["module"]["kind"], "model": o["module"]["model"],
+                "gainDb": p["gainDb"], "delayMs": round(1000 * p["delaySamples"] / fs, 3), "polarity": o["polarity"],
+                "crossover": db(xo), "autoEq": db(cab), "manualEq": db(pre), "eq": db(cab * pre),
+                "total": db(xo * cab * pre * tone * gain), "filters": listed,
+            })
+        out = {"tune": self.tune, "preset": preset, "freqs": [round(float(x), 2) for x in f],
+               "tone": db(tone), "toneSettings": self.tone, "outputs": outs}
+        self._static_cache[key] = out
+        return out
+
+    def map_view(self, band_hz: float, tune: str | None = None, slot: str | None = None) -> dict[str, Any]:
+        """Sound-pressure map of one 1/3-octave band on a plane at ear height (dB vs the cabin average)."""
+        from . import fieldmap
+        from .analysis import BANDS_HZ
+        from .cabin import CabinModel
+        from .measure import module_chain
+
+        st = self.hub.state
+        if not st.vehicle.cabin:
+            return {}
+        band = float(BANDS_HZ[int(np.argmin(np.abs(np.log(BANDS_HZ / band_hz))))])
+        tune = tune if tune in self._tunes() else self.tune
+        src = self.source_desc
+        channels = tuple(src.get("channels", ("FL", "FR"))) if src.get("kind") in ("pink", "sine") else ("FL", "FR")
+        key = ("map", st.topology.hash, band, tune, self.preset, channels, bool(src.get("correlated")), slot or "",
+               self._tone_key())
+        if key in self._static_cache:
+            return self._static_cache[key]
+        if getattr(self, "_map_cabin_id", None) != st.vehicle.id:
+            self._map_cabin = CabinModel(st.vehicle, seed=self.hub.seed)
+            self._map_cabin_id, self._greens = st.vehicle.id, {}
+        cabin = self._map_cabin
+        ear_z = float(np.mean([s.ear[2] for s in st.vehicle.seats.values()]))
+        pts, xs, ys = fieldmap.grid(cabin, ear_z)
+        fr = fieldmap.band_freqs(band)
+        graph = self._graph(tune)
+        outs = [o for o in graph["outputs"] if self.preset in o["presets"] and (not slot or o["slot"] == slot)]
+        feeds = []
+        for ch in channels:
+            if ch not in graph["virtualChannels"]:
+                continue
+            h = channel_to_outputs(graph, ch, fr, self.preset)
+            feed = {}
+            for o in outs:
+                if o["id"] in h:
+                    feed[o["slot"]] = h[o["id"]] * module_chain(self.hub.modules[o["slot"]], o["slot"], fr, self.hub.seed)
+            feeds.append(feed)
+        if src.get("correlated") and feeds:
+            keys = set().union(*feeds)
+            feeds = [{k: sum(f.get(k, 0) for f in feeds) for k in keys}]
+        feeds = [f for f in feeds if f]
+        sources = {sl: np.asarray(st.positions[sl], dtype=float) for sl in set().union(*feeds)} if feeds else {}
+        if not feeds:
+            return {"bandHz": band, "tune": tune, "empty": True,
+                    "note": "the selected speaker does not play from the current source channels"}
+        greens = {}
+        for sl, pos in sources.items():
+            gk = (sl, tuple(np.round(pos, 3)), band)
+            if gk not in self._greens:
+                self._greens[gk] = fieldmap.green(cabin, pos, pts, fr)
+            greens[sl] = self._greens[gk]
+        power = fieldmap.band_map(cabin, sources, feeds, pts, fr, greens)
+        out = fieldmap.summarize(power, xs, ys, {n: s.ear[:2] for n, s in st.vehicle.seats.items()})
+        out.update({"bandHz": band, "tune": tune, "preset": self.preset, "channels": list(channels),
+                    "slot": slot or None, "earZ": round(ear_z, 2),
+                    "regime": "modes (standing waves)" if band <= 160 else "transition" if band <= 315 else
+                              "direct sound + reflections"})
+        self._static_cache[key] = out
+        return out
+
+    def _analysis_loop(self) -> None:
+        while self._running:
+            t0 = time.perf_counter()
+            try:
+                with self._lock:
+                    analyzer, graph, preset = self.analyzer, self.engine.graph, self.preset
+                if analyzer is not None:
+                    views = analyzer.live(graph, preset, self.engine.taps(), self.engine.fs)
+                    meters = {oid[2:]: {"peak": round(m.peak_dbfs, 1), "rms": round(m.rms_dbfs, 1), "clips": m.clips}
+                              for oid, m in self.engine.meters.items() if oid in self.engine.output_ids}
+                    self._live = {
+                        "t": time.time(),
+                        "seats": {s: {"total": v.total_db, "contributions": v.contributions_db, "summation": v.summation_db}
+                                  for s, v in views.items()},
+                        "meters": meters,
+                        "ears": [round(x, 1) for x in self.renderer.ear_peak_dbfs],
+                        "cpu": round(self.engine.cpu_load * 100, 1),
+                        "xruns": self.backend.xruns,
+                        "busy": self.busy,
+                        "rev": self.rev,
+                        "seat": self.seat,
+                    }
+            except Exception as exc:          # keep the monitor alive; surface the error
+                self.last_error = f"analysis: {exc}"
+            time.sleep(max(0.0, 0.16 - (time.perf_counter() - t0)))
+
+    def live(self) -> dict[str, Any]:
+        return self._live
+
+    def close(self) -> None:
+        self._running = False
+        self.backend.stop()
+
+
+# ---- HTTP ------------------------------------------------------------------------------------------
+
+_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+          ".svg": "image/svg+xml"}
+
+
+def make_handler(app: App):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args) -> None:   # quiet
+            pass
+
+        def _json(self, obj: Any, status: int = 200) -> None:
+            body = json.dumps(obj, default=_jsonable).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:
+            path = urlparse(self.path).path
+            if path == "/api/state":
+                return self._json(app.state())
+            if path == "/api/static":
+                return self._json(app.static_view())
+            if path == "/api/response":
+                return self._json(app.response_view())
+            if path == "/api/eq":
+                return self._json(app.eq_view())
+            if path == "/api/map":
+                q = parse_qs(urlparse(self.path).query)
+                return self._json(app.map_view(float(q.get("band", ["63"])[0]), q.get("tune", [None])[0],
+                                               q.get("slot", [None])[0] or None))
+            if path == "/api/stream":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                try:
+                    while app._running:
+                        self.wfile.write(f"data: {json.dumps(app.live(), default=_jsonable)}\n\n".encode())
+                        self.wfile.flush()
+                        time.sleep(0.16)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    return
+                return
+            name = {"/": "index.html", "": "index.html", "/monitor": "monitor.html"}.get(path, path.lstrip("/"))
+            file = (STATIC_DIR / name).resolve()
+            if STATIC_DIR.resolve() not in file.parents or not file.is_file():
+                self.send_error(404)
+                return
+            body = file.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", _TYPES.get(file.suffix, "application/octet-stream"))
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self) -> None:
+            if urlparse(self.path).path != "/api/control":
+                self.send_error(404)
+                return
+            try:
+                cmd = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                self._json(app.control(cmd))
+            except Exception as exc:
+                self._json({"ok": False, "error": str(exc)}, 400)
+
+    return Handler
+
+
+def _jsonable(o: Any) -> Any:
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, (np.floating, np.integer)):
+        return o.item()
+    if isinstance(o, tuple):
+        return list(o)
+    return str(o)
+
+
+def serve(app: App, port: int = 8765) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    server.daemon_threads = True
+    return server
+
+
+def _safe_name(name: str) -> str:
+    keep = "".join(c if c.isalnum() or c in "-_ " else "_" for c in name).strip()
+    return keep[:60] or "tune"

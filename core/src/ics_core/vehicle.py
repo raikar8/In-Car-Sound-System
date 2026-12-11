@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -38,13 +38,20 @@ class Seat:
 @dataclass(frozen=True)
 class Slot:
     id: str
-    pos: Vec3
-    group: str
+    pos: Vec3 | None
+    group: str | None
     allowed_kinds: tuple[str, ...] | None = None
+    free: bool = False          # mounted anywhere; pos and group come from localization
+
+    @property
+    def placed(self) -> bool:
+        return self.pos is not None and self.group is not None
 
     @property
     def side(self) -> str:
         """'left', 'right' or 'center', derived from the group name."""
+        if self.group is None:
+            return "center"
         if self.group in ("C", "LFE"):
             return "center"
         return "left" if self.group.endswith("L") else "right"
@@ -72,9 +79,10 @@ class VehicleProfile:
         slots = {
             sid: Slot(
                 id=sid,
-                pos=tuple(s["pos"]),
-                group=s["group"],
+                pos=tuple(s["pos"]) if "pos" in s else None,
+                group=s.get("group"),
                 allowed_kinds=tuple(s["allowedKinds"]) if "allowedKinds" in s else None,
+                free=bool(s.get("free", False)),
             )
             for sid, s in doc["slots"].items()
         }
@@ -85,7 +93,7 @@ class VehicleProfile:
             if unknown:
                 raise ValueError(f"preset '{name}' references unknown seats {unknown}")
         for slot in slots.values():
-            if slot.group.startswith("HR_"):
+            if slot.group and slot.group.startswith("HR_"):
                 seat = slot.group.split("_")[1]
                 if seat not in seats:
                     raise ValueError(f"slot {slot.id}: headrest group {slot.group} names unknown seat '{seat}'")
@@ -94,7 +102,7 @@ class VehicleProfile:
             lo, hi = cabin["boxMin"], cabin["boxMax"]
             if any(a >= b for a, b in zip(lo, hi)):
                 raise ValueError("cabin.boxMin must be below cabin.boxMax on every axis")
-            points = [(f"slot {s.id}", s.pos) for s in slots.values()] + [(f"seat {s.name}", s.ear) for s in seats.values()]
+            points = [(f"slot {s.id}", s.pos) for s in slots.values() if s.pos is not None] + [(f"seat {s.name}", s.ear) for s in seats.values()]
             outside = [name for name, p in points if any(not (a <= v <= b) for v, a, b in zip(p, lo, hi))]
             if outside:
                 raise ValueError(f"outside the cabin box: {outside}")
@@ -102,6 +110,15 @@ class VehicleProfile:
             if unknown:
                 raise ValueError(f"cabin.occupants references unknown seats {unknown}")
         return cls(id=doc["vehicle"], seats=seats, slots=slots, presets=presets, cabin=cabin)
+
+    def with_placements(self, placements: dict[str, tuple[Vec3, str]]) -> VehicleProfile:
+        """A copy where free slots get a position and group (from localization or the user)."""
+        slots = dict(self.slots)
+        for sid, (pos, group) in placements.items():
+            if sid not in slots:
+                raise KeyError(f"unknown slot {sid!r}")
+            slots[sid] = replace(slots[sid], pos=tuple(float(v) for v in pos), group=group)
+        return replace(self, slots=slots)
 
 
 def load_vehicle(path: str | Path) -> VehicleProfile:

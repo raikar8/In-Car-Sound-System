@@ -112,8 +112,19 @@ class Topology:
 
 
 def topology_hash(vehicle: VehicleProfile, modules: list[InstalledModule]) -> str:
-    """Same models in the same slots give the same hash, whatever the unit serial numbers."""
-    lines = [vehicle.id] + sorted(f"{m.slot}|{m.descriptor.model_key}" for m in modules)
+    """Same models in the same slots give the same hash, whatever the unit serial numbers.
+
+    For free slots the located group and position (to 5 cm) are part of the hash: moving a
+    free module somewhere else needs a new tune.
+    """
+    def key(m: InstalledModule) -> str:
+        slot = vehicle.slots[m.slot]
+        k = f"{m.slot}|{m.descriptor.model_key}"
+        if slot.free and slot.placed:
+            k += f"|{slot.group}|" + ",".join(f"{round(v / 0.05) * 0.05:.2f}" for v in slot.pos)
+        return k
+
+    lines = [vehicle.id] + sorted(key(m) for m in modules)
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
 
 
@@ -165,8 +176,17 @@ def solve_topology(source: ModuleRegistry | list[InstalledModule], vehicle: Vehi
     issues: list[Issue] = []
 
     by_group: dict[str, list[InstalledModule]] = defaultdict(list)
+    placed = []
     for m in modules:
-        by_group[vehicle.slots[m.slot].group].append(m)
+        slot = vehicle.slots[m.slot]
+        if not slot.placed:
+            # A module in a free slot plays nothing until calibration has located it.
+            issues.append(Issue("info", "awaiting-location",
+                                f"{m.kind} in free slot: muted until calibration locates it", m.slot))
+            continue
+        by_group[slot.group].append(m)
+        placed.append(m)
+    modules = placed
 
     groups: dict[str, GroupPlan] = {}
     for name in sorted(by_group):

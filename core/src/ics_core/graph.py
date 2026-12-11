@@ -85,7 +85,10 @@ def build_graph(topology: Topology, tune: Tune) -> dict[str, Any]:
             "slot": out.slot,
             "src": f"g:{out.group}",
             "module": {"vendor": d.vendor, "model": d.model, "hwRev": d.hw_rev, "kind": d.kind,
-                       "genericMode": out.module.generic_mode},
+                       "genericMode": out.module.generic_mode,
+                       # Protection limits: the audio plane refuses a graph that would drive a
+                       # module below its safe high-pass frequency.
+                       "hpMinHz": d.hp_min_hz, "fMinHz": d.f_min_hz, "fMaxHz": d.f_max_hz},
             "filters": [_filter_stage(f, fs) for f in out.filters],
             "eq": _eq_stages(tune.eq.get(out.slot, ()), fs),
             "polarity": tune.polarity.get(out.slot, 1),

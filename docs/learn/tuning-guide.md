@@ -1,0 +1,249 @@
+# Tuning a car audio system: a learner's handbook
+
+This guide explains how a car sound system is tuned, why each step exists, what an engineer looks
+at, where speakers should go, and how to judge whether a tune is good. Every idea comes with an
+exercise in ICS Studio, so you can hear and see it yourself.
+
+Start the app with `ics-core app ../examples/installs/sedan-full.yaml --open` (from `core/`), put on
+headphones, and keep both windows side by side: **Control** (what you change) and **Monitor** (what
+it does).
+
+Citations in square brackets point to [docs/references.md](../references.md). Numbers marked
+*rule of thumb* are the working thresholds this project uses, not formal standards.
+
+---
+
+## 1. Why a car needs tuning at all
+
+A good home loudspeaker in a good room can sound right with little processing. A car breaks almost
+every assumption that makes that work:
+
+| Problem | What it does to the sound | What tuning does about it |
+|---|---|---|
+| **Nobody sits in the middle.** The driver is ~0.35 m left of centre. | The left speakers are closer and louder and arrive first, so the stereo image collapses into the left door. | Delays and level trims per speaker, per seat focus (presets). |
+| **Speakers go where they fit**, not where they should: low in doors, under seats, in corners. | Sound comes from your knees; each driver has a different path, reflections and off-axis loss. | Crossovers that give each driver the band it is good at in that spot; EQ for placement. |
+| **A tiny room with hard glass.** About 3 m³, windscreen and side glass right next to the speakers. | Strong early reflections colour the sound; comb filtering. | EQ (only for what is the same at every head), smart placement and aiming. |
+| **Cabin gain and modes.** The cabin is smaller than bass wavelengths. | Below ~60 Hz the bass rises by itself (pressure zone, "cabin gain"); between ~50 and ~200 Hz standing waves make some seats boom and others thin [Morse1968], [Kuttruff2016]. | Bass EQ against the average of many seats, subwoofer placement, more than one sub [Welti2006]. |
+| **Road and wind noise**, 60–75 dB(A) at speed. | Masks bass and quiet detail. | A target curve with a bass lift [Dennis2015], loudness compensation with volume. |
+| **Many drivers playing the same band** around each crossover. | They add or cancel depending on the time difference at your head. | Phase alignment: delay, polarity, crossover type. |
+
+The goal is not "flat". It is a **predictable, pleasant tonal balance and a believable stage in
+front of you, at every seat that matters, at every volume**.
+
+> **Exercise 1: hear the problem.** In Control, choose tune **A** (safe default, no calibration)
+> and listen from **driver**. Use source *Pink · FL + FR correlated*, which is a phantom centre:
+> the same signal in both front channels, so it should sound like one source in the middle of the
+> dash. Now press **B**. With A the sound pulls left. With B it should sit more in the middle. The
+> Monitor's arrival list shows why: with B the nearer left speakers are delayed.
+
+---
+
+## 2. What sound engineers look at
+
+These are the plots used by measurement tools such as Smaart, REW, SoundCheck and Klippel, and
+by OEM tuning tools. Each one is in the Monitor.
+
+### 2.1 Frequency response at the seat (the main curve)
+Level against frequency at the listening position, from a **microphone array around the head**
+(six mics is common, [AES-TCAA]), **averaged in power**. Averaging matters: a single mic sees deep
+dips that move a few centimetres away; EQ'ing those makes things worse everywhere else
+[Elliott1989], [Toole2018]. It is plotted with **fractional-octave smoothing**: narrow
+(1/12 octave) in the bass, where the problems are real and narrow, and wider (1/3 octave) higher
+up, where hearing integrates [Hatziantoniou2000].
+
+*In ICS Studio:* Monitor → **What this seat hears** (live analyzer, 1/3 octave) and **Frequency
+response · every seat** (1/12 octave, A/B/C overlaid on the target).
+
+### 2.2 The target curve
+The line the response should follow. In cars, listeners prefer a **bass lift** (studies found
+about +8 to +13 dB below ~100 Hz) and a gently **falling treble** [Dennis2015], [Olive2013]. The
+target is a taste choice; brands differ, and it is the first thing a "golden ears" listener
+adjusts. *In ICS Studio:* Tuning bench → **Target curve**.
+
+### 2.3 Summation at crossovers
+Where two drivers overlap (sub with mid-bass at ~80 Hz, mid with tweeter at ~3 kHz), the total
+should be the smooth sum. If their arrivals differ by half a period, they cancel. Engineers check
+this with the **phase** trace or by measuring each driver alone and together. *In ICS Studio:*
+Monitor → **Do the speakers add up or cancel?** It shows total minus the power sum, so 0 dB means
+independent, positive means adding in phase, and negative means cancelling.
+
+### 2.4 Impulse response and arrival times
+When each speaker's sound arrives at your head. The first arrivals within about 1 ms decide where
+you hear the sound (the **precedence effect**) [Litovsky1999]. Engineers use the impulse response,
+or the energy-time curve, to set delays. *In ICS Studio:* Monitor → **Arrival order**; ◆ marks the
+arrivals that place the image.
+
+### 2.5 Who plays what
+Each driver's contribution by band: whether crossovers are where you think, and whether a rear or
+headrest speaker is pulling the image backwards. *In ICS Studio:* Monitor → **Who is playing**.
+
+### 2.6 Spatial maps
+Level over the whole cabin for one band. Below ~200 Hz it shows the **modes** (standing waves);
+above, each speaker's footprint. Engineers see this in FEM/BEM simulations during the vehicle
+design phase, or with an array of measurements across the cabin. *In ICS Studio:* Monitor →
+**Spatial map**.
+
+### 2.7 Also used (not yet in ICS Studio)
+- **Waterfall / decay plots:** how long each frequency rings (modal decay).
+- **Distortion (THD) vs frequency** at high level: shows whether a driver is pushed below its
+  comfortable range [Klippel].
+- **Directivity / polar maps** of each driver: how it beams at high frequencies, which decides
+  aiming.
+- **Spatial impulse-response analysis** (for example SDM [Tervo2013]): the direction each
+  reflection comes from.
+
+---
+
+## 3. Where and what kind of loudspeakers to place
+
+Physics behind all of it: **low frequencies are not directional and are dominated by the cabin**;
+**high frequencies are directional and dominated by the speaker's position and aim**. So bass
+drivers go where there is space and volume, and treble drivers go where they create the image.
+
+| Driver | Band (typical) | Best places | Why |
+|---|---|---|---|
+| **Tweeter** | ~2.5–20 kHz | A-pillars or dash corners, high, often aimed across to the opposite seat | Raises the **stage height** to the dashboard, gives clear line-of-sight to the ears (high frequencies are blocked by seats and bodies), and cross-firing evens out the left/right level difference. Keep it away from the corner of the windscreen to limit strong glass reflections. |
+| **Midrange** | ~250 Hz–3 kHz | Dash top, upper door or A-pillar, **close to the tweeter** | Voices live here. If the mid and tweeter sit far apart compared with the wavelength at their crossover (~11 cm at 3 kHz), they won't fuse into one source. |
+| **Mid-bass / woofer** | ~60–400 Hz | Lower front doors (large cavity), kick panels | Needs cone area and volume. It is low enough that position matters less, but door resonances and rattles matter a lot. |
+| **Centre** | ~250 Hz–20 kHz | Middle of the dash | A real centre anchors voices for **every** seat. A phantom centre only works at the exact middle. |
+| **Subwoofer** | ~20–80 Hz | Trunk, under seats, front footwell; **two or more** where possible | Position decides which cabin modes it excites. Corners excite all modes (more output, more unevenness); several subs at different positions cancel each other's modal peaks and **reduce seat-to-seat variation** [Welti2006]. |
+| **Surround / rear** | ~100 Hz–20 kHz | Rear doors, rear deck, C-pillars, roughly beside and behind the listeners (±90–150°) [ITU-R-BS775] | Spaciousness and envelopment. They must not dominate the front image for front passengers. |
+| **Height** | ~150 Hz–20 kHz | Headliner, top of the A- or B-pillars [ITU-R-BS2051], [DolbyAtmosAuto] | Immersive formats; also used to raise the stage. |
+| **Headrest** | ~150 Hz–20 kHz | In each headrest, close to the ears | Very high direct-to-reverberant ratio. Used for personal sound zones, phone calls, nav prompts and per-seat immersion. |
+
+> **Exercise 2: placement changes everything.** In Control → Modules, plug a *height-100* module
+> into **AUX_1** ("Place on plan…" at 1.1 m, near the windscreen). The system locates it
+> acoustically and assigns a channel group. Then try the same module low in the rear. Watch the
+> Monitor's spatial map at 4 kHz and the response at each seat.
+
+---
+
+## 4. The tuning workflow, step by step
+
+The order matters: each step assumes the previous ones are done. This is the order the Tuning
+bench lists.
+
+1. **Check.** Solo each speaker: it plays, it has the right polarity, nothing buzzes or rattles,
+   and levels are roughly sane. (ICS Studio does the wiring checks automatically during
+   calibration and reports swapped or reversed modules.)
+2. **Crossovers.** Give each driver the band it is good at: above its safe lower limit with margin
+   (distortion and excursion rise steeply below it [Klippel]), and below where it starts to beam or
+   break up. Linkwitz–Riley slopes sum flat when the drivers are aligned [Linkwitz1976].
+3. **Time alignment.** Delay the nearer speakers so all arrive together at the reference head
+   (343 m/s, so 1 ms ≈ 34 cm). This is exact for one head only, which is why there are per-seat
+   presets.
+4. **Phase at the crossovers.** Fine-tune a delay (steps of 0.02–0.1 ms) or flip polarity until
+   the summation chart shows no dip at the crossover. The **subwoofer to mid-bass** junction
+   decides whether bass feels like it comes from the front or from the trunk.
+5. **Levels.** Balance each speaker so a correlated (centre) signal sits in the middle, and the
+   bass-to-mid balance matches the target.
+6. **EQ.**
+   - **Cut peaks; don't fill dips.** A narrow dip that moves when you change seat is a
+     cancellation (non-minimum-phase). Boosting it wastes power and makes other seats worse
+     [REW-MinPhase], [Toole2018].
+   - **High Q only below ~300 Hz** (cabin modes). Above that, use broad, gentle moves, because a
+     narrow correction at one head is wrong 10 cm away.
+   - **Check every seat**, not just the one you are tuning.
+7. **Target and taste.** Choose the tonal balance, then compare A/B/C **level-matched**: a louder
+   tune always sounds "better" for the first few seconds.
+8. **Listen, iterate, sign off.** OEM programmes spend hundreds of hours here with reference
+   tracks and trained listeners (see [the research report](../research/car-audio-tuning-and-speaker-eq.md)).
+
+> **Exercise 3: break and fix a crossover.** Select **FL_PILLAR** (tweeter) in the Tuning bench
+> and tick *Invert polarity*. In the Monitor's summation chart, a dip appears at ~3.8 kHz where the
+> tweeter meets the midrange. You can hear it with pink noise: the treble goes hollow. Untick it
+> and the dip goes. Then try *Delay trim* 0.13 ms (half a period at 3.8 kHz) instead: same dip,
+> because a time offset is a phase offset at one frequency.
+
+> **Exercise 4: EQ a peak the right way.** Pick a speaker, find a peak in the seat response, and
+> double-click on the EQ editor to add a band. Drag it onto the peak and cut by about the peak's
+> height. Scroll on the band to narrow it (higher Q). Then look at **Frequency response · every
+> seat**: did the cut help at the other seats, or only at yours?
+
+> **Exercise 5: the bass compromise.** Monitor → Spatial map, band 50 Hz, preset *driver*. The rear
+> seats sit ~12 dB lower than the front: the trunk subwoofer is delayed to align with the front
+> woofers at the driver's head, so at the rear seats they arrive out of step and cancel. Switch the
+> preset to *all* and look again. Then choose *SUB_TRUNK only*: the sub alone is much more even.
+> That is why preset choice and sub placement beat EQ for bass.
+
+> **Exercise 6: the safety net.** Try lowering the tweeter's crossover to 600 Hz in the Tuning
+> bench. The system refuses, keeps the previous sound, and tells you why: below half its rated
+> frequency the tweeter must get at least 12 dB less than in its passband. Settings between
+> "safe" and "refused" are allowed, with a warning in Notes that names the cost.
+
+---
+
+## 5. What is "optimal", and what is a good tuning?
+
+There is **no single optimum**. A tune is a compromise between goals that pull against each
+other:
+
+- **one seat versus all seats:** a tune can be perfect at the driver's head or good everywhere;
+- **flat versus pleasant:** the target is a preference, not physics;
+- **loud versus clean:** EQ boosts and bass eat headroom;
+- **image versus envelopment:** more rear and height energy is more immersive but blurs the front
+  stage.
+
+Engineers therefore define what they want, measure it, and listen. In practice "optimal" means the
+best weighted score across seats, with hard limits that may never be broken (protection, no
+clipping). ICS Studio's auto-tuner works this way: front seats weigh 1.0, rear seats 0.5, boosts
+are capped at +3 dB, and every graph passes the protection check.
+
+### 5.1 Objective criteria (rules of thumb used in this project)
+
+| Criterion | How it is measured | Good | Where in ICS Studio |
+|---|---|---|---|
+| Match to target | RMS deviation of the 6-mic average from the target, 40 Hz–12.5 kHz, level-aligned | ≤ 1.5 dB good, ≤ 3 dB fair | Monitor tiles, Calibration table |
+| Seat-to-seat consistency | Spread of the seat curves above 200 Hz | ≤ 3 dB | Frequency response · every seat; heatmap |
+| Bass consistency | Spread 40–120 Hz across seats | ≤ 6 dB (modes make this hard) | Spatial map, heatmap |
+| Crossover summation | Total minus power sum at each crossover | No dip below −3 dB | Summation chart |
+| Imaging | First arrivals within ~1 ms come from the front pair | Front speakers mark the image | Arrival order |
+| Headroom | Peak per output at the highest volume used | No clips; limiter not engaged | LED meters, ear meters, Clip LED |
+| Driver safety | High-pass margin below the module's rated minimum | ≥ 12 dB down at half the rating | Enforced; warnings in Notes |
+
+### 5.2 Listening criteria (what golden ears judge)
+
+- **Tonal balance:** natural voices, bass with punch but no boom, treble clear but not harsh
+  (2–5 kHz is where harshness lives).
+- **Centre image:** a mono vocal sits in the middle of the dash, small and stable, for the seat
+  the preset is for.
+- **Stage height and width:** the stage sits on the dashboard (not in your knees), and wider than
+  the windscreen pillars.
+- **Bass location:** bass seems to come from the front, not the trunk.
+- **Clarity and detail** at low volume, **no fatigue** after an hour.
+- **Consistency** between seats and across volume.
+
+### 5.3 How to evaluate fairly
+
+1. **Measure first:** the multi-mic average at each seat and the numbers in 5.1.
+2. **Listen level-matched** (within about 0.5 dB, measured with pink noise), because a louder
+   version is preferred out of bias, not quality.
+3. **Blind where possible:** switch A/B/C without knowing which is which (have someone else press
+   the keys).
+4. **Use reference tracks you know well** and a fixed vocabulary (tonal balance, image, width,
+   height, bass, clarity), and write down scores.
+5. **Repeat** across seats and on another day. Formal methods exist for small differences
+   (ITU-R BS.1116 [ITU-R-BS1116]) and for comparing several systems against a reference (MUSHRA,
+   ITU-R BS.1534 [ITU-R-BS1534]).
+
+---
+
+## 6. Glossary
+
+- **Biquad:** a second-order digital filter, the building block of EQ and crossovers [RBJ].
+- **Cabin gain:** the bass rise below the cabin's first mode, where the whole cabin is pressurised
+  in phase.
+- **Crossover (Linkwitz–Riley):** a filter pair splitting the band between drivers; LR4 sums flat
+  in level when the drivers are aligned [Linkwitz1976].
+- **Mode / standing wave:** a resonance of the cabin at a frequency where reflections reinforce;
+  it has fixed loud zones (antinodes) and quiet zones (nodes).
+- **Phantom centre:** a sound image between two speakers created by playing the same signal in
+  both; it only works where the arrivals are equal.
+- **Pink noise:** noise with equal energy per octave; the standard tuning signal, because it is
+  flat on a fractional-octave analyzer.
+- **Precedence effect:** the first arrival (within ~1 ms, if not much quieter) decides the
+  perceived direction [Litovsky1999].
+- **Q:** how narrow a peaking filter is (higher Q means narrower).
+- **Spatial average:** the mean power over several microphone positions, so EQ fixes what is
+  common to the listening area rather than one point.
+- **Target curve:** the response the tune aims for at the seats.

@@ -1,9 +1,8 @@
 import pytest
 
+from conftest import make_descriptor
 from ics_core.registry import ModuleRegistry
 from ics_core.topology import solve_topology
-
-from conftest import make_descriptor
 
 
 def codes(topo, level=None):

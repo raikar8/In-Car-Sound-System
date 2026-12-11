@@ -208,19 +208,27 @@ class CabinModel:
         fs, n = self.fs, self.n_fft
         rng = np.random.default_rng(_seed_for(self.seed, np.round(src, 3).tolist(), np.round(rcv, 3).tolist()))
         noise = rng.standard_normal(n)
-        t = np.arange(n) / fs
         start = int(t0 * fs) + 1
-        room_constant = self.surface * self.mean_alpha_bands / (1 - self.mean_alpha_bands)
-        log_f = np.log2(np.clip(self.freqs, OCTAVE_BANDS_HZ[0], OCTAVE_BANDS_HZ[-1]))
-        centres = np.log2(OCTAVE_BANDS_HZ)
-        out = np.zeros(len(self.freqs), dtype=complex)
-        for b, t60 in enumerate(self.t60_bands):
-            env = np.zeros(n)
-            env[start:] = np.exp(-6.91 * (t[start:] - t0) / t60)
-            target = 16 * np.pi / room_constant[b] * math.exp(-13.82 * t0 / t60)
-            scaled = noise * env * math.sqrt(target / max(np.sum(env ** 2), 1e-12))
-            weight = np.interp(log_f, centres, np.eye(len(centres))[b])   # triangular, sums to 1
-            out += weight * np.fft.rfft(scaled)
+        # Every frequency decays with its own T60: white noise is shaped in a short-time Fourier
+        # transform by exp(-6.91 (t - t0) / T60(f)). Blending octave-band envelopes instead (the
+        # earlier approach) let the slower neighbour dominate the late decay, so a T20 measured on
+        # the impulse response read up to ~25% long where T60 changes fast [ISO3382], [Schroeder1965].
+        from scipy.signal import istft, stft
+        nper, hop = 1024, 256
+        fk, tk, z = stft(noise, fs, nperseg=nper, noverlap=nper - hop)
+        t60 = self.t60(np.maximum(fk, 1.0))
+        alpha = band_curve(tuple(self.mean_alpha_bands), np.maximum(fk, 1.0))
+        room_constant = self.surface * alpha / (1 - alpha)
+        target = 16 * np.pi / room_constant * np.exp(-13.82 * t0 / t60)          # energy per bin
+        # White noise of unit variance: the expected |rfft|^2 of noise * g(t) is sum(g^2).
+        r = np.exp(-13.82 / (fs * t60))
+        m = n - start
+        amp = np.sqrt(target * (1 - r) / (1 - r ** m))
+        env = np.exp(-6.91 * np.maximum(tk[None, :] - t0, 0.0) / t60[:, None])
+        _, y = istft(z * amp[:, None] * env, fs, nperseg=nper, noverlap=nper - hop)
+        y = y[:n] if len(y) >= n else np.pad(y, (0, n - len(y)))
+        y[:start] = 0.0
+        out = np.fft.rfft(y)
         return out
 
     # ---- public ------------------------------------------------------------------------

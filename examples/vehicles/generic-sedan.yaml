@@ -60,3 +60,9 @@ slots:
   HEADREST_PASSENGER_R: { pos: [0.20,  0.47, 0.82], group: HR_passenger_R }
 
   SUB_TRUNK:    { pos: [-1.50, 0.00, 0.45], group: LFE, allowedKinds: [subwoofer] }
+
+  # Free slots: spare connectors for modules mounted anywhere (position found by measurement)
+  AUX_1:        { free: true }
+  AUX_2:        { free: true }
+  AUX_3:        { free: true }
+  AUX_4:        { free: true }

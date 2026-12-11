@@ -1,0 +1,600 @@
+import {
+  api, el, svg, clear, connect, showTip, hideTip, fmtDb, TYPE_GROUPS, mountTransport, toast, paintRanges, TUNE_LABEL,
+} from "/common.js";
+
+const $ = (id) => document.getElementById(id);
+let S = null;            // server state
+let E = null;            // filter responses per output (for the EQ editor)
+let eqSel = null;        // selected manual band index
+let selected = null;     // selected slot id
+let placing = null;      // { slot, module, z } while choosing a position on the plan
+let liveFrame = null, connected = false;
+const transport = mountTransport(document.getElementById("transport"), "control", { reload: () => load() });
+
+const typeColor = (kind) => (TYPE_GROUPS.find((g) => g.key === kind) || TYPE_GROUPS[4]).color;
+
+async function load() {
+  [S, E] = await Promise.all([api("/api/state"), api("/api/eq")]);
+  render();
+}
+
+async function send(cmd) {
+  try {
+    await api("/api/control", cmd);
+  } catch (err) {
+    toast(err.message.trim().split(String.fromCharCode(10)).pop().trim() || err.message, true);
+  }
+  await load();
+}
+
+// ---- rendering ----------------------------------------------------------------------------------
+function render() {
+  transport.update(S);
+  transport.live(liveFrame, connected);
+  renderControls();
+  renderPlan();
+  renderSlotPanel();
+  renderFree();
+  renderSolo();
+  renderMetrics();
+  renderAcoustics();
+  renderIssues();
+  renderTuning();
+}
+
+function seg(container, items, current, onPick) {
+  clear(container);
+  for (const it of items) {
+    container.append(el("button", {
+      type: "button", role: "radio", "aria-pressed": String(it.value === current), "aria-checked": String(it.value === current),
+      text: it.label, onclick: () => onPick(it.value),
+    }));
+  }
+}
+
+function renderControls() {
+  const st = S.settings;
+  const pre = clear($("preset"));
+  for (const p of S.presets) pre.append(el("option", { value: p, text: `${p} (${S.presetSeats[p].join(", ")})` }));
+  pre.value = st.preset;
+  $("toneBass").value = st.tone.bassDb;
+  $("bassOut").textContent = `${fmtDb(st.tone.bassDb, 1)} dB`;
+  $("toneTreble").value = st.tone.trebleDb;
+  $("trebleOut").textContent = `${fmtDb(st.tone.trebleDb, 1)} dB`;
+  $("yaw").value = st.headYaw;
+  $("yawOut").textContent = `${st.headYaw}°`;
+  paintRanges();
+}
+
+// Plan geometry: x forward (up on screen), y right.
+function planGeometry(node) {
+  const W = node.clientWidth || 360, H = node.clientHeight || 560, pad = 18;
+  node.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const [x0, y0] = S.cabin.boxMin, [x1, y1] = S.cabin.boxMax;
+  // Leave room for the hood (front) and trunk (rear) around the cabin.
+  const scale = Math.min((W - 2 * pad) / ((y1 - y0) * 1.22), (H - 2 * pad) / ((x1 - x0) * 1.42));
+  const ox = (W - (y1 - y0) * scale) / 2, oy = pad + (x1 - x0) * 0.24 * scale;
+  return {
+    W, H, scale,
+    P: (x, y) => [ox + (y - y0) * scale, oy + (x1 - x) * scale],
+    inv: (sx, sy) => [x1 - (sy - oy) / scale, y0 + (sx - ox) / scale],
+    box: [ox, oy, (y1 - y0) * scale, (x1 - x0) * scale],
+  };
+}
+
+function renderPlan() {
+  const node = clear($("planSvg"));
+  if (!S.cabin) return;
+  const g = planGeometry(node);
+  node.classList.toggle("placing", !!placing);
+  const [bx, by, bw, bh] = g.box;
+  drawCar(node, bx, by, bw, bh);
+
+  for (const seat of S.seats) {
+    const [ex, ey, ez] = seat.ear;
+    const [cx, cy] = g.P(ex - 0.08, ey);
+    const w = 0.46 * g.scale, h = 0.55 * g.scale;
+    const listening = seat.name === S.settings.seat;
+    const grp = svg("g", { class: "seat-shape", tabindex: 0, role: "button", "aria-label": `Listen from ${seat.name}` }, node);
+    svg("rect", { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: 8, fill: "var(--grid)",
+      stroke: listening ? "var(--text-primary)" : "none", "stroke-width": 2 }, grp);
+    const [hx, hy] = g.P(ex, ey);
+    svg("circle", { cx: hx, cy: hy, r: 0.085 * g.scale, fill: listening ? "var(--text-primary)" : "var(--axis)" }, grp);
+    svg("text", { x: cx, y: cy + h / 2 - 6, "text-anchor": "middle", class: "tick", text: seat.name + (listening ? " 🎧" : "") }, grp);
+    const pick = () => send({ action: "seat", seat: seat.name });
+    grp.addEventListener("click", (e) => { if (!placing) { e.stopPropagation(); pick(); } });
+    grp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") pick(); });
+  }
+
+  const soloSet = new Set(S.settings.solo), muteSet = new Set(S.settings.mutedOutputs);
+  for (const slot of S.slots) {
+    if (!slot.pos) continue;
+    const [sx, sy] = g.P(slot.pos[0], slot.pos[1]);
+    const high = slot.pos[2] >= 1.05;
+    const grp = svg("g", { class: "speaker", tabindex: 0, role: "button", "aria-label": `Slot ${slot.id}` }, node);
+    const dim = slot.module && ((soloSet.size && !soloSet.has(slot.id)) || muteSet.has(slot.id));
+    grp.setAttribute("opacity", dim ? 0.3 : 1);
+    if (slot.id === selected) svg("circle", { cx: sx, cy: sy, r: 12, fill: "none", stroke: "var(--text-primary)", "stroke-width": 1.5 }, grp);
+    if (slot.module) {
+      const fill = `var(${typeColor(slot.module.kind)})`;
+      if (high) svg("path", { d: `M${sx},${sy - 8} L${sx + 7.5},${sy + 5} L${sx - 7.5},${sy + 5} Z`, fill, stroke: "var(--surface-1)", "stroke-width": 2 }, grp);
+      else svg("circle", { cx: sx, cy: sy, r: 6, fill, stroke: "var(--surface-1)", "stroke-width": 2 }, grp);
+      if (slot.free) svg("circle", { cx: sx, cy: sy, r: 9.5, fill: "none", stroke: "var(--text-secondary)", "stroke-width": 1 }, grp);
+    } else {
+      svg("circle", { cx: sx, cy: sy, r: 5, fill: "var(--surface-1)", stroke: "var(--axis)", "stroke-width": 1.5 }, grp);
+    }
+    svg("circle", { cx: sx, cy: sy, r: 13, fill: "transparent" }, grp);   // hit target
+    grp.addEventListener("pointermove", (e) => showTip(e, slot.id, [
+      { value: slot.module ? slot.module.model : "empty", name: slot.module ? slot.module.kind : "slot" },
+      { value: slot.group || "–", name: "channel group" },
+      { value: `${slot.pos[2].toFixed(2)} m`, name: "height" },
+      ...(slot.location ? [{ value: `±${(slot.location.uncertaintyM * 100).toFixed(0)} cm`, name: "located acoustically" }] : []),
+    ]));
+    grp.addEventListener("pointerleave", hideTip);
+    grp.addEventListener("click", (e) => { if (!placing) { e.stopPropagation(); select(slot.id); } });
+    grp.addEventListener("keydown", (e) => { if (e.key === "Enter") select(slot.id); });
+  }
+
+  node.onclick = (e) => {
+    if (!placing) return;
+    const r = node.getBoundingClientRect();
+    const sx = (e.clientX - r.left) * (g.W / r.width), sy = (e.clientY - r.top) * (g.H / r.height);
+    const [x, y] = g.inv(sx, sy);
+    const at = [+x.toFixed(3), +y.toFixed(3), placing.z];
+    const cmd = { action: "attach", slot: placing.slot, module: placing.module, at };
+    placing = null;
+    send(cmd);
+  };
+
+  const legend = clear($("planLegend"));
+  const kinds = new Set(S.slots.filter((s) => s.module).map((s) => s.module.kind));
+  for (const t of TYPE_GROUPS) {
+    if (kinds.has(t.key)) legend.append(el("span", {}, el("span", { class: "key-dot", style: `background:var(${t.color})` }), t.label));
+  }
+  legend.append(el("span", {}, el("span", { class: "key-ring" }), "Empty slot"));
+  legend.append(el("span", { text: "▲ height (above 1.05 m)" }));
+  if (placing) legend.append(el("span", { class: "banner", text: `Click where the ${placing.module} is mounted (height ${placing.z} m) · Esc to cancel` }));
+}
+
+// Top view of a car body around the cabin box (front at the top).
+function drawCar(node, bx, by, bw, bh) {
+  const ex = bw * 0.1, top = by - bh * 0.22, bot = by + bh * 1.16, L = bx - ex, R = bx + bw + ex;
+  const wheel = (cx, cy) => svg("rect", { x: cx - bw * 0.06, y: cy - bh * 0.075, width: bw * 0.12, height: bh * 0.15, rx: 5, fill: "var(--axis)", opacity: 0.6 }, node);
+  wheel(L + bw * 0.03, by - bh * 0.07); wheel(R - bw * 0.03, by - bh * 0.07);
+  wheel(L + bw * 0.03, by + bh * 0.9); wheel(R - bw * 0.03, by + bh * 0.9);
+  const body = [
+    `M${L + bw * 0.18},${top}`, `Q${bx + bw / 2},${top - bh * 0.05} ${R - bw * 0.18},${top}`,
+    `Q${R},${top + bh * 0.02} ${R},${top + bh * 0.16}`, `L${R},${bot - bh * 0.1}`,
+    `Q${R},${bot} ${R - bw * 0.2},${bot}`, `L${L + bw * 0.2},${bot}`, `Q${L},${bot} ${L},${bot - bh * 0.1}`,
+    `L${L},${top + bh * 0.16}`, `Q${L},${top + bh * 0.02} ${L + bw * 0.18},${top}`, "Z"].join(" ");
+  svg("path", { d: body, fill: "var(--surface-2)", stroke: "var(--axis)", "stroke-width": 1.2 }, node);
+  // Mirrors, windshield and rear window.
+  svg("ellipse", { cx: L - 6, cy: by + bh * 0.02, rx: 7, ry: 4, fill: "var(--surface-2)", stroke: "var(--axis)" }, node);
+  svg("ellipse", { cx: R + 6, cy: by + bh * 0.02, rx: 7, ry: 4, fill: "var(--surface-2)", stroke: "var(--axis)" }, node);
+  svg("path", { d: `M${bx + 4},${by + 2} Q${bx + bw / 2},${by - bh * 0.09} ${bx + bw - 4},${by + 2}`, fill: "none", stroke: "var(--accent)", "stroke-width": 2, opacity: 0.55 }, node);
+  svg("path", { d: `M${bx + 8},${by + bh - 2} Q${bx + bw / 2},${by + bh + bh * 0.05} ${bx + bw - 8},${by + bh - 2}`, fill: "none", stroke: "var(--accent)", "stroke-width": 2, opacity: 0.35 }, node);
+  svg("rect", { x: bx, y: by, width: bw, height: bh, rx: 16, fill: "var(--surface-1)", stroke: "var(--border)" }, node);
+  svg("text", { x: bx + bw / 2, y: top + bh * 0.1, "text-anchor": "middle", class: "tick", text: "FRONT" }, node);
+}
+
+function select(id) {
+  selected = id;
+  renderPlan();
+  renderSlotPanel();
+  if (S.outputs.some((o) => o.slot === id)) renderTuning();
+}
+
+// ---- EQ editor (RBJ cookbook, same formulas as the engine) ----------------------------------------------
+const FS = 48000;
+function biquad(kind, fc, q, g) {
+  const A = 10 ** (g / 40), w = (2 * Math.PI * fc) / FS, c = Math.cos(w), sn = Math.sin(w);
+  if (kind === "peak") {
+    const al = sn / (2 * q);
+    return [1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A];
+  }
+  const al = (sn / 2) * Math.SQRT2, sq = 2 * Math.sqrt(A) * al;       // shelf slope S = 1
+  if (kind === "lowshelf") {
+    return [A * ((A + 1) - (A - 1) * c + sq), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sq),
+      (A + 1) + (A - 1) * c + sq, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sq];
+  }
+  return [A * ((A + 1) + (A - 1) * c + sq), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sq),
+    (A + 1) - (A - 1) * c + sq, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sq];
+}
+function biquadDb(co, f) {
+  const w = (2 * Math.PI * f) / FS, c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
+  const [b0, b1, b2, a0, a1, a2] = co;
+  const nr = b0 + b1 * c1 + b2 * c2, ni = -(b1 * s1 + b2 * s2), dr = a0 + a1 * c1 + a2 * c2, di = -(a1 * s1 + a2 * s2);
+  return 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
+}
+const manualDb = (filters, freqs) => freqs.map((f) => filters.reduce((acc, b) => acc + (b.enabled && b.gainDb ? biquadDb(biquad(b.kind, b.fcHz, b.q, b.gainDb), f) : 0), 0));
+
+function renderEqEditor(panel, slot, edit) {
+  const out = E?.outputs?.find((o) => o.slot === slot);
+  const node = svg("svg", { class: "eqedit", role: "application", "aria-label": "EQ editor: drag bands, scroll for Q, double-click to add" });
+  const legend = el("div", { class: "legend" },
+    el("span", {}, el("span", { class: "key-line", style: "background:var(--text-secondary)" }), "Auto EQ"),
+    el("span", {}, el("span", { class: "key-line", style: "background:var(--series-3)" }), "Your EQ"),
+    el("span", {}, el("span", { class: "key-line", style: "background:var(--series-1)" }), "Combined"),
+    el("span", {}, el("span", { class: "key-rect", style: "background:var(--axis);opacity:.5" }), "Speaker's band (crossover)"),
+    el("span", { class: "why", text: "Drag a band · scroll = Q · double-click = add · Delete = remove · arrows nudge" }));
+  panel.append(legend, node);
+  if (!out) return;
+  const bands = edit.filters.map((f) => ({ ...f }));
+  requestAnimationFrame(() => drawEq(node, out, bands, slot));
+}
+
+function drawEq(node, out, bands, slot) {
+  const W = node.clientWidth || 600, H = node.clientHeight || 300, L = 36, R = 10, T = 10, B = 22;
+  node.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const pw = W - L - R, ph = H - T - B, lo = -18, hi = 12;
+  const x = (f) => L + (Math.log10(f / 20) / 3) * pw;
+  const fx = (px) => 20 * 10 ** (((px - L) / pw) * 3);
+  const y = (v) => T + ((hi - Math.max(lo, Math.min(hi, v))) / (hi - lo)) * ph;
+  const gy = (py) => hi - ((py - T) / ph) * (hi - lo);
+  const freqs = E.freqs;
+  const pathOf = (vals) => vals.map((v, i) => `${i ? "L" : "M"}${x(freqs[i]).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const toPoint = (e) => { const r = node.getBoundingClientRect(); return [(e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height)]; };
+  const send2 = (i, b) => tuneEdit(slot, "setFilter", { index: i, kind: b.kind, fcHz: b.fcHz, q: b.q, gainDb: b.gainDb, enabled: b.enabled });
+
+  const draw = () => {
+    clear(node);
+    const axis = svg("g", { class: "axis" }, node);
+    for (const t of [-18, -12, -6, 0, 6, 12]) {
+      svg("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: t === 0 ? "baseline" : "gridline" }, axis);
+      svg("text", { x: L - 5, y: y(t) + 4, "text-anchor": "end", text: `${t > 0 ? "+" : ""}${t}` }, axis);
+    }
+    for (const t of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
+      svg("line", { x1: x(t), x2: x(t), y1: T, y2: T + ph, class: "gridline" }, axis);
+      svg("text", { x: x(t), y: H - 6, "text-anchor": "middle", text: t >= 1000 ? `${t / 1000}k` : `${t}` }, axis);
+    }
+    // The band this speaker plays (crossover), as a faint wash from the bottom.
+    const xo = out.crossover.map((v) => Math.max(lo, v + lo + 6));
+    svg("path", { d: `${pathOf(xo)}L${x(freqs[freqs.length - 1])},${y(lo)}L${x(freqs[0])},${y(lo)}Z`, fill: "var(--axis)", opacity: 0.25 }, node);
+    const auto = out.autoEq;
+    const mine = manualDb(bands, freqs);
+    const sum = auto.map((v, i) => v + mine[i]);
+    svg("path", { d: `${pathOf(mine)}L${x(freqs[freqs.length - 1])},${y(0)}L${x(freqs[0])},${y(0)}Z`, fill: "var(--series-3)", opacity: 0.12 }, node);
+    svg("path", { d: pathOf(auto), fill: "none", stroke: "var(--text-secondary)", "stroke-width": 1.25 }, node);
+    svg("path", { d: pathOf(mine), fill: "none", stroke: "var(--series-3)", "stroke-width": 1.5 }, node);
+    svg("path", { d: pathOf(sum), fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round" }, node);
+    bands.forEach((b, i) => {
+      const cx = x(b.fcHz), cy = y(b.gainDb);
+      const g = svg("g", { class: "eqnode", tabindex: 0, role: "slider", "aria-label": `Band ${i + 1}: ${Math.round(b.fcHz)} Hz, ${b.gainDb} dB, Q ${b.q}` }, node);
+      if (i === eqSel) svg("circle", { cx, cy, r: 13, fill: "none", stroke: "var(--series-3)", "stroke-width": 1.5, opacity: 0.7 }, g);
+      svg("circle", { cx, cy, r: 9, fill: b.enabled ? "var(--series-3)" : "var(--surface-3)", stroke: "var(--surface-2)", "stroke-width": 2 }, g);
+      svg("text", { x: cx, y: cy + 3.5, "text-anchor": "middle", "font-size": 10, "font-weight": 700, fill: "#fff", text: `${i + 1}` }, g);
+      svg("circle", { cx, cy, r: 16, fill: "transparent" }, g);
+      const tip = (e) => showTip(e, `Band ${i + 1} · ${({ peak: "Peak", lowshelf: "Low shelf", highshelf: "High shelf" })[b.kind]}`, [
+        { value: `${Math.round(b.fcHz)} Hz`, name: "frequency" }, { value: `${fmtDb(b.gainDb)} dB`, name: "gain" }, { value: b.q.toFixed(2), name: "Q (scroll)" }]);
+      g.addEventListener("pointerdown", (e) => {
+        // Track on the window: draw() replaces this element while dragging.
+        e.preventDefault();
+        eqSel = i;
+        const start = { fc: b.fcHz, g: b.gainDb };
+        const move = (ev) => {
+          const [px, py] = toPoint(ev);
+          b.fcHz = Math.round(Math.min(20000, Math.max(20, fx(px))));
+          b.gainDb = Math.round(Math.min(9, Math.max(-18, gy(py))) * 10) / 10;
+          draw();
+          tip(ev);
+        };
+        const up = () => {
+          window.removeEventListener("pointermove", move);
+          hideTip();
+          if (b.fcHz !== start.fc || b.gainDb !== start.g) send2(i, b); else draw();
+        };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up, { once: true });
+      });
+      g.addEventListener("pointermove", (e) => { if (!e.buttons) tip(e); });
+      g.addEventListener("pointerleave", hideTip);
+      let wheelTimer;
+      g.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        b.q = Math.round(Math.min(12, Math.max(0.3, b.q * (e.deltaY < 0 ? 1.12 : 1 / 1.12))) * 100) / 100;
+        draw(); tip(e);
+        clearTimeout(wheelTimer); wheelTimer = setTimeout(() => send2(i, b), 250);
+      }, { passive: false });
+      g.addEventListener("keydown", (e) => {
+        const big = e.shiftKey ? 4 : 1;
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") b.fcHz = Math.round(Math.min(20000, Math.max(20, b.fcHz * 2 ** ((e.key === "ArrowRight" ? 1 : -1) * big / 24))));
+        else if (e.key === "ArrowUp" || e.key === "ArrowDown") b.gainDb = Math.min(9, Math.max(-18, b.gainDb + (e.key === "ArrowUp" ? 0.5 : -0.5) * big));
+        else if (e.key === "Delete" || e.key === "Backspace") { eqSel = null; tuneEdit(slot, "removeFilter", { index: i }); return; }
+        else return;
+        e.preventDefault(); e.stopPropagation();
+        clearTimeout(wheelTimer); wheelTimer = setTimeout(() => send2(i, b), 300);
+        draw(); node.querySelectorAll(".eqnode")[i]?.focus();
+      });
+    });
+  };
+  node.ondblclick = (e) => {
+    if (e.target.closest(".eqnode")) return;
+    const [px, py] = toPoint(e);
+    eqSel = bands.length;
+    tuneEdit(slot, "addFilter", { kind: "peak", fcHz: Math.round(fx(px)), q: 1.4, gainDb: Math.round(Math.min(9, Math.max(-18, gy(py))) * 2) / 2 });
+  };
+  draw();
+}
+
+// ---- tuning bench -----------------------------------------------------------------------------------
+const ROLE_NAMES = { bass: "Bass-management high-pass", xo: "Crossover", band: "Band limit", protect: "Protection high-pass", phase: "Phase (all-pass)" };
+const KIND_NAMES = { peak: "Peak", lowshelf: "Low shelf", highshelf: "High shelf" };
+const tuneEdit = (slot, op, args = {}) => send({ action: "tuneEdit", slot, op, ...args });
+
+function tuneSlot() {
+  const outs = S.outputs;
+  if (outs.some((o) => o.slot === selected)) return selected;
+  return outs.length ? outs[0].slot : null;
+}
+
+function param(label, input, readout, why) {
+  return el("div", { class: "param" }, el("span", { text: label }), input, readout, why ? el("span", { class: "why", text: why }) : null);
+}
+
+function renderTuning() {
+  const slot = tuneSlot();
+  const pick = clear($("tuneOut"));
+  for (const o of S.outputs) pick.append(el("option", { value: o.slot, text: `${o.slot} · ${o.kind} · ${o.group}` }));
+  pick.value = slot || "";
+  const base = clear($("manualBase"));
+  for (const t of S.tunes.filter((t) => t !== "manual")) base.append(el("option", { value: t, text: t === "calibrated" ? "B · Calibrated" : "A · Safe default" }));
+  base.value = S.manualBase;
+  const saved = clear($("savedTunes"));
+  for (const n of S.savedTunes) saved.append(el("option", { value: n, text: n }));
+  renderTarget();
+  renderLearn();
+
+  const panel = clear($("tuneOutPanel"));
+  const out = S.outputs.find((o) => o.slot === slot);
+  if (!out) { panel.append(el("p", { class: "hint", text: "No speakers are playing." })); return; }
+  const edit = S.manual.outputs[slot] || { filters: [], trimDb: 0, delayMs: 0, invert: false, crossoverHz: {} };
+  if (S.settings.tune !== "manual") panel.append(el("p", { class: "banner", text: "You are listening to " + S.settings.tune + ". Any edit switches you to C · Your tune." }));
+
+  // Level, delay, polarity.
+  const trim = el("input", { type: "range", min: -24, max: 6, step: 0.5, value: edit.trimDb, "aria-label": "Level trim" });
+  const trimOut = el("output", { text: `${fmtDb(edit.trimDb)} dB` });
+  trim.addEventListener("input", () => { trimOut.textContent = `${fmtDb(+trim.value)} dB`; });
+  trim.addEventListener("change", () => tuneEdit(slot, "trim", { db: +trim.value }));
+  panel.append(param("Level trim", trim, trimOut, "Match loudness between speakers so the image sits where it should. Small steps: 0.5–1 dB is audible."));
+
+  const delay = el("input", { type: "number", min: -5, max: 10, step: 0.02, value: edit.delayMs, "aria-label": "Delay trim (ms)" });
+  const delayOut = el("output", { text: `${(edit.delayMs * 34.3).toFixed(1)} cm` });
+  delay.addEventListener("input", () => { delayOut.textContent = `${(+delay.value * 34.3).toFixed(1)} cm`; });
+  delay.addEventListener("change", () => tuneEdit(slot, "delay", { ms: +delay.value }));
+  panel.append(param("Delay trim (ms)", delay, delayOut, "Sound travels 34.3 cm per ms. Delay the nearer speakers so all arrive together; fine steps align phase at the crossover (watch the summation chart)."));
+
+  const inv = el("input", { type: "checkbox", "aria-label": "Invert polarity" });
+  inv.checked = edit.invert;
+  inv.addEventListener("change", () => tuneEdit(slot, "invert", { invert: inv.checked }));
+  panel.append(param("Invert polarity", inv, el("span"), "A quick test at a crossover: the setting that gives MORE level (no dip) in the overlap band is the right one."));
+
+  // Crossover and band filters.
+  panel.append(el("h3", { text: "Filters that set this speaker's band" }));
+  for (const f of out.filters) {
+    const editable = ["xo", "band", "bass"].includes(f.role);
+    const fc = el("input", { type: "number", min: 20, max: 20000, step: 10, value: Math.round(f.fcHz), disabled: !editable, "aria-label": `${f.role} frequency` });
+    fc.addEventListener("change", () => tuneEdit(slot, "crossover", { stage: f.index, fcHz: +fc.value }));
+    const label = `${ROLE_NAMES[f.role] || f.role} · ${f.type.replace("lr", "LR").replace("-hp", " high-pass").replace("-lp", " low-pass").replace("-ap", " all-pass")}`;
+    panel.append(param(label + (f.edited ? " (edited)" : ""), fc, el("span", { class: "hint", text: "Hz" })));
+  }
+  panel.append(el("p", { class: "why", text: "Crossovers split the band between drivers. Lowering a tweeter's high-pass widens its range but costs power handling; the system refuses settings that could damage it." }));
+
+  // EQ: draggable editor, then the same bands as a table for exact values.
+  panel.append(el("h3", { text: "Parametric EQ" }));
+  renderEqEditor(panel, slot, edit);
+  const t = el("table", { class: "peq" });
+  t.append(el("tr", {}, ...["", "Type", "Freq Hz", "Q", "Gain dB", "On", ""].map((h) => el("th", { text: h }))));
+  for (const f of out.autoEq) {
+    t.append(el("tr", { class: "auto" }, el("td", { text: "auto" }), el("td", { text: KIND_NAMES[f.type] || f.type }),
+      el("td", { text: f.fcHz?.toFixed(0) }), el("td", { text: f.q?.toFixed(2) ?? "–" }), el("td", { text: fmtDb(f.gainDb) }),
+      el("td", { text: "✓" }), el("td")));
+  }
+  edit.filters.forEach((f, i) => {
+    const kind = el("select", {}, ...Object.entries(KIND_NAMES).map(([k, v]) => el("option", { value: k, text: v })));
+    kind.value = f.kind;
+    const fc = el("input", { type: "number", min: 20, max: 20000, step: 1, value: Math.round(f.fcHz) });
+    const q = el("input", { type: "number", min: 0.3, max: 12, step: 0.1, value: f.q });
+    const g = el("input", { type: "number", min: -18, max: 9, step: 0.5, value: f.gainDb });
+    const on = el("input", { type: "checkbox" });
+    on.checked = f.enabled;
+    const commit = () => tuneEdit(slot, "setFilter", { index: i, kind: kind.value, fcHz: +fc.value, q: +q.value, gainDb: +g.value, enabled: on.checked });
+    [kind, fc, q, g, on].forEach((x) => x.addEventListener("change", commit));
+    t.append(el("tr", { class: i === eqSel ? "sel" : "" }, el("td", { text: `${i + 1} · yours` }), el("td", {}, kind), el("td", {}, fc), el("td", {}, q), el("td", {}, g), el("td", {}, on),
+      el("td", {}, el("button", { type: "button", text: "✕", "aria-label": "Remove filter", onclick: () => tuneEdit(slot, "removeFilter", { index: i }) }))));
+  });
+  panel.append(t);
+  panel.append(el("div", { class: "row" },
+    el("button", { type: "button", text: "Add filter", onclick: () => tuneEdit(slot, "addFilter", { kind: "peak", fcHz: 1000, q: 2, gainDb: -3 }) }),
+    el("span", { class: "why", text: "Rule of thumb: cut peaks, don't fill dips (a narrow dip that moves when you change seat is a cancellation; EQ can't fix it). High Q only below ~300 Hz, for cabin modes." })));
+}
+
+function renderTarget() {
+  const box = clear($("targetPanel"));
+  const tg = S.target;
+  const mk = (label, key, min, max, step, unit, why) => {
+    const inp = el("input", { type: "range", min, max, step, value: tg[key], "aria-label": label });
+    const o = el("output", { text: `${tg[key]} ${unit}` });
+    inp.addEventListener("input", () => { o.textContent = `${inp.value} ${unit}`; });
+    inp.dataset.key = key;
+    box.append(param(label, inp, o, why));
+    return inp;
+  };
+  const inputs = [
+    mk("Bass lift", "bassDb", 0, 15, 0.5, "dB", "Cars mask bass with road noise; listeners chose about +8 to +13 dB in studies."),
+    mk("Bass corner", "bassHz", 40, 200, 5, "Hz"),
+    mk("Treble tilt", "tiltDbPerOct", -3, 1, 0.25, "dB/oct", "Above 1 kHz. Negative is smoother and less fatiguing."),
+  ];
+  box.append(el("button", { type: "button", text: "Re-tune to this target", onclick: () => {
+    const cmd = { action: "target" };
+    inputs.forEach((i) => { cmd[i.dataset.key] = +i.value; });
+    send(cmd);
+  } }));
+}
+
+const STEPS = [
+  ["Check", "Listen to each speaker alone (Solo, left panel). Every one plays, none buzzes, levels roughly even."],
+  ["Crossovers", "Each driver plays only where it is good and safe. Check the EQ view in the monitor."],
+  ["Time and phase", "Delay trims so arrivals line up at your seat (monitor: arrival order). Then fine-tune the delay or polarity at each crossover until the summation chart shows no dip there."],
+  ["Levels", "Trim each speaker so the voice sits in the middle of the dash with pink noise on FL + FR, correlated."],
+  ["EQ", "Cut the peaks that stand above the target in the response chart, broad above 300 Hz and narrow below. Check that your cut helps at every seat, not just one."],
+  ["Target", "Set the tonal balance you like, then re-tune. Compare A, B and C at the same loudness."],
+  ["Listen", "Music you know well. Centre image, stage height, width, bass punch without boom, no harshness. Iterate."],
+];
+function renderLearn() {
+  const ol = clear($("learnSteps"));
+  for (const [h, t] of STEPS) ol.append(el("li", {}, el("b", { text: h + ": " }), t));
+}
+
+function libraryOptions(slot) {
+  const opts = [];
+  for (const [name, m] of Object.entries(S.library)) {
+    const ok = !slot.allowedKinds || slot.allowedKinds.includes(m.kind);
+    opts.push(el("option", { value: name, text: `${name} · ${m.kind} ${m.fMinHz}–${m.fMaxHz} Hz${ok ? "" : " (not listed for this slot)"}` }));
+  }
+  return opts;
+}
+
+function renderSlotPanel() {
+  const panel = clear($("slotPanel"));
+  const slot = S.slots.find((s) => s.id === selected);
+  if (!slot) {
+    panel.append(el("p", { class: "hint", text: "Select a speaker or an empty slot on the plan, or a free slot below." }));
+    return;
+  }
+  panel.append(el("h3", { text: slot.id }));
+  const dl = el("dl");
+  const add = (k, v) => dl.append(el("dt", { text: k }), el("dd", { text: v }));
+  add("Type of slot", slot.free ? "free (mount anywhere)" : "fixed connector");
+  add("Channel group", slot.group || "assigned after locating");
+  if (slot.pos) add("Position", slot.pos.map((v) => v.toFixed(2)).join(", ") + " m (x fwd, y right, z up)");
+  if (slot.allowedKinds) add("Intended for", slot.allowedKinds.join(", "));
+  if (slot.module) add("Module", `${slot.module.model} · ${slot.module.kind} · ${slot.module.fMinHz}–${slot.module.fMaxHz} Hz`);
+  if (slot.location) add("Located", `±${(slot.location.uncertaintyM * 100).toFixed(0)} cm · ${slot.location.reason}${slot.location.confident ? "" : " (uncertain: bass module)"}`);
+  panel.append(dl);
+
+  const select = el("select", { "aria-label": "Module" }, ...libraryOptions(slot));
+  const row = el("div", { class: "row" }, select);
+  if (slot.free) {
+    const z = el("input", { type: "number", min: 0.2, max: 1.25, step: 0.05, value: slot.pos ? slot.pos[2].toFixed(2) : "1.00", "aria-label": "Mounting height (m)", style: "width:80px" });
+    row.append(el("label", { class: "hint" }, "height m ", z));
+    row.append(el("button", { type: "button", text: slot.module ? "Move / replace…" : "Place on plan…", onclick: () => {
+      placing = { slot: slot.id, module: select.value, z: +z.value };
+      renderPlan();
+    } }));
+  } else {
+    row.append(el("button", { type: "button", text: slot.module ? "Replace" : "Plug in",
+      onclick: () => send({ action: "attach", slot: slot.id, module: select.value }) }));
+  }
+  if (slot.module) row.append(el("button", { type: "button", text: "Unplug", onclick: () => send({ action: "detach", slot: slot.id }) }));
+  panel.append(row);
+}
+
+function renderFree() {
+  const box = clear($("freeSlots"));
+  for (const slot of S.slots.filter((s) => s.free)) {
+    const status = slot.module
+      ? `${slot.module.model} → ${slot.group || "?"}${slot.location ? ` (${slot.location.reason})` : ""}`
+      : "empty";
+    box.append(el("div", { class: "free-row" },
+      el("strong", { text: slot.id }), el("span", { class: "hint", text: status }),
+      el("button", { type: "button", text: "Select", onclick: () => select(slot.id) })));
+  }
+}
+
+function renderSolo() {
+  const box = clear($("soloList"));
+  const solo = new Set(S.settings.solo), muted = new Set(S.settings.mutedOutputs);
+  const playing = S.slots.filter((s) => s.playing);
+  for (const s of playing) {
+    const toggle = (set, id) => { set.has(id) ? set.delete(id) : set.add(id); };
+    box.append(
+      el("span", { class: "key-dot", style: `background:var(${typeColor(s.module.kind)})` }),
+      el("span", { text: `${s.id} · ${s.module.kind}` }),
+      el("button", { type: "button", text: "S", title: "Solo", "aria-pressed": String(solo.has(s.id)), onclick: () => {
+        toggle(solo, s.id); send({ action: "solo", solo: [...solo], muted: [...muted] });
+      } }),
+      el("button", { type: "button", text: "M", title: "Mute", "aria-pressed": String(muted.has(s.id)), onclick: () => {
+        toggle(muted, s.id); send({ action: "solo", solo: [...solo], muted: [...muted] });
+      } }),
+    );
+  }
+  if (solo.size || muted.size) {
+    box.append(el("span"), el("button", { type: "button", text: "Clear solo / mute", onclick: () => send({ action: "solo", solo: [], muted: [] }) }), el("span"), el("span"));
+  }
+}
+
+function renderMetrics() {
+  const box = clear($("metrics"));
+  if (!S.metrics.length) { box.append(el("p", { class: "hint", text: "No calibration (safe default only)." })); return; }
+  const t = el("table", {}, el("thead", {}, el("tr", {}, el("th", { text: "Preset" }), el("th", { text: "Seat" }),
+    el("th", { text: "Safe default" }), el("th", { text: "Calibrated" }))));
+  const tb = el("tbody");
+  for (const m of S.metrics) {
+    tb.append(el("tr", {}, el("td", { text: m.preset }), el("td", { text: m.seat }),
+      el("td", { text: m.before.toFixed(1) }), el("td", { text: m.after.toFixed(1) })));
+  }
+  t.append(tb);
+  box.append(t);
+}
+
+function renderAcoustics() {
+  const box = clear($("acoustics"));
+  const a = S.acoustics;
+  if (!a) return;
+  box.append(el("p", { class: "hint", text: `${a.volume_m3} m³ · ${a.surface_m2} m² of surfaces · first mode ${a.first_modes[0][0]} Hz` }));
+  const t = el("table");
+  t.append(el("tr", {}, el("th", { text: "Octave" }), ...a.bands_hz.map((b) => el("th", { text: b >= 1000 ? `${b / 1000}k` : `${b}` }))));
+  t.append(el("tr", {}, el("td", { text: "T60 ms" }), ...a.t60_s.map((v) => el("td", { text: (v * 1000).toFixed(0) }))));
+  t.append(el("tr", {}, el("td", { text: "absorption" }), ...a.mean_alpha.map((v) => el("td", { text: v.toFixed(2) }))));
+  box.append(t);
+}
+
+function renderIssues() {
+  const ul = clear($("issues"));
+  const order = { error: 0, warning: 1, info: 2 };
+  for (const i of [...S.issues].sort((a, b) => order[a.level] - order[b.level])) {
+    ul.append(el("li", {}, el("span", { class: `lvl lvl-${i.level}`, text: i.level }),
+      el("span", { text: `${i.where ? i.where + ": " : ""}${i.message}` })));
+  }
+}
+
+// ---- controls -------------------------------------------------------------------------------------
+$("preset").addEventListener("change", (e) => send({ action: "preset", preset: e.target.value }));
+$("toneBass").addEventListener("change", (e) => send({ action: "tone", bassDb: +e.target.value }));
+$("toneTreble").addEventListener("change", (e) => send({ action: "tone", trebleDb: +e.target.value }));
+$("toneBass").addEventListener("input", (e) => { $("bassOut").textContent = `${fmtDb(+e.target.value)} dB`; });
+$("toneTreble").addEventListener("input", (e) => { $("trebleOut").textContent = `${fmtDb(+e.target.value)} dB`; });
+$("tuneOut").addEventListener("change", (e) => select(e.target.value));
+$("manualBase").addEventListener("change", (e) => send({ action: "manualBase", base: e.target.value }));
+$("resetOut").addEventListener("click", () => { const s = tuneSlot(); if (s) tuneEdit(s, "reset"); });
+$("saveTune").addEventListener("click", async () => {
+  const name = $("tuneName").value.trim() || "my tune";
+  try { const r = await api("/api/control", { action: "saveTune", name }); $("tuneName").value = ""; toast(`Saved to ${r.path}`); } catch (err) { toast(err.message, true); }
+  load();
+});
+$("loadTune").addEventListener("click", () => { const n = $("savedTunes").value; if (n) send({ action: "loadTune", name: n }); });
+$("yaw").addEventListener("input", (e) => { $("yawOut").textContent = `${e.target.value}°`; });
+$("yaw").addEventListener("change", (e) => send({ action: "headYaw", deg: +e.target.value }));
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select, textarea")) return;
+  if (e.key === "Escape") { placing = null; selected = null; renderPlan(); renderSlotPanel(); return; }
+  const slot = S && S.slots.find((s) => s.id === selected && s.playing);
+  if (!slot) return;
+  const solo = new Set(S.settings.solo), muted = new Set(S.settings.mutedOutputs);
+  if (e.key === "s" || e.key === "S") { solo.has(slot.id) ? solo.delete(slot.id) : solo.add(slot.id); }
+  else if (e.key === "m" || e.key === "M") { muted.has(slot.id) ? muted.delete(slot.id) : muted.add(slot.id); }
+  else return;
+  send({ action: "solo", solo: [...solo], muted: [...muted] });
+});
+
+window.addEventListener("resize", () => S && renderPlan());
+window.addEventListener("themechange", () => S && render());
+
+
+connect({
+  onFrame: (f) => { liveFrame = f; connected = true; transport.live(f, true); },
+  onRev: () => load(),
+  onStatus: (ok) => { connected = ok; transport.live(liveFrame, ok); },
+});
+load();

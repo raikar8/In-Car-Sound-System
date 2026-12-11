@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICS Studio · Monitor</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="transport" class="transport"></header>
+<nav class="subbar" aria-label="Monitor view">
+  <div class="field">
+    <span class="label">Watching</span>
+    <div class="seg" id="seatPick" role="radiogroup" aria-label="Seat to show"></div>
+  </div>
+  <span class="hint" style="margin-left:auto">Listen from one seat and watch another. <kbd>←</kbd> <kbd>→</kbd> step the spatial map band.</span>
+</nav>
+
+<main class="grid monitor">
+  <div>
+  <section class="card" aria-labelledby="seatTitle">
+    <div class="card-head">
+      <h2 id="seatTitle">Seat</h2>
+      <p class="hint" id="seatSub"></p>
+      <div class="tiles" id="tiles"></div>
+    </div>
+
+    <figure class="chart">
+      <figcaption>
+        <span class="chart-title">What this seat hears</span>
+        <span class="chart-sub">Live real-time analyzer · 1/3 octave (IEC 61260 centres) · power average of 6 microphones around the head</span>
+      </figcaption>
+      <div class="legend" id="specLegend"></div>
+      <svg id="specSvg" class="plot" role="img" aria-label="Live frequency response at this seat"></svg>
+      <details class="read"><summary>How to read this</summary>
+        <p>This is the main curve a tuning engineer watches. Left is bass, right is treble. The grey line is the target and the band is ±3 dB around it.
+        <b>Good:</b> the curve stays inside the band from about 40 Hz to 12 kHz with no narrow spikes. <b>Peaks</b> sound boomy (bass), honky (mids) or harsh (2–5 kHz); cut them with EQ.
+        <b>Narrow dips</b> are usually cancellations between speakers or reflections: EQ can't fill them, so fix the cause with delay, polarity, crossover or placement.
+        Use pink noise when judging the tune; with music the curve follows the music.</p></details>
+    </figure>
+
+    <figure class="chart">
+      <figcaption>
+        <span class="chart-title">Who is playing</span>
+        <span class="chart-sub">Share of the energy in each band</span>
+        <div class="seg small" id="groupBy" role="radiogroup" aria-label="Group speakers by">
+          <button type="button" data-v="type" aria-pressed="true">By driver type</button>
+          <button type="button" data-v="position" aria-pressed="false">By position</button>
+        </div>
+      </figcaption>
+      <div class="legend" id="mixLegend"></div>
+      <svg id="mixSvg" class="plot" role="img" aria-label="Contribution of each speaker group per band"></svg>
+      <details class="read"><summary>How to read this</summary>
+        <p>Each column is one band, split by who produces the sound there. In a good system each driver covers its own range with a short overlap at each crossover.
+        Watch for a woofer still loud in the treble (crossover too high), a tweeter reaching into the mids (risky), or rear/headrest speakers dominating the front seats (the image pulls backwards).</p></details>
+    </figure>
+
+    <figure class="chart">
+      <figcaption>
+        <span class="chart-title">Do the speakers add up or cancel?</span>
+        <span class="chart-sub">Total minus the power sum of each speaker alone · above 0: adding in phase · below 0: cancelling at this seat</span>
+      </figcaption>
+      <svg id="sumSvg" class="plot short" role="img" aria-label="Summation gain per band"></svg>
+      <details class="read"><summary>How to read this</summary>
+        <p>If two speakers play the same band in phase, together they are up to 6 dB louder than either alone. Out of phase, they cancel.
+        <b>Good:</b> 0 to +3 dB around every crossover (subwoofer to mid-bass at 60–100 Hz, mid to tweeter at 2–4 kHz). <b>Bad:</b> a blue dip at a crossover.
+        Fix it in the tuning bench with a small delay change (0.05–0.5 ms) or a polarity flip on one of the two drivers, and watch this bar rise.</p></details>
+    </figure>
+
+    <details class="table-view">
+      <summary>Table view</summary>
+      <div id="seatTable" class="table-scroll"></div>
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="mapTitle" style="margin-top:16px">
+    <div class="card-head">
+      <h2 id="mapTitle">Spatial map · where each frequency is loud</h2>
+      <p class="hint" id="mapSub">Top view at ear height · dB relative to the cabin average · predicted by the cabin model</p>
+    </div>
+    <div class="row">
+      <label class="field grow"><span class="label">Band <output id="mapBandOut">63 Hz</output></span>
+        <input id="mapBand" type="range" min="0" max="30" step="1" value="5"></label>
+      <label class="field"><span class="label">Tune</span><select id="mapTune"></select></label>
+      <label class="field"><span class="label">Speakers</span><select id="mapSlot"></select></label>
+    </div>
+    <div class="map-wrap">
+      <svg id="mapSvg" role="img" aria-label="Sound pressure map of the cabin for the selected band"></svg>
+      <div class="map-side">
+        <div class="scale vertical" id="mapScale"></div>
+        <div id="mapFacts"></div>
+      </div>
+    </div>
+    <details class="read"><summary>How to read this</summary>
+      <p><b>Below about 200 Hz</b> the cabin is smaller than the wavelengths, and sound forms <b>standing waves (modes)</b>: fixed loud zones and quiet nodes. Slide through 40–125 Hz and watch them move. A seat on a node gets thin bass, a seat on an antinode gets boom. EQ changes the level everywhere at once, so it can't fix both. That's why engineers move or add subwoofers, or pick per-seat presets.
+      <b>Above about 300 Hz</b> the map follows the speakers: loud near each one, falling off with distance, with reflections filling in. Here placement and aiming decide the balance between seats.
+      Try "Speakers: one at a time" to see each driver's footprint. Compare A and B to see what calibration did to the whole cabin, not just at the microphones.
+      <b>Good:</b> the seats you care about sit near 0 dB and close to each other, with no deep blue at a head.</p></details>
+  </section>
+  </div>
+
+  <div>
+    <section class="card" aria-labelledby="frTitle">
+      <div class="card-head">
+        <h2 id="frTitle">Frequency response · every seat</h2>
+        <p class="hint" id="frSub">Predicted with pink noise · 1/12-octave smoothing · aligned to the target at 300 Hz–3 kHz</p>
+      </div>
+      <div class="legend" id="frLegend"></div>
+      <div id="frGrid" class="small-multiples"></div>
+      <details class="read"><summary>How to read this</summary>
+        <p>The same speakers sound different at every seat, because distances, reflections and cabin modes differ. A tune is always a compromise across seats.
+        <b>Good:</b> all seats are close to the target, and the seat this preset focuses on is closest. Below ~200 Hz the seats differ most (cabin modes), and EQ there helps one seat at another's expense.
+        The level figure shows how much quieter each seat is than the loudest one.</p></details>
+    </section>
+
+    <section class="card" aria-labelledby="eqTitle" style="margin-top:16px">
+      <div class="card-head">
+        <h2 id="eqTitle">What the filters do</h2>
+        <p class="hint" id="eqSub">Electrical response of one speaker's processing (not the sound in the car)</p>
+      </div>
+      <div class="row"><label class="field"><span class="label">Speaker</span><select id="eqOut"></select></label></div>
+      <div class="legend" id="eqLegend"></div>
+      <svg id="eqSvg" class="plot" role="img" aria-label="Filter responses for the selected speaker"></svg>
+      <div id="eqFacts" class="hint"></div>
+      <details class="read"><summary>How to read this</summary>
+        <p><b>Crossover</b> is the band this speaker is given. <b>EQ</b> is the correction (automatic plus yours) for the car and the speaker's position.
+        <b>Total</b> adds the level trim and tone. A good tune has mostly cuts; big narrow boosts are a warning sign.</p></details>
+    </section>
+
+    <section class="card" aria-labelledby="ovTitle" style="margin-top:16px">
+      <div class="card-head">
+        <h2 id="ovTitle">Deviation from target · all seats</h2>
+        <p class="hint">Predicted, 1/3 octave. Red: too loud · blue: too quiet.</p>
+      </div>
+      <svg id="heatSvg" class="plot heat" role="img" aria-label="Deviation from target per seat and band"></svg>
+      <div class="scale" id="heatScale"></div>
+
+      <h3>Arrival order at this seat</h3>
+      <p class="hint">The first arrivals within 1 ms place the image (precedence effect).</p>
+      <div id="arrivals"></div>
+
+      <h3>Speaker outputs</h3>
+      <div id="meters" class="meters"></div>
+    </section>
+  </div>
+</main>
+
+<div id="tooltip" class="tooltip" role="status" hidden></div>
+<script src="/monitor.js" type="module"></script>
+</body>
+</html>

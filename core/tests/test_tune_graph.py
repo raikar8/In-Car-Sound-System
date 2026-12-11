@@ -3,6 +3,7 @@ import json
 import numpy as np
 import pytest
 
+from conftest import EXAMPLES, make_descriptor
 from ics_core.cli import main
 from ics_core.graph import build_graph, dumps
 from ics_core.registry import ModuleRegistry
@@ -10,8 +11,6 @@ from ics_core.sim import summed_response
 from ics_core.topology import solve_topology
 from ics_core.tune import SPEED_OF_SOUND_M_S, safe_default_tune
 from ics_core.vehicle import distance
-
-from conftest import EXAMPLES, make_descriptor
 
 FREQS = np.geomspace(20, 20000, 600)
 BAND = (FREQS >= 150) & (FREQS <= 16000)

@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - name: Lint
+        run: uv run ruff check src tests
+      - name: Unit, property and API tests (fast)
+        run: uv run pytest --cov --cov-report=term-missing:skip-covered
+      - name: Slow tests (scorecard checks that take more than ~10 s)
+        run: uv run pytest -m "slow and not perf"
+      - name: Verification scorecard
+        run: uv run ics-core verify --no-perf --out ../out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification
+          path: out/verification.*

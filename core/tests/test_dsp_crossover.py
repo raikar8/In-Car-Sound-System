@@ -1,11 +1,10 @@
 import numpy as np
 import pytest
 
+from conftest import make_descriptor
 from ics_core.crossover import Tier, plan_crossover
 from ics_core.dsp import butterworth_qs, linkwitz_riley, lr_allpass, response
 from ics_core.registry import InstalledModule
-
-from conftest import make_descriptor
 
 FS = 48000
 FREQS = np.geomspace(10, 22000, 800)

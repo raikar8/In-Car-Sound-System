@@ -7,12 +7,14 @@ A modular, plug-and-play in-car sound system. Speaker modules (dashboard center,
 | Path | Contents |
 |---|---|
 | `docs/architecture/system-architecture.md` | System architecture: modules, discovery, topology engine, calibration, signal chain, build plan |
+| `docs/architecture/component-map.md` | Component charts: DSP signal path, hardware, software modules and what tests each |
+| `docs/learn/tuning-guide.md` | Learner's handbook: why and how cars are tuned, what engineers look at, speaker placement, judging a tune, with exercises in the app |
 | `docs/speaker-frequency-ranges.md` | Which speaker type covers which frequency band in a car cabin, and why |
 | `docs/research/car-audio-tuning-and-speaker-eq.md` | Research report: loudspeaker equalization ("flattening") and how OEMs and premium brands tune car audio |
 | `docs/research/notes/` | Source notes behind the report, with citations |
 | `docs/references.md` | Bibliography: every paper, book, standard, tool and datasheet the design and code draw on |
 | `spec/` | JSON Schemas: module descriptor, vehicle profile |
-| `core/` | Control plane in Python (Phase 0): registry, topology engine, DSP graph builder, cabin acoustic simulation, calibration solver. See [core/README.md](core/README.md) |
+| `core/` | Python: control plane, cabin simulation and calibration (Phase 0), real-time engine, headphone app and verification scorecard (Phase 1). See [core/README.md](core/README.md) |
 | `examples/` | Virtual modules, a generic sedan profile, and virtual installations |
 
 ## Status
@@ -24,7 +26,13 @@ A modular, plug-and-play in-car sound system. Speaker modules (dashboard center,
 
 On the example sedan, the calibrated tune halves the deviation from the target curve at the driver's seat (5.1 → 2.3 dB RMS).
 
-**Next:** Phase 1, a bench prototype with a real-time engine.
+**Phase 1 (real-time engine and headphone app)** is complete.
+- A real-time DSP engine runs the compiled graph, with click-free cross-fades and a protection check on every change.
+- **ICS Studio**, a headphone app, lets you listen from any seat through a binaural simulation of the cabin. It has two windows: Control (seats, A/B/C tunes, modules, tuning bench with a draggable EQ) and Monitor (live analyzer, per-seat responses, filter curves, spatial maps, meters).
+- Modules can be plugged into any slot, including free mounting points that are located acoustically.
+- `ics-core verify` runs a 19-check scorecard (engine, acoustics, tuning, system) and writes `out/verification.md`.
+
+**Next:** Phase 2, real hardware on the bench.
 
 ## Quick start
 
@@ -33,5 +41,7 @@ cd core
 uv sync
 uv run ics-core solve ../examples/installs/sedan-full.yaml
 uv run ics-core calibrate ../examples/installs/sedan-full.yaml --plot ../out/calibration.png
+uv run ics-core app ../examples/installs/sedan-full.yaml --open     # headphones on
+uv run ics-core verify
 uv run pytest
 ```

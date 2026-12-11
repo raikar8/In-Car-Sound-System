@@ -147,6 +147,56 @@ def _write_graph(path: Path | None, graph: dict) -> None:
         print(f"\nGraph written to {path}")
 
 
+def _run_app(args) -> int:
+    import webbrowser
+
+    from .app import App, serve
+
+    device = int(args.device) if args.device and args.device.isdigit() else args.device
+    print(f"Preparing {args.install} (first run renders the binaural responses; later runs use the cache)...")
+    app = App(args.install, audio=not args.no_audio, device=device, cache_dir=args.cache_dir,
+              tunes_dir=args.tunes_dir, seed=args.seed)
+    if app.audio_note:
+        print(app.audio_note)
+    server = serve(app, args.port)
+    url = f"http://127.0.0.1:{args.port}"
+    print(f"Control window: {url}/")
+    print(f"Live monitor:   {url}/monitor")
+    print("Put on headphones. Ctrl+C to stop.")
+    if args.open:
+        webbrowser.open(url + "/")
+        webbrowser.open(url + "/monitor")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.shutdown()
+        app.close()
+    return 0
+
+
+def _run_verify(args) -> int:
+    from . import evals
+
+    ctx = evals.Context(cache_dir=args.cache_dir)
+    results = []
+    for c in evals.CHECKS:
+        if (args.only and c.id not in args.only) or (args.quick and c.slow) or (args.no_perf and c.perf):
+            continue
+        print(f"  {c.area:<9} {c.title} ...", end="", flush=True)
+        r = evals.run(ctx, only=[c.id])[0]
+        results.append(r)
+        value = r.value if isinstance(r.value, str) else f"{r.value:.3g}"
+        print(f" {'PASS' if r.passed else 'FAIL'}  {value} {r.unit}  ({r.seconds:.1f} s)")
+        if not r.passed:
+            print(f"      {r.details}")
+    md, js = evals.write_report(results, args.out)
+    failed = sum(not r.passed for r in results)
+    print(f"{len(results) - failed}/{len(results)} pass. Report: {md}  Data: {js}")
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ics-core", description="Modular in-car sound system control plane")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -165,7 +215,27 @@ def main(argv: list[str] | None = None) -> int:
     cal.add_argument("--reverse", action="append", default=[], metavar="SLOT", help="fault: module wired with reversed polarity")
     cal.add_argument("--swap", action="append", default=[], metavar="A=B", help="fault: module reported in slot A is mounted in slot B")
     cal.add_argument("--plot", type=Path, help="write a calibration report PNG (needs matplotlib)")
+    app = sub.add_parser("app", help="headphone app: listen from any seat, live seat monitor, tuning bench")
+    app.add_argument("install", type=Path, help="installation YAML")
+    app.add_argument("--port", type=int, default=8765, help="local web UI port (binds to 127.0.0.1 only)")
+    app.add_argument("--no-audio", action="store_true", help="no audio device: run the engine on a virtual clock")
+    app.add_argument("--device", help="output device index or name (see: python -m sounddevice)")
+    app.add_argument("--cache-dir", type=Path, default=Path("../out/cache"), help="measurement and IR cache")
+    app.add_argument("--tunes-dir", type=Path, default=Path("../out/tunes"), help="where saved tunes go")
+    app.add_argument("--seed", type=int, default=0, help="simulation seed")
+    app.add_argument("--open", action="store_true", help="open the control and monitor windows in the browser")
+    ver = sub.add_parser("verify", help="run the verification scorecard (DSP, acoustics, tuning, system)")
+    ver.add_argument("--out", type=Path, default=Path("../out"), help="where verification.md/.json go")
+    ver.add_argument("--cache-dir", type=Path, default=Path("../out/cache"), help="measurement and IR cache")
+    ver.add_argument("--quick", action="store_true", help="skip the slow checks (about 1 minute instead of 5)")
+    ver.add_argument("--no-perf", action="store_true", help="skip timing checks (machine dependent)")
+    ver.add_argument("--only", action="append", metavar="ID", help="run one check (repeatable)")
     args = parser.parse_args(argv)
+
+    if args.cmd == "app":
+        return _run_app(args)
+    if args.cmd == "verify":
+        return _run_verify(args)
 
     inst = _load(args)
     vehicle = inst.vehicle

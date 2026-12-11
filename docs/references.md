@@ -20,7 +20,13 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 | `cabin.py` | Modal model, image sources, reverberation, diffuse tail | [Kuttruff2016], [Morse1968], [AllenBerkley1979], [Eyring1930], [Sabine1922], [Lehmann2008], [Lehmann2010], [Schroeder1996]; related: [COMSOL-Cabin], [Pyroomacoustics] |
 | `measure.py` | Swept-sine measurement, deconvolution, mic arrays around each head | [Farina2000], [Kirkeby1998], [AES-TCAA] |
 | `eqfit.py` | Spatial averaging, variable smoothing, cut-biased parametric EQ | [Elliott1989], [Cecchi2011], [Hatziantoniou2000], [REW-MinPhase], [REW-EQ], [Toole2018], [RBJ], [Farina2002] |
+| `binaural.py`, `engine/` | Head model, binaural cabin responses, real-time graph engine, headphone convolution, pink noise | [BrownDuda1998], [Woodworth1938], [Moller1992], [Wefers2015], [SmithSASP], [AllenBerkley1979] |
 | `calibrate.py` | Target curve, wiring checks, levels, delays, sub alignment | [Dennis2015], [Olive2013], [Welti2006], [MSO], [TI-TAS6424] |
+| `locate.py` | Finding a module mounted anywhere from its arrival times (multilateration) | [Kay1993], [Gustafsson2003] |
+| `analysis.py`, `fieldmap.py` | Seat analysis in 1/3-octave bands, precedence, spatial pressure maps | [IEC61260], [Litovsky1999], [Morse1968], [Kuttruff2016], [AllenBerkley1979] |
+| `manual.py`, `engine/processor.py` | Manual tuning layer, protection rule (filter shape, not level) | [Toole2018], [Klippel], [RBJ] |
+| `evals/` | Sound-engineering scorecard: reverberation, cues, crossovers, safety | [ISO3382], [Schroeder1965], [Linkwitz1976], [Woodworth1938] |
+| `docs/learn/tuning-guide.md` | Learner's handbook: tuning workflow, placement, evaluation | [Toole2018], [Dennis2015], [Olive2013], [Welti2006], [ITU-R-BS1116], [ITU-R-BS1534], [Tervo2013] |
 | Architecture (`docs/architecture/`) | Bus, module identity, diagnostics, upmix, tuning workflow | [ADI-A2B], [TI-TAS6424], [Klippel], [Logic7], [QuantumLogic], patents below |
 
 ## Measurement and deconvolution
@@ -54,6 +60,37 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
   - Related work showing how a full finite-element model of a cabin handles the same problem. This code does not use it.
 - **[Pyroomacoustics]** R. Scheibler, E. Bezzam, I. Dokmanić, "Pyroomacoustics: A Python Package for Audio Room Simulation and Array Processing Algorithms," *Proc. IEEE ICASSP*, 2018.
   - A related open-source image-source simulator. It is not used and none of its code was copied. The cabin model here adds a modal low-frequency region and per-band material absorption that pyroomacoustics' default box model does not focus on.
+
+## Binaural rendering and the real-time engine (Phase 1)
+
+- **[BrownDuda1998]** C. P. Brown, R. O. Duda, "A Structural Model for Binaural Sound Synthesis," *IEEE Trans. Speech and Audio Processing* 6(5):476–488, 1998.
+  - Spherical-head shadow filter and pinna-echo model used by `HeadModel` in `binaural.py`.
+  - The pinna echo table is transcribed from the paper's model as commonly reproduced. *(Values worth re-checking against the original table.)*
+- **[Woodworth1938]** R. S. Woodworth, *Experimental Psychology*, Holt, 1938. The frequency-independent interaural time delay of a rigid sphere.
+- **[Moller1992]** H. Møller, "Fundamentals of Binaural Technology," *Applied Acoustics* 36(3–4):171–218, 1992. Diffuse-field equalization of head-related responses for headphone playback.
+- **[Wefers2015]** F. Wefers, *Partitioned Convolution Algorithms for Real-Time Auralization*, Logos Verlag Berlin, 2015 (PhD thesis, RWTH Aachen). Uniformly partitioned overlap-save convolution in `engine/auralizer.py`.
+- **[SmithSASP]** J. O. Smith III, *Spectral Audio Signal Processing*, W3K Publishing, 2011, section on generating pink (1/f) noise. https://ccrma.stanford.edu/~jos/sasp/
+  - The 3-pole/3-zero pinking filter in `engine/runtime.py`.
+
+## Analysis, localization and evaluation (Phase 1)
+
+- **[IEC61260]** IEC 61260-1:2014, *Electroacoustics: Octave-band and fractional-octave-band filters, Part 1: Specifications.*
+  - The nominal 1/3-octave centre frequencies and band edges used by the seat analyzer.
+- **[Litovsky1999]** R. Y. Litovsky, H. S. Colburn, W. A. Yost, S. J. Guzman, "The precedence effect," *J. Acoust. Soc. Am.* 106(4):1633–1654, 1999.
+  - Why the first arrivals within about 1 ms place the image ("◆ image" in the arrival list).
+- **[Kay1993]** S. M. Kay, *Fundamentals of Statistical Signal Processing, Volume I: Estimation Theory*, Prentice Hall, 1993.
+  - Least-squares position estimation and its uncertainty, used to locate modules in free slots.
+- **[Gustafsson2003]** F. Gustafsson, F. Gunnarsson, "Positioning using time-difference of arrival measurements," *Proc. IEEE ICASSP*, 2003.
+  - Time-of-arrival / TDOA positioning formulation behind `locate.py`.
+- **[ISO3382]** ISO 3382-1:2009 and ISO 3382-2:2008, *Acoustics: Measurement of room acoustic parameters.*
+  - Reverberation time from the decay curve (T20/T30 evaluation ranges) used in the evals.
+- **[Schroeder1965]** M. R. Schroeder, "New method of measuring reverberation time," *J. Acoust. Soc. Am.* 37(3):409–412, 1965.
+  - Backward integration of the impulse response, used to check the cabin model's decay.
+- **[Tervo2013]** S. Tervo, J. Pätynen, A. Kuusinen, T. Lokki, "Spatial decomposition method for room impulse responses," *J. Audio Eng. Soc.* 61(1/2):17–28, 2013.
+  - Directional analysis of reflections at a listening position (mentioned in the handbook as a further spatial view).
+- **[ITU-R-BS1116]** Recommendation ITU-R BS.1116-3, *Methods for the subjective assessment of small impairments in audio systems*, 2015.
+- **[ITU-R-BS1534]** Recommendation ITU-R BS.1534-3, *Method for the subjective assessment of intermediate quality level of audio systems (MUSHRA)*, 2015.
+  - Both: formal listening-test methods referenced in the handbook's evaluation section.
 
 ## Interior materials
 

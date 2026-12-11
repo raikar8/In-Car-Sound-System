@@ -123,6 +123,19 @@ def mounting_response(slot: str, desc: ModuleDescriptor, freqs: np.ndarray, seed
     return response(filters, freqs, fs) if filters else np.ones(len(freqs), dtype=complex)
 
 
+def module_chain(desc: ModuleDescriptor, physical_slot: str, freqs: np.ndarray, seed: int, fs: int = FS,
+                 reversed_polarity: bool = False) -> np.ndarray:
+    """Electrical-to-acoustic response of a mounted module (1 m free-field reference):
+    band-pass, mounting irregularities, sensitivity, latency and acoustic offset."""
+    return (
+        driver_model(desc, freqs, fs)
+        * mounting_response(physical_slot, desc, freqs, seed, fs)
+        * 10 ** ((desc.sensitivity_db - REF_SENSITIVITY_DB) / 20)
+        * np.exp(-2j * np.pi * freqs * (desc.latency_samples / fs + desc.acoustic_offset_mm / 1000 / SPEED_OF_SOUND_M_S))
+        * (-1 if reversed_polarity else 1)
+    )
+
+
 def _arrival_and_polarity(H_meas: np.ndarray, model: np.ndarray, n_fft: int, fs: int) -> tuple[float, int]:
     """Direct-sound arrival: first cross-correlation peak within 6 dB of the strongest."""
     r = np.fft.irfft(H_meas * np.conj(model), n_fft)[: int(ARRIVAL_SEARCH_S * fs)]
@@ -145,6 +158,23 @@ def _snr_db(h: np.ndarray, fs: int) -> float:
     return float(10 * np.log10(signal / max(noise, 1e-30)))
 
 
+def merge_measurements(parts: list[MeasurementSet]) -> MeasurementSet:
+    """Combine measurements of different modules taken with the same microphones."""
+    if not parts:
+        raise ValueError("nothing to merge")
+    first = parts[0]
+    merged = MeasurementSet(fs=first.fs, freqs=first.freqs, mics=first.mics, H={}, arrival_s={}, polarity={},
+                            snr_db={}, cabin=first.cabin, notes=dict(first.notes))
+    for p in parts:
+        if p.fs != first.fs or len(p.mics) != len(first.mics) or not np.array_equal(p.freqs, first.freqs):
+            raise ValueError("measurements use different microphones or grids")
+        merged.H.update(p.H)
+        merged.arrival_s.update(p.arrival_s)
+        merged.polarity.update(p.polarity)
+        merged.snr_db.update(p.snr_db)
+    return merged
+
+
 def simulate_measurements(
     vehicle: VehicleProfile,
     modules: list[InstalledModule],
@@ -153,6 +183,7 @@ def simulate_measurements(
     occupants: list[str] | None = None,
     reverse_polarity: tuple[str, ...] = (),
     swaps: dict[str, str] | None = None,
+    positions: dict[str, Vec3] | None = None,
     noise_db: float = -80.0,
     sweep_s: float = 0.5,
     fs: int = FS,
@@ -161,6 +192,7 @@ def simulate_measurements(
 
     Faults for testing the checks: reverse_polarity (slots wired backwards) and swaps
     ({assigned slot: physical slot}, i.e. the module reported in one slot is mounted in another).
+    positions: physical position per slot, overriding the profile (modules in free slots).
     """
     swaps = swaps or {}
     cabin = CabinModel(vehicle, occupants=occupants, fs=fs, seed=seed)
@@ -178,15 +210,11 @@ def simulate_measurements(
     for m in modules:
         desc = m.descriptor
         physical = swaps.get(m.slot, m.slot)
-        src = vehicle.slots[physical].pos
+        src = (positions or {}).get(physical) or vehicle.slots[physical].pos
+        if src is None:
+            raise ValueError(f"slot {physical} has no position: pass positions= for free slots")
         model = driver_model(desc, fft_freqs, fs)
-        chain = (
-            model
-            * mounting_response(physical, desc, fft_freqs, seed, fs)
-            * 10 ** ((desc.sensitivity_db - REF_SENSITIVITY_DB) / 20)
-            * np.exp(-2j * np.pi * fft_freqs * (desc.latency_samples / fs + desc.acoustic_offset_mm / 1000 / SPEED_OF_SOUND_M_S))
-            * (-1 if m.slot in reverse_polarity else 1)
-        )
+        chain = module_chain(desc, physical, fft_freqs, seed, fs, m.slot in reverse_polarity)
         rows, arr, pol, s = [], [], [], []
         for mic in mics:
             h_true = np.fft.irfft(cabin.transfer(src, mic.pos) * chain, n_fft)

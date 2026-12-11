@@ -62,7 +62,9 @@ class ModuleRegistry:
         if slot.allowed_kinds and descriptor.kind not in slot.allowed_kinds:
             issues.append(Issue("warning", "kind-not-allowed",
                                 f"{descriptor.kind} is not listed for this slot {list(slot.allowed_kinds)}", slot_id))
-        if slot.group == "LFE" and descriptor.kind != "subwoofer":
+        if slot.free:
+            pass                                    # group is assigned once the module is located
+        elif slot.group == "LFE" and descriptor.kind != "subwoofer":
             issues.append(Issue("warning", "non-sub-in-lfe",
                                 f"{descriptor.kind} in a subwoofer slot", slot_id))
         if descriptor.kind == "subwoofer" and slot.group != "LFE":

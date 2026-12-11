@@ -170,6 +170,8 @@ def check_installation(topology: Topology, vehicle: VehicleProfile, meas: Measur
         measured = meas.arrival_s[o.slot]
         errors = {}
         for sid, slot in vehicle.slots.items():
+            if slot.pos is None:
+                continue
             expected = np.array([_expected_arrival(o, slot.pos, m.pos, meas.fs) for m in meas.mics])
             errors[sid] = float(np.median(np.abs(measured - expected))) * 1000
         own = errors[o.slot]
