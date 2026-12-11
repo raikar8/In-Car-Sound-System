@@ -28,6 +28,7 @@ from .cabin import CabinModel
 from .calibrate import CalibrationConfig, CalibrationResult, calibrate
 from .descriptor import ModuleDescriptor, load_descriptor
 from .graph import build_graph
+from .hrtf import SofaHead
 from .install import load_install
 from .issues import Issue
 from .locate import Location, locate_module
@@ -54,7 +55,7 @@ class HubState:
 
 
 class Hub:
-    def __init__(self, install_path: str | Path, *, seed: int = 0, head: HeadModel | None = None,
+    def __init__(self, install_path: str | Path, *, seed: int = 0, head: HeadModel | SofaHead | None = None,
                  n_taps: int = 8192, cache_dir: str | Path | None = None, render_irs: bool = True,
                  library_dir: str | Path | None = None, workers: int = 4) -> None:
         inst = load_install(install_path)
@@ -136,7 +137,8 @@ class Hub:
     def _irs(self, vehicle: VehicleProfile, cabin: CabinModel, slot: str, desc: ModuleDescriptor, seat: str) -> np.ndarray:
         pos = self._physical_pos(vehicle, slot)
         h = self.head
-        key = self._key("ir", slot, desc.model_key, pos, seat, h.radius_m, h.yaw_deg, h.pinna, self.n_taps)
+        extra = [h.key] if hasattr(h, "key") else []          # measured HRTF sets add their identity
+        key = self._key("ir", slot, desc.model_key, pos, seat, h.radius_m, h.yaw_deg, h.pinna, self.n_taps, *extra)
         if key in self._ir_cache:
             return self._ir_cache[key]
         disk = self.cache_dir / f"ir-{key}.npy" if self.cache_dir else None

@@ -28,6 +28,10 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 | `engine/dynamics.py` | Gain staging, look-ahead peak limiter, excursion (closed-box) and thermal protection | [Small1973], [Klippel], [Giannoulis2012] |
 | `loudness.py`, `listening.py` | Level-matched comparisons, blind preference and ABX tests | [ITU-R-BS1770], [Toole2018], [ITU-R-BS1116], [Clark1982] |
 | `evals/` | Sound-engineering scorecard: reverberation, cues, crossovers, safety | [ISO3382], [Schroeder1965], [Linkwitz1976], [Woodworth1938] |
+| `hrtf.py` | Measured heads from SOFA files, diffuse-field equalization, nearest-direction lookup | [AES69], [Armstrong2018], [Algazi2001], [Moller1992], [Blauert1997] |
+| `headphones.py` | Headphone correction: AutoEQ profiles, diffuse-field fit | [AutoEQ], [Moller1992], [Moller1995], [Olive2013], [RBJ] |
+| `iso226.py`, `engine/cascade.py` | Equal-loudness contours, volume-dependent loudness EQ, click-free coefficient changes | [ISO226], [Fletcher1933], [RBJ] |
+| `roadnoise.py` | Driving noise: speed laws, cabin levels, diffuse-field interaural coherence, speed-dependent volume | [SandbergEjsmont2002], [Curle1955], [Cook1955], [Lindevald1986], [IEC61672] |
 | `docs/learn/tuning-guide.md` | Learner's handbook: tuning workflow, placement, evaluation | [Toole2018], [Dennis2015], [Olive2013], [Welti2006], [ITU-R-BS1116], [ITU-R-BS1534], [Tervo2013] |
 | Architecture (`docs/architecture/`) | Bus, module identity, diagnostics, upmix, tuning workflow | [ADI-A2B], [TI-TAS6424], [Klippel], [Logic7], [QuantumLogic], patents below |
 
@@ -73,6 +77,22 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 - **[Wefers2015]** F. Wefers, *Partitioned Convolution Algorithms for Real-Time Auralization*, Logos Verlag Berlin, 2015 (PhD thesis, RWTH Aachen). Uniformly partitioned overlap-save convolution in `engine/auralizer.py`.
 - **[SmithSASP]** J. O. Smith III, *Spectral Audio Signal Processing*, W3K Publishing, 2011, section on generating pink (1/f) noise. https://ccrma.stanford.edu/~jos/sasp/
   - The 3-pole/3-zero pinking filter in `engine/runtime.py`.
+
+## Listening conditions: heads, headphones, loudness, noise
+
+- **[AES69]** Audio Engineering Society, *AES69-2022: AES standard for file exchange – Spatial acoustic data file format* (SOFA). Conventions used here: SimpleFreeFieldHRIR. https://www.sofaconventions.org/
+- **[Armstrong2018]** C. Armstrong, L. Thresh, D. Murphy, G. Kearney, "A Perceptual Evaluation of Individual and Non-Individual HRTFs: A Case Study of the SADIE II Database," *Applied Sciences* 8(11):2029, 2018. Source of the measured KEMAR set (D1, 48 kHz, 8 802 directions, Apache-2.0). https://www.york.ac.uk/sadie-project/database.html
+- **[Algazi2001]** V. R. Algazi, R. O. Duda, D. M. Thompson, C. Avendano, "The CIPIC HRTF Database," *Proc. IEEE WASPAA*, 2001, pp. 99–102. Measured HRTFs; interaural cues and pinna features across subjects.
+- **[Blauert1997]** J. Blauert, *Spatial Hearing: The Psychophysics of Human Sound Localization*, revised ed., MIT Press, 1997. Localization blur (about 1° straight ahead, several degrees to the side).
+- **[Moller1995]** H. Møller, C. B. Jensen, D. Hammershøi, M. F. Sørensen, "Transfer Characteristics of Headphones Measured on Human Ears," *J. Audio Eng. Soc.* 43(4):203–217, 1995. Why binaural playback needs headphones equalized to a known (e.g. diffuse-field) response.
+- **[AutoEQ]** J. Pasanen, *AutoEq: Automatic headphone equalization from frequency responses*, https://github.com/jaakkopasanen/AutoEq. Beyerdynamic DT 770 Pro measurement and parametric EQ by oratory1990 (GRAS 43AG-7), and the "Diffuse field GRAS KEMAR" target. Downloaded to `out/headphones/dt770pro/`, not redistributed here.
+- **[ISO226]** ISO 226:2003, *Acoustics – Normal equal-loudness-level contours*, Eq. (1)–(2) and Table 1 (the 2023 revision changes levels by at most about 0.6 dB). https://www.iso.org/standard/34222.html
+- **[Fletcher1933]** H. Fletcher, W. A. Munson, "Loudness, Its Definition, Measurement and Calculation," *J. Acoust. Soc. Am.* 5(2):82–108, 1933. The first equal-loudness contours; why quiet music sounds thin.
+- **[SandbergEjsmont2002]** U. Sandberg, J. A. Ejsmont, *Tyre/Road Noise Reference Book*, Informex, Kisa (Sweden), 2002. Tyre/road noise grows as A + B·log10(v) with B typically 30–40 dB per decade for car tyres.
+- **[Curle1955]** N. Curle, "The Influence of Solid Boundaries upon Aerodynamic Sound," *Proc. Royal Society A* 231(1187):505–514, 1955. Surface (dipole) sources: radiated power ~ U⁶, the basis of the 60·log10(v) wind-noise law.
+- **[Cook1955]** R. K. Cook, R. V. Waterhouse, R. D. Berendt, S. Edelman, M. C. Thompson Jr., "Measurement of Correlation Coefficients in Reverberant Sound Fields," *J. Acoust. Soc. Am.* 27(6):1072–1077, 1955. Coherence sin(kd)/(kd) between two points of a diffuse field.
+- **[Lindevald1986]** I. M. Lindevald, A. H. Benade, "Two-ear correlation in the statistical sound fields of rooms," *J. Acoust. Soc. Am.* 80(2):661–664, 1986. With a head between them, the two ears decorrelate like two points further apart than the ears.
+- **[IEC61672]** IEC 61672-1:2013, *Electroacoustics – Sound level meters – Part 1: Specifications*. A-weighting.
 
 ## Analysis, localization and evaluation (Phase 1)
 

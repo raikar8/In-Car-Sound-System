@@ -41,6 +41,7 @@ function render() {
   renderIssues();
   renderTuning();
   renderBlind();
+  renderConditions();
 }
 
 function seg(container, items, current, onPick) {
@@ -670,3 +671,119 @@ connect({
   onStatus: (ok) => { connected = ok; transport.live(liveFrame, ok); },
 });
 load();
+
+// ---- listening conditions -------------------------------------------------------------------------
+let condTimer = null;
+const later = (cmd) => { clearTimeout(condTimer); condTimer = setTimeout(() => send(cmd), 120); };
+
+// Small log-frequency plot: lines = [{ vals, color, width, dash, label }], freqs shared or per line.
+function condPlot(lines, { lo = -12, hi = 12, ticks = [-12, -6, 0, 6, 12], unit = "dB" } = {}) {
+  const node = svg("svg", { class: "cond-plot", role: "img" });
+  requestAnimationFrame(() => {
+    const W = node.clientWidth || 300, H = node.clientHeight || 140, L = 30, R = 6, T = 20, B = 18;
+    node.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const pw = W - L - R, ph = H - T - B;
+    const x = (f) => L + (Math.log10(Math.max(20, Math.min(20000, f)) / 20) / 3) * pw;
+    const y = (v) => T + ((hi - Math.max(lo, Math.min(hi, v))) / (hi - lo)) * ph;
+    const axis = svg("g", { class: "axis" }, node);
+    for (const t of ticks) {
+      svg("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: t === 0 && lo < 0 ? "baseline" : "gridline" }, axis);
+      svg("text", { x: L - 4, y: y(t) + 3, "text-anchor": "end", text: `${t > 0 && lo < 0 ? "+" : ""}${t}` }, axis);
+    }
+    for (const t of [50, 200, 1000, 5000]) svg("text", { x: x(t), y: H - 4, "text-anchor": "middle", text: t >= 1000 ? `${t / 1000}k` : `${t}` }, axis);
+    svg("text", { x: W - R, y: H - 4, "text-anchor": "end", text: "Hz" }, axis);
+    svg("text", { x: 2, y: 10, text: unit }, axis);
+    let lx = L + 34 + (unit.length > 2 ? 22 : 0);
+    for (const ln of lines) {
+      if (!ln.vals) continue;
+      const d = ln.vals.map((v, i) => `${i ? "L" : "M"}${x(ln.freqs[i]).toFixed(1)},${y(v).toFixed(1)}`).join("");
+      svg("path", { d, fill: "none", stroke: ln.color, "stroke-width": ln.width || 2, "stroke-dasharray": ln.dash || null, "stroke-linejoin": "round" }, node);
+      if (ln.label) {
+        svg("line", { x1: lx, x2: lx + 12, y1: 7, y2: 7, stroke: ln.color, "stroke-width": 2, "stroke-dasharray": ln.dash || null }, node);
+        const t = svg("text", { x: lx + 15, y: 10, class: "legend", text: ln.label }, node);
+        lx += 22 + (t.getComputedTextLength ? t.getComputedTextLength() : ln.label.length * 5.5);
+      }
+    }
+  });
+  return node;
+}
+
+function renderConditions() {
+  const box = clear($("condBox"));
+  const L = S.listening;
+  if (!L) return;
+  const busy = !!S.busy;
+
+  // Head
+  const head = el("div", {}, el("h3", { text: "Head (HRTF)" }));
+  const hs = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Head model" });
+  seg(hs, L.head.options.map((o) => ({ value: o.id, label: o.id === "sadie" ? "Measured KEMAR" : "Model" })), L.head.id,
+    (v) => { if (v !== L.head.id) send({ action: "hrtf", hrtf: v }); });
+  hs.querySelectorAll("button").forEach((b, i) => { if (!L.head.options[i].available || busy) b.disabled = true; });
+  head.append(hs, el("p", { class: "cond-fact", text: L.head.name }),
+    el("p", { class: "why", text: L.head.id === "sadie"
+      ? "8 802 directions measured on a KEMAR manikin (SADIE II, University of York). Real pinna notches: better front/back and height cues."
+      : "A sphere with ear-shadow and pinna echoes. Fast and smooth, but front/back and height are vaguer than with a measured head." }));
+
+  // Headphones
+  const hp = el("div", {}, el("h3", { text: "Your headphones" }));
+  const sel = el("select", { "aria-label": "Headphone correction" });
+  for (const o of L.headphone.options) sel.append(el("option", { value: o.id, text: o.name }));
+  sel.value = L.headphone.id;
+  sel.addEventListener("change", () => send({ action: "headphone", id: sel.value }));
+  const prof = L.headphone.profile;
+  hp.append(sel,
+    condPlot([{ freqs: L.headphone.freqs, vals: L.headphone.curveDb, color: "var(--series-3)", label: "correction" }], { lo: -18, hi: 6, ticks: [-18, -12, -6, 0, 6] }),
+    el("p", { class: "cond-fact" }, prof.bands.length ? `${prof.bands.length} filters · preamp ` : "No correction", prof.bands.length ? el("b", { text: `${fmtDb(prof.preampDb)} dB` }) : null),
+    el("p", { class: "why", text: prof.target === "diffuse-field"
+      ? "Makes the headphones diffuse-field flat, which is what the binaural renderer expects. Recommended."
+      : prof.target === "harman" ? "AutoEQ's Harman target adds its own bass lift on top of the car's. For comparison only."
+      : "Your headphones' own colour is added to everything you hear." }));
+
+  // Loudness
+  const ld = L.loudness;
+  const loud = el("div", {}, el("h3", { text: "Loudness" }));
+  const ls = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Loudness compensation" });
+  seg(ls, [{ value: false, label: "Off" }, { value: true, label: "On" }], ld.on, (v) => send({ action: "loudness", on: v }));
+  const ref = el("input", { type: "range", min: 60, max: 90, step: 1, value: ld.refPhon, "aria-label": "Reference level" });
+  const refOut = el("output", { text: `${ld.refPhon} phon` });
+  ref.addEventListener("input", () => { refOut.textContent = `${ref.value} phon`; later({ action: "loudness", refPhon: +ref.value }); });
+  const at = (f) => { const i = ld.freqs.findIndex((x) => x >= f); return ld.targetDb[Math.max(0, i)]; };
+  loud.append(ls, param("Voiced at", ref, refOut),
+    condPlot([{ freqs: ld.freqs, vals: ld.targetDb, color: "var(--text-secondary)", width: 1.5, dash: "4 3", label: "ISO 226" },
+              { freqs: ld.freqs, vals: ld.on ? ld.curveDb : null, color: "var(--series-1)", label: "filter" }],
+             { lo: -6, hi: 24, ticks: [-6, 0, 6, 12, 18, 24] }),
+    el("p", { class: "cond-fact" }, "Now ≈ ", el("b", { text: `${Math.round(ld.phonNow)} phon` }), " · needs ", el("b", { text: `${fmtDb(at(50))} dB` }), " at 50 Hz",
+      ld.on && ld.fitErrorDb != null ? ` · fit within ${ld.fitErrorDb} dB` : ""),
+    el("p", { class: "why", text: "Quiet music loses bass to the ear, not the speakers. This adds back what ISO 226 says you lose below the level the tune was voiced at." }));
+
+  // Drive
+  const dv = L.drive;
+  const drive = el("div", {}, el("h3", { text: "Driving" }));
+  const sp = el("input", { type: "range", min: 0, max: 200, step: 5, value: dv.speedKmh, "aria-label": "Speed" });
+  const spOut = el("output", { text: `${dv.speedKmh} km/h` });
+  sp.addEventListener("input", () => { spOut.textContent = `${sp.value} km/h`; later({ action: "drive", speedKmh: +sp.value }); });
+  const ns = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Road noise" });
+  seg(ns, [{ value: false, label: "Silent" }, { value: true, label: "Hear noise" }], dv.noise, (v) => send({ action: "drive", noise: v }));
+  const cab = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Cabin" });
+  seg(cab, Object.keys(dv.cabins).map((k) => ({ value: k, label: `${k[0].toUpperCase()}${k.slice(1)}` })), dv.cabin, (v) => send({ action: "drive", cabin: v }));
+  const sd = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Speed-dependent volume" });
+  seg(sd, dv.sdvcOptions.map((k) => ({ value: k, label: k === "medium" ? "Med" : `${k[0].toUpperCase()}${k.slice(1)}` })), dv.sdvc, (v) => send({ action: "drive", sdvc: v }));
+  const lines = dv.bandsDb ? [
+    { freqs: dv.bands, vals: dv.bandsDb.total, color: "var(--text-primary)", label: "total" },
+    { freqs: dv.bands, vals: dv.bandsDb.road, color: "var(--series-2)", width: 1.5, label: "road" },
+    { freqs: dv.bands, vals: dv.bandsDb.tyre, color: "var(--series-4)", width: 1.5, label: "tyre" },
+    { freqs: dv.bands, vals: dv.bandsDb.wind, color: "var(--series-1)", width: 1.5, label: "wind" }] : [];
+  const vol = L.volume;
+  drive.append(param("Speed", sp, spOut),
+    el("div", { class: "param" }, el("span", { text: "Noise" }), ns, el("span")),
+    el("div", { class: "param" }, el("span", { text: "Cabin" }), cab, el("span")),
+    el("div", { class: "param" }, el("span", { text: "Speed volume" }), sd, el("span")),
+    condPlot(lines, { lo: 10, hi: 80, ticks: [20, 40, 60, 80], unit: "dB SPL" }),
+    el("p", { class: "cond-fact" }, dv.laeq != null ? el("b", { text: `${dv.laeq} dB(A)` }) : "No noise", dv.laeq != null ? " at your ears" : " when parked",
+      vol.speedOffsetDb ? " · volume " : "", vol.speedOffsetDb ? el("b", { text: `${fmtDb(vol.speedOffsetDb)} dB` }) : null),
+    el("p", { class: "why", text: "Road and tyre noise rise about 10 dB per doubling of speed, wind about 18 dB, so wind takes over on the motorway. Hear how bass and quiet detail vanish: that is why car targets lift the bass." }));
+
+  box.append(head, hp, loud, drive);
+  paintRanges(box);
+}

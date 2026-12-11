@@ -17,6 +17,7 @@ import threading
 
 import numpy as np
 
+from .cascade import SwitchableCascade
 from .runtime import soft_limit
 
 
@@ -73,6 +74,8 @@ class BinauralRenderer:
         self._limit = 10 ** (limit_dbfs / 20)
         self.clips = 0
         self.ear_peak_dbfs = [-120.0, -120.0]
+        self.noise = None                        # optional driving noise at the ears: .active, .read(n) -> (2, n)
+        self.headphone_eq = SwitchableCascade()  # correction for the listener's headphones (last stage)
 
     @property
     def seats(self) -> list[str]:
@@ -124,6 +127,11 @@ class BinauralRenderer:
                 if self._fade >= self._fade_blocks:
                     self._old = None
         self._applied = {oid: gains.get(oid, 1.0) for oid in ids}
+        noise = self.noise
+        if noise is not None and noise.active:
+            ears = ears + noise.read(ears.shape[1])
+        if not self.headphone_eq.idle:
+            ears = self.headphone_eq.process(np.asarray(ears, dtype=np.float64))
         ears, over = soft_limit(ears, self._limit)
         self.clips += int(over.any())
         for e in range(2):

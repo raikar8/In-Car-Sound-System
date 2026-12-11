@@ -138,3 +138,32 @@ def test_live_frame_reports_protection(api):
     p = f["protection"]["SUB_TRUNK"]
     assert p["xmax"] == 13 and p["x"] is not None and p["gr"] >= 0
     assert f["protection"]["FL_PILLAR"]["x"] is None                     # tweeters: no excursion model
+
+
+def test_listening_conditions_round_trip(api):
+    s = api("/api/state")["listening"]
+    assert s["head"]["id"] in ("model", "sadie")
+    assert {"none"} <= {o["id"] for o in s["headphone"]["options"]}
+    api("/api/control", {"action": "headphone", "id": "none"})
+    api("/api/control", {"action": "volume", "db": -30})
+    api("/api/control", {"action": "loudness", "on": True, "refPhon": 80})
+    api("/api/control", {"action": "drive", "speedKmh": 100, "noise": True, "cabin": "typical", "sdvc": "medium"})
+    st = api("/api/state")
+    L = st["listening"]
+    assert L["headphone"]["id"] == "none" and L["headphone"]["profile"]["bands"] == []
+    assert L["loudness"]["on"] and L["loudness"]["fitErrorDb"] <= 1.0
+    assert L["drive"]["laeq"] == pytest.approx(67.0, abs=0.1)
+    assert L["volume"]["knobDb"] == -30 and L["volume"]["speedOffsetDb"] > 5
+    assert st["settings"]["effectiveVolumeDb"] == pytest.approx(L["volume"]["effectiveDb"], abs=0.01)
+    api("/api/control", {"action": "volume", "db": -2})          # knob + speed offset is held at 0 dB
+    assert api("/api/state")["listening"]["volume"]["effectiveDb"] == 0
+    api("/api/control", {"action": "drive", "speedKmh": 0, "noise": False, "sdvc": "off"})
+    api("/api/control", {"action": "loudness", "on": False})
+    api("/api/control", {"action": "volume", "db": -18})
+
+
+@pytest.mark.parametrize("cmd", [{"action": "headphone", "id": "nope"}, {"action": "drive", "cabin": "bus"},
+                                 {"action": "drive", "sdvc": "max"}, {"action": "hrtf", "hrtf": "alien"}])
+def test_bad_listening_settings_are_rejected(api, cmd):
+    with pytest.raises(urllib.error.HTTPError):
+        api("/api/control", cmd)

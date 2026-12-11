@@ -36,6 +36,11 @@ Every method is cited in [`docs/references.md`](../docs/references.md); docstrin
 | `loudness.py` | K-weighted (BS.1770) loudness at a seat's ears, for level-matched comparisons |
 | `listening.py` | Blind preference and ABX tests with exact binomial statistics |
 | `binaural.py` | Head model (ITD, ILD, pinna, diffuse-field EQ) and binaural cabin responses |
+| `hrtf.py` | Measured heads: SOFA (AES69) reader, nearest-direction lookup, diffuse-field EQ |
+| `headphones.py` | Headphone correction: AutoEQ parametric profiles and a diffuse-field fit |
+| `iso226.py` | ISO 226 equal-loudness contours and the volume-dependent loudness EQ |
+| `roadnoise.py` | Road, tyre and wind noise at the ears; speed-dependent volume |
+| `engine/cascade.py` | Filters whose coefficients change while playing, cross-faded so nothing clicks |
 | `analysis.py` | Seat analysis: live 1/3-octave analyzer, 1/12-octave predicted responses, contributions, arrivals |
 | `fieldmap.py` | Spatial pressure map of the cabin per band |
 | `evals/` | Verification scorecard behind `ics-core verify` |
@@ -112,7 +117,7 @@ The first start renders the binaural responses (a minute or two); later starts u
 ### Verify
 
 ```powershell
-uv run ics-core verify            # all 25 checks, about 7 minutes
+uv run ics-core verify            # all 31 checks, about 7 minutes (2 skip without the downloaded data)
 uv run ics-core verify --quick    # skip the slow ones
 ```
 

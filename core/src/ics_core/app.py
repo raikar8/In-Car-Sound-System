@@ -15,7 +15,7 @@ API (JSON):
   POST /api/control          {"action": ..., ...}: seat, preset, tune, volume, mute, source,
                              solo, tone, tuneEdit, manualBase, target, saveTune, loadTune,
                              attach, detach, headYaw, match, blindStart, blindPlay, blindAnswer,
-                             blindStop
+                             blindStop, hrtf, headphone, loudness, drive
 """
 
 from __future__ import annotations
@@ -31,21 +31,33 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 
+from . import headphones as hp
+from . import iso226
 from .analysis import SeatAnalyzer
+from .binaural import HeadModel
 from .calibrate import CalibrationConfig, TargetCurve
-from .dsp import high_shelf, low_shelf
+from .dsp import high_shelf, low_shelf, response
 from .engine.audio import HeadphoneOutput, VirtualClock
 from .engine.auralizer import BinauralRenderer
 from .engine.processor import protection_warnings
 from .engine.runtime import Engine, FileSource, SilenceSource, TestSignal
 from .graph import _bq
+from .hrtf import DEFAULT_SOFA, SofaHead
 from .hub import Hub
 from .listening import BlindTest
 from .loudness import ear_spectra, match_offsets, seat_loudness
 from .manual import ManualTune
+from .roadnoise import CABINS, RoadNoise, speed_volume_offset_db
+from .roadnoise import spectrum as noise_spectrum
 from .sim import _stages_response, channel_to_outputs
 
 STATIC_DIR = Path(__file__).parent / "ui"
+
+SDVC = {"off": 0.0, "low": 0.3, "medium": 0.5, "high": 0.7}     # dB of volume per dB(A) of noise
+
+
+def _resp(eq: iso226.LoudnessEq, f: np.ndarray, fs: int) -> np.ndarray:
+    return response(list(eq.sections), f, fs) if eq.sections else np.ones(len(f))
 
 KIND_ORDER = ("subwoofer", "woofer", "coax2way", "midrange", "fullrange", "tweeter")
 
@@ -75,11 +87,21 @@ class App:
         self.blind: BlindTest | None = None
         self._ears: dict[tuple, tuple] = {}
         self._levels_cache: dict[tuple, dict[str, float]] = {}
+        # Listening conditions: headphones, loudness, driving noise (none of them changes a tune).
+        self.headphones = hp.available()
+        self.headphone = next((k for k in self.headphones if k.endswith("-df")), "none")
+        self.volume_db = float(np.clip(volume_db, -60, 0))      # the listener's volume knob
+        self.loudness = {"on": False, "refPhon": 80.0}
+        self.drive = {"speedKmh": 0.0, "cabin": "typical", "noise": False, "sdvc": "off"}
+        self._loud_cache: dict[tuple, iso226.LoudnessEq] = {}
+        self.noise = RoadNoise()
 
-        self.engine = Engine(graph, self.preset, volume_db=volume_db)
+        self.engine = Engine(graph, self.preset, volume_db=self.volume_db)
         self.engine.set_source(self._make_source(self.source_desc))
         self._engage(graph)
         self.renderer = BinauralRenderer(st.irs, self.seat, block=self.engine.block)
+        self.renderer.noise = self.noise
+        self._apply_headphone()
         self.analyzer = SeatAnalyzer(st.vehicle, st.measurements, self.target.db) if st.measurements else None
         self.backend = HeadphoneOutput(self.engine, self.renderer, device) if audio else VirtualClock(self.engine, self.renderer)
         self.audio_note = ""
@@ -239,7 +261,42 @@ class App:
             elif action == "blindStop":
                 self.blind = None
             elif action == "volume":
-                self.engine.volume_db = float(np.clip(cmd["db"], -60, 0))
+                self.volume_db = float(np.clip(cmd["db"], -60, 0))
+                self._apply_volume()
+            elif action == "headphone":
+                if cmd["id"] not in self.headphones:
+                    raise ValueError(f"unknown headphone profile {cmd['id']!r}")
+                self.headphone = cmd["id"]
+                self._apply_headphone()
+            elif action == "loudness":
+                if "on" in cmd:
+                    self.loudness["on"] = bool(cmd["on"])
+                if "refPhon" in cmd:
+                    self.loudness["refPhon"] = float(np.clip(cmd["refPhon"], 60, 90))
+                self._apply_volume()
+            elif action == "drive":
+                d = self.drive
+                if "speedKmh" in cmd:
+                    d["speedKmh"] = float(np.clip(cmd["speedKmh"], 0, 200))
+                if "cabin" in cmd:
+                    if cmd["cabin"] not in CABINS:
+                        raise ValueError(f"unknown cabin class {cmd['cabin']!r}")
+                    d["cabin"] = cmd["cabin"]
+                if "noise" in cmd:
+                    d["noise"] = bool(cmd["noise"])
+                if "sdvc" in cmd:
+                    if cmd["sdvc"] not in SDVC:
+                        raise ValueError(f"unknown speed-volume setting {cmd['sdvc']!r}")
+                    d["sdvc"] = cmd["sdvc"]
+                self.noise.set(speed_kmh=d["speedKmh"], cabin=d["cabin"], enabled=d["noise"])
+                self._apply_volume()
+            elif action == "hrtf":
+                if cmd["hrtf"] not in ("model", "sadie"):
+                    raise ValueError(f"unknown head {cmd['hrtf']!r}")
+                if cmd["hrtf"] == "sadie" and not DEFAULT_SOFA.exists():
+                    raise ValueError(f"measured head not downloaded: {DEFAULT_SOFA}")
+                threading.Thread(target=self._rebuild, args=(cmd,), daemon=True).start()
+                return {"ok": True, "busy": True}
             elif action == "mute":
                 self.engine.muted = bool(cmd["muted"])
             elif action == "source":
@@ -284,6 +341,69 @@ class App:
                 raise ValueError(f"unknown action {action!r}")
         return {"ok": True}
 
+    # ---- listening conditions ----------------------------------------------------------------
+
+    def speed_offset_db(self) -> float:
+        d = self.drive
+        return speed_volume_offset_db(d["speedKmh"], d["cabin"], SDVC[d["sdvc"]])
+
+    def effective_volume_db(self) -> float:
+        """Knob + speed-dependent volume, never above 0 dB (the limit the tune's headroom is set for)."""
+        return float(np.clip(self.volume_db + self.speed_offset_db(), -60, 0))
+
+    def _loudness_eq(self, volume_db: float) -> iso226.LoudnessEq:
+        key = (round(volume_db * 2) / 2, self.loudness["refPhon"])
+        if key not in self._loud_cache:
+            if len(self._loud_cache) > 256:
+                self._loud_cache.clear()
+            self._loud_cache[key] = iso226.design(key[0], key[1], self.engine.fs)
+        return self._loud_cache[key]
+
+    def _apply_volume(self) -> None:
+        v = self.effective_volume_db()
+        self.engine.volume_db = v
+        if self.loudness["on"]:
+            eq = self._loudness_eq(v)
+            self.engine.loudness.set(eq.sos() if eq.sections else None)
+        elif not self.engine.loudness.bypass:
+            self.engine.loudness.set(None)
+
+    def _apply_headphone(self) -> None:
+        prof = self.headphones[self.headphone]
+        self.renderer.headphone_eq.set(prof.sos(self.engine.fs), prof.gain())
+
+    def _listening_view(self) -> dict[str, Any]:
+        d, v = self.drive, self.effective_volume_db()
+        f = np.geomspace(20, 20000, 96)
+        prof = self.headphones[self.headphone]
+        loud = self._loudness_eq(v) if self.loudness["on"] else None
+        ns = noise_spectrum(d["speedKmh"], d["cabin"]) if d["speedKmh"] > 0 else None
+        head = self.hub.head
+        return {
+            "head": {"id": "sadie" if isinstance(head, SofaHead) else "model",
+                     "name": f"SADIE II KEMAR ({head.name}, {head.n_directions} directions)" if isinstance(head, SofaHead)
+                     else "Spherical head + pinna model",
+                     "options": [{"id": "model", "name": "Spherical head + pinna model", "available": True},
+                                 {"id": "sadie", "name": "Measured: SADIE II KEMAR", "available": DEFAULT_SOFA.exists()}]},
+            "headphone": {"id": self.headphone, "options": [{"id": k, "name": p.name, "target": p.target}
+                                                           for k, p in self.headphones.items()],
+                          "profile": prof.as_dict(), "freqs": [round(x, 1) for x in f],
+                          "curveDb": [round(float(x), 2) for x in prof.response_db(f, self.engine.fs)]},
+            "volume": {"knobDb": self.volume_db, "speedOffsetDb": round(self.speed_offset_db(), 2),
+                       "effectiveDb": round(v, 2)},
+            "loudness": {**self.loudness, "phonNow": iso226.equivalent_phon(v, self.loudness["refPhon"]),
+                         "freqs": [round(x, 1) for x in f],
+                         "targetDb": [round(float(x), 2) for x in iso226.compensation_db(f, v, self.loudness["refPhon"])],
+                         "curveDb": None if loud is None else [
+                             round(float(x), 2) for x in 20 * np.log10(np.abs(_resp(loud, f, self.engine.fs)))],
+                         "fitErrorDb": None if loud is None else round(loud.max_error_db, 2)},
+            "drive": {**d, "laeq": None if ns is None else round(ns.laeq, 1), "cabins": CABINS,
+                      "sdvcOptions": list(SDVC),
+                      "bands": None if ns is None else [float(b) for b in ns.bands],
+                      "bandsDb": None if ns is None else {k: [round(float(x), 1) for x in v_]
+                                                          for k, v_ in ({"total": ns.total} | ns.by_source).items()}},
+        }
+
     def _set_preset(self, preset: str) -> None:
         if preset not in self.engine.graph["presets"]:
             raise ValueError(f"unknown preset {preset!r}")
@@ -303,6 +423,7 @@ class App:
         action = cmd["action"]
         self.busy = {"attach": f"adding {cmd.get('module')} to {cmd.get('slot')}",
                      "detach": f"removing {cmd.get('slot')}", "headYaw": "turning head",
+                     "hrtf": "rendering every seat with the new head",
                      "target": "re-tuning to the new target"}[action]
         try:
             if action == "attach":
@@ -317,6 +438,10 @@ class App:
                                           tilt_db_per_oct=float(np.clip(cmd.get("tiltDbPerOct", t.tilt_db_per_oct), -3, 1)),
                                           tilt_start_hz=t.tilt_start_hz)
                 self.hub.cal_config = CalibrationConfig(target=self.target)
+                st = self.hub._commit()
+            elif action == "hrtf":
+                yaw = self.hub.head.yaw_deg
+                self.hub.head = SofaHead(yaw_deg=yaw) if cmd["hrtf"] == "sadie" else HeadModel(yaw_deg=yaw)
                 st = self.hub._commit()
             else:
                 self.hub.head = replace(self.hub.head, yaw_deg=float(cmd["deg"]))
@@ -419,7 +544,7 @@ class App:
                         for o in self._graph(self.tune)["outputs"]],
             "channels": graph["virtualChannels"],
             "settings": {"seat": self.seat, "preset": self.preset, "tune": "hidden" if hidden else self.tune,
-                         "volumeDb": self.engine.volume_db,
+                         "volumeDb": self.volume_db, "effectiveVolumeDb": self.engine.volume_db,
                          "muted": self.engine.muted, "source": self.source_desc, "solo": sorted(self.solo),
                          "mutedOutputs": sorted(self.muted), "tone": self.tone, "headYaw": self.hub.head.yaw_deg},
             "issues": [{"level": i.level, "code": i.code, "message": i.message, "where": i.where} for i in st.issues]
@@ -429,6 +554,7 @@ class App:
                       "offsets": {} if hidden else {t: float(v) for t, v in match_offsets(levels).items()}},
             "headroom": None if hidden else self._headroom_view(),
             "blind": None if not self.blind else self.blind.public(),
+            "listening": self._listening_view(),
             "metrics": [] if not cal else [{"preset": p, "seat": s, **m} for (p, s), m in cal.metrics.items()],
             "topologyHash": st.topology.hash,
             "audio": {"backend": type(self.backend).__name__, "note": self.audio_note},

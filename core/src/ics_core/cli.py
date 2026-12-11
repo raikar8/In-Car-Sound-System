@@ -188,12 +188,17 @@ def _run_verify(args) -> int:
         r = evals.run(ctx, only=[c.id])[0]
         results.append(r)
         value = r.value if isinstance(r.value, str) else f"{r.value:.3g}"
+        if r.skipped:
+            print(f" SKIP  {r.details}")
+            continue
         print(f" {'PASS' if r.passed else 'FAIL'}  {value} {r.unit}  ({r.seconds:.1f} s)")
         if not r.passed:
             print(f"      {r.details}")
     md, js = evals.write_report(results, args.out)
     failed = sum(not r.passed for r in results)
-    print(f"{len(results) - failed}/{len(results)} pass. Report: {md}  Data: {js}")
+    ran = sum(not r.skipped for r in results)
+    skipped = f" ({len(results) - ran} skipped)" if ran < len(results) else ""
+    print(f"{ran - failed}/{ran} pass{skipped}. Report: {md}  Data: {js}")
     return 1 if failed else 0
 
 

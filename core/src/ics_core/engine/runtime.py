@@ -30,6 +30,7 @@ from typing import Any, Protocol
 import numpy as np
 from scipy.signal import butter, resample_poly, sosfilt, tf2sos
 
+from .cascade import SwitchableCascade
 from .dynamics import Headroom, OutputDynamics, OutputStatus, headroom
 from .fastfilt import new_state, sosfilt_rows
 from .processor import GraphError, GraphProcessor, check_protection
@@ -213,6 +214,7 @@ class Engine:
         self.frames = 0
         self.cpu_load = 0.0
         self.events: list[str] = []
+        self.loudness = SwitchableCascade()       # volume-dependent loudness EQ on the source channels
 
     # -- control (any thread) --
     @staticmethod
@@ -312,6 +314,10 @@ class Engine:
             proc, old, source = self._proc, self._old, self.source
             fade_pos = self._fade_pos
         sig = source.read(n)
+        if not self.loudness.idle and sig:
+            keys = sorted(sig)
+            z = self.loudness.process(np.stack([np.asarray(sig[k], dtype=np.float64) for k in keys]))
+            sig = dict(zip(keys, z))
         y = proc.process(self._inputs(proc, sig, n) * proc.input_gain)
         ids = proc.output_ids
         if old is not None:

@@ -19,7 +19,8 @@ flowchart LR
         B2[Fold-down of missing channels<br/><i>channels.py</i>]
     end
     subgraph TONE[Listener controls]
-        C1[Volume · bass / treble shelves<br/><i>app.py</i>]
+        C0[Loudness EQ, ISO 226<br/>follows the volume<br/><i>iso226.py · engine/cascade.py</i>]
+        C1[Volume + speed volume · bass / treble shelves<br/><i>app.py · roadnoise.py</i>]
     end
     subgraph OUT[Per output, one per speaker module]
         D1[Routing matrix<br/>channel → outputs]
@@ -40,14 +41,16 @@ flowchart LR
     end
     subgraph SIM[Headphone simulation]
         F1[Cabin transfer<br/>modes + image sources + diffuse tail<br/><i>cabin.py</i>]
-        F2[Head model<br/>ITD · ILD · pinna · DF EQ<br/><i>binaural.py</i>]
-        F3[Partitioned convolution<br/>+ soft limiter<br/><i>engine/auralizer.py</i>]
+        F2[Head: model or measured SOFA set<br/>ITD · ILD · pinna · DF EQ<br/><i>binaural.py · hrtf.py</i>]
+        F3[Partitioned convolution<br/><i>engine/auralizer.py</i>]
+        F5[+ Driving noise, diffuse<br/><i>roadnoise.py</i>]
+        F6[Headphone correction<br/>+ soft limiter<br/><i>headphones.py</i>]
         F4((Headphones))
     end
-    A1 --> B1 --> G1 --> B2 --> C1 --> D1 --> D2 --> D3 --> D4 --> D5 --> D6 --> D8
+    A1 --> C0 --> B1 --> G1 --> B2 --> C1 --> D1 --> D2 --> D3 --> D4 --> D5 --> D6 --> D8
     D7 -. gates every graph swap .- D6
     D8 --> E1 --> E2
-    D8 --> F1 --> F2 --> F3 --> F4
+    D8 --> F1 --> F2 --> F3 --> F5 --> F6 --> F4
 ```
 
 Graph changes (preset, tune, edit) are compiled, protection-checked, then **cross-faded** in
@@ -60,6 +63,11 @@ Two protections work at different time scales:
 - **Dynamic, per speaker, while playing** (`engine/dynamics.py`):
   - **Thermal budget** (seconds to minutes): heat in the voice coil and magnet, from a first-order model.
   - **Look-ahead limiter** (2 ms): keeps sample peaks under −1.5 dBFS and predicted cone excursion under 90% of Xmax.
+
+**Listening conditions** (none of them changes a tune): the head (model or measured SOFA set,
+`hrtf.py`), headphone correction (`headphones.py`), loudness compensation that follows the volume
+(`iso226.py`) and driving noise with speed-dependent volume (`roadnoise.py`). Control changes use
+`engine/cascade.py`: old and new filters run for one block and cross-fade, so nothing clicks.
 
 **Fair listening** (`loudness.py`, `listening.py`): A/B/C are level-matched at the listener's ears
 (K-weighted, BS.1770), and blind preference and ABX tests keep the tune names on the server.
@@ -115,7 +123,8 @@ flowchart TB
         P[processor.py · fastfilt.py<br/>graph DSP + protection check]
         DY[dynamics.py<br/>gain staging, limiter,<br/>excursion, thermal]
         RU[runtime.py<br/>sources, cross-fade, meters, taps]
-        AU[auralizer.py · binaural.py<br/>headphone rendering]
+        AU[auralizer.py · binaural.py · hrtf.py<br/>headphone rendering]
+        LC[iso226.py · headphones.py · roadnoise.py<br/>cascade.py: listening conditions]
         IO[audio.py<br/>device or virtual clock]
     end
     subgraph AN[Analysis]
@@ -135,6 +144,7 @@ flowchart TB
     H --> R & M & C
     G --> MT --> P
     P --> DY --> RU --> AU --> IO
+    LC --> RU & AU
     LT --> RU
     RU --> AY
     G --> AY & FM
@@ -148,5 +158,6 @@ flowchart TB
 | Cabin, measurement, calibration | `tests/test_simulation.py`; scorecard: reverb-time, calibration-gain, eq-limits, fault-detection |
 | Engine and protection | `tests/test_manual_tuning.py`, `test_dynamics_listening.py`; scorecard: engine-vs-model, protection, click-free-switch, limiter, realtime, gain-staging, peak-limiter, excursion, thermal |
 | Fair listening | `tests/test_dynamics_listening.py`, `test_app_api.py`; scorecard: level-match, abx-stats |
+| Listening conditions | `tests/test_listening_conditions.py`, `test_app_api.py`; scorecard: sofa-reader, measured-hrtf, headphone-eq, loudness-comp, road-noise, speed-volume |
 | Analysis, map, localization | scorecard: live-vs-predicted, spatial-map, localization, stereo-alignment |
 | App API | `tests/test_app_api.py` |

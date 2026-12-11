@@ -109,7 +109,63 @@ On the Monitor, the **Gain staging & protection** card shows all of this per spe
 **Limit** and **Thermal** lights in the top bar show when either is working. A good tune at
 normal volume leaves them idle.
 
-### 2.8 Also used (not yet in ICS Studio)
+### 2.8 Listening conditions: hearing the car fairly on headphones
+
+Everything in ICS Studio reaches you through headphones, so four things that are not part of any
+tune still change what you hear. The **Listening conditions** card in the Control window sets them.
+
+- **Whose head.** A sound's direction is coded by what your head and outer ears do to it: the
+  time and level differences between the ears, and the notches the pinna cuts above ~5 kHz. The
+  default is a model (a sphere with pinna echoes). **Measured KEMAR** swaps in a measured set:
+  8 802 directions recorded in the ears of a KEMAR manikin (SADIE II [Armstrong2018], read from
+  its SOFA file [AES69]). It gives clearer front/back and height cues. Both are
+  diffuse-field equalized, so neither adds an overall tone [Moller1992]. A measured head is
+  still not *your* head; front/back confusions with non-individual heads are normal
+  [Algazi2001].
+- **Your headphones.** Headphones are far from flat. The Beyerdynamic DT 770 Pro has about
+  10 dB more bass than the diffuse field and a treble peak near 6.4 kHz. Without correction, every tune
+  sounds bass-heavy and a little sharp. *Diffuse field* (recommended) fits an EQ that makes your
+  headphones diffuse-field flat, which is what the binaural renderer expects [Moller1995]. *Harman*
+  is AutoEQ's published profile [AutoEQ]; its target adds its own bass lift [Olive2013], which
+  would stack on top of the car's target curve, so use it for comparison only.
+- **Loudness.** Turn music down 20 dB and the bass seems to drop by more: the ear's equal-loudness
+  contours bunch together at low frequencies [Fletcher1933], [ISO226]. With **Loudness** on, the
+  volume knob also applies the difference between the contour at the level the tune was voiced at
+  (*Voiced at*, 80 phon by default) and the contour at the current level. At −30 dB that is about
+  +12 dB at 50 Hz. The boost can never exceed the cut, so it costs no headroom.
+- **Driving.** At 100 km/h a typical car has about 67 dB(A) of noise inside [SandbergEjsmont2002]:
+  - road rumble below 200 Hz, carried through the suspension;
+  - tyre noise around 1 kHz;
+  - wind noise, which rises fastest with speed (about 18 dB per doubling [Curle1955]) and
+    dominates on the motorway.
+
+  **Hear noise** adds it at your ears as a diffuse field, with the left/right correlation a real
+  diffuse field has [Cook1955], so it surrounds you instead of sitting inside your head. Turn it
+  on with a tune playing: the bottom octave and the quiet details disappear first. That is the
+  real reason car target curves lift the bass (2.2). **Speed volume** raises the volume with the
+  noise (Low, Med, High: 0.3, 0.5, 0.7 dB per dB(A), capped at +12 dB), as production cars do.
+  The transport shows the extra next to the volume. The levels are representative, not a
+  measurement of one car.
+
+**Setting up the measured head and headphone data.** They are downloaded once into `out/` and
+are not part of the repository (licences: SADIE II is Apache-2.0; the AutoEQ data stays with its
+authors):
+
+```powershell
+mkdir ..\out\hrtf, ..\out\headphones\dt770pro -Force
+curl.exe -L -o ..\out\hrtf\sadie2_kemar_48k.sofa https://sofacoustics.org/data/database/sadie/D1_48K_24bit_256tap_FIR_SOFA.sofa
+$raw = "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master"
+$hp = "results/oratory1990/over-ear/Beyerdynamic%20DT%20770%20Pro"
+curl.exe -L -o ..\out\headphones\dt770pro\ParametricEQ.txt "$raw/$hp/Beyerdynamic%20DT%20770%20Pro%20ParametricEQ.txt"
+curl.exe -L -o ..\out\headphones\dt770pro\results.csv "$raw/$hp/Beyerdynamic%20DT%20770%20Pro.csv"
+curl.exe -L -o ..\out\headphones\dt770pro\README.md "$raw/$hp/README.md"
+curl.exe -L -o ..\out\headphones\dt770pro\df_target_gras_kemar.csv "$raw/targets/Diffuse%20field%20GRAS%20KEMAR.csv"
+```
+
+Any other headphone works the same way: make a folder under `out/headphones/` with its AutoEQ
+files. Run these from `core/`.
+
+### 2.9 Also used (not yet in ICS Studio)
 - **Waterfall / decay plots:** how long each frequency rings (modal decay).
 - **Distortion (THD) vs frequency** at high level: shows whether a driver is pushed below its
   comfortable range [Klippel].
@@ -258,9 +314,11 @@ are capped at +3 dB, and every graph passes the protection check.
 
    During a test the tune names never reach the browser, and the Monitor is hidden. The result
    gives the exact chance of scoring as well by guessing (p). Below 0.05 is the usual bar.
-4. **Use reference tracks you know well** and a fixed vocabulary (tonal balance, image, width,
+4. **Fix the listening conditions** (2.8): headphone correction on, the same head, loudness and
+   driving noise the same for every tune. Judge once in silence and once at motorway speed.
+5. **Use reference tracks you know well** and a fixed vocabulary (tonal balance, image, width,
    height, bass, clarity), and write down scores.
-5. **Repeat** across seats and on another day. Formal methods exist for small differences
+6. **Repeat** across seats and on another day. Formal methods exist for small differences
    (ITU-R BS.1116 [ITU-R-BS1116]) and for comparing several systems against a reference (MUSHRA,
    ITU-R BS.1534 [ITU-R-BS1534]).
 

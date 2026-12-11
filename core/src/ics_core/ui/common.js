@@ -237,7 +237,12 @@ export function mountTransport(root, page, { reload }) {
       const off = state.match.offsets?.[state.settings.tune];
       matchOut.textContent = blind ? "blind" : state.match.on && off !== undefined ? `${off === 0 ? "ref" : fmtDb(off, 1) + " dB"}` : "";
       source.value = sourceKey(state.settings.source);
-      if (document.activeElement !== vol) { vol.value = state.settings.volumeDb; volOut.textContent = `${fmtDb(state.settings.volumeDb, 0)} dB`; }
+      if (document.activeElement !== vol) {
+        vol.value = state.settings.volumeDb;
+        const extra = state.listening?.volume?.speedOffsetDb || 0;
+        volOut.textContent = `${fmtDb(state.settings.volumeDb, 0)} dB${extra ? ` ${fmtDb(extra, 0)}` : ""}`;
+        volOut.title = extra ? `Speed-dependent volume adds ${fmtDb(extra, 1)} dB (playing at ${fmtDb(state.settings.effectiveVolumeDb, 1)} dB)` : "";
+      }
       mute.setAttribute("aria-pressed", String(state.settings.muted));
       paintRanges(root);
     },

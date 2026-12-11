@@ -23,6 +23,8 @@ def _param(c):
 @pytest.mark.parametrize("check", [_param(c) for c in evals.CHECKS])
 def test_scorecard(check):
     result = evals.run(CTX, only=[check.id])[0]
+    if result.skipped:
+        pytest.skip(result.details)
     assert result.passed, f"{result.title}: {result.value} {result.unit} (pass if {result.threshold}). {result.details}"
 
 
