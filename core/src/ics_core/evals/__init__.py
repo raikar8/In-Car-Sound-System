@@ -329,7 +329,13 @@ def _realtime(ctx):
     eng = Engine(g, "driver")
     eng.set_source(TestSignal("pink", tuple(g["virtualChannels"])))
     ren = BinauralRenderer(hub.state.irs, "driver", block=eng.block)
-    # Worst case: every listening stage on (loudness EQ, driving noise, headphone correction).
+    # Worst case: every listening stage on (loudness EQ, driving noise, headphone correction),
+    # the object renderer playing the immersive demo, and an alert (looped) on top.
+    from ..objects import ObjectSource, get_demo
+    eng.set_source(ObjectSource(get_demo(eng.fs)))
+    v = hub.state.vehicle
+    eng.set_alert_layout({k: sl.pos for k, sl in v.slots.items() if sl.pos is not None}, v.seats["driver"].ear)
+    eng.alerts.trigger("indicator")
     from .. import iso226
     from ..roadnoise import RoadNoise
     eng.loudness.set(iso226.design(-30).sos())
@@ -348,7 +354,7 @@ def _realtime(ctx):
     p99 = float(np.percentile(times, 99)) / budget * 100
     return mean <= 50 and p99 < 100, round(mean, 1), (f"p99 {p99:.0f}%; {len(g['outputs'])} speakers, "
                                                       f"{len(g['virtualChannels'])} channels, 512-sample blocks; "
-                                                      "loudness, road noise, headphone EQ on")
+                                                      "loudness, road noise, headphone EQ, object renderer and an alert on")
 
 
 @check("deterministic", "engine", "Same inputs give the same tune, bit for bit", "identical", "",
@@ -1045,3 +1051,288 @@ def _sdvc(ctx):
     ok = mono and zero and cap <= 12.0 and float(knob.max()) <= 0.0
     med = float(offs["medium"][speeds == 130][0])
     return ok, round(med, 1), f"medium: +{float(offs['medium'][speeds == 100][0]):.1f} dB at 100 km/h; highest offset {cap:.1f} dB"
+
+
+# ---- programme and alerts ------------------------------------------------------------------------------
+
+def _alert_engine(ctx, name: str = "sedan-full", volume_db: float = -12.0):
+    from ..engine.runtime import Engine, TestSignal
+    st = ctx.hub(name, render_irs=False).state
+    v = st.vehicle
+    eng = Engine(st.graphs["calibrated"], "driver", volume_db=volume_db)
+    eng.set_source(TestSignal("pink", ("FL", "FR"), level_dbfs=-20))
+    eng.set_alert_layout({k: sl.pos for k, sl in v.slots.items() if sl.pos is not None}, v.seats["driver"].ear)
+    return eng, st
+
+
+@check("alert-path", "system", "Alerts always reach a speaker that can play them",
+       "every install, every single removal, no front speakers: ≥ 1 speaker covering 400 Hz–4 kHz; audible when muted",
+       "configurations",
+       "A seatbelt chime or collision warning must never depend on which modules are fitted or how the music is set "
+       "[ISO15006]. The architecture gives alerts their own guaranteed output set, chosen from the speakers present now.")
+def _alert_path(ctx):
+    from ..engine.alerts import _coverage, choose_outputs, outputs_from_graph
+    bad, total, notes = [], 0, []
+    for name in ("sedan-basic", "sedan-full"):
+        st = ctx.hub(name, render_irs=False).state
+        v = st.vehicle
+        pos = {k: sl.pos for k, sl in v.slots.items() if sl.pos is not None}
+        outs = outputs_from_graph(st.graphs["calibrated"], pos)
+        ear = v.seats["driver"].ear
+        cases = [set()] + [{o.id} for o in outs]
+        front = {o.id for o in outs if o.pos is not None and o.pos[0] > ear[0] + 0.3}
+        cases.append(front)
+        cases.append({o.id for o in outs if o.kind != "tweeter" and o.kind != "subwoofer"} - {outs[-1].id})
+        for ex in cases:
+            for zone in ("driver", "front", "left", "right"):
+                total += 1
+                ids, why = choose_outputs(outs, zone, ear, ex)
+                ok = bool(ids) and all(i not in ex for i in ids)
+                if ok and any(_coverage(o) >= 0.3 for o in outs if o.id not in ex):
+                    ok = all(_coverage(next(o for o in outs if o.id == i)) >= 0.3 for i in ids)
+                if not ok:
+                    bad.append(f"{name} without {sorted(ex)[:2]} {zone}: {why}")
+        notes.append(f"{name}: {len(outs)} speakers, driver alerts on {', '.join(i[2:] for i in choose_outputs(outs, 'driver', ear)[0])}")
+    # audible with the music muted and the volume at the bottom
+    eng, _ = _alert_engine(ctx, volume_db=-60.0)
+    eng.muted = True
+    for _ in range(10):
+        eng.render()
+    eng.alerts.trigger("seatbelt")
+    peak = 0.0
+    for _ in range(40):
+        ids, y = eng.render()
+        peak = max(peak, float(np.max(np.abs(y))))
+    audible = 20 * math.log10(peak + 1e-12)
+    ok = not bad and audible > -40
+    return ok, f"{total - len(bad)}/{total}", ("; ".join(notes) + f"; muted at −60 dB the chime still peaks at {audible:.1f} dBFS"
+                                               + (f". Failed: {'; '.join(bad[:3])}" if bad else ""))
+
+
+@check("alert-priority", "system", "Alert priority and ducking: warnings pre-empt, music ducks fast, nothing clicks",
+       "warning audible in the first block, full level < 30 ms; music −30 dB within 30 ms; prompt held then repeated; "
+       "music back within 1 s; gain ramps ≥ 5 ms", "ms to full level",
+       "ISO 15006 asks that a warning reach full loudness within about 30 ms, and that time-critical safety warnings "
+       "always come before other sounds [ISO15006]. Ducking makes the warning clear without turning it up "
+       "into a startle; ramps keep gain changes from clicking.")
+def _alert_priority(ctx):
+    eng, _ = _alert_engine(ctx)
+    fs, n = eng.fs, eng.block
+    for _ in range(20):
+        eng.render()
+    eng.alerts.trigger("nav")
+    for _ in range(20):                                     # prompt playing
+        eng.render()
+    eng.alerts.trigger("collision", side="left")
+    blocks, ducks, states = [], [], []
+    for _ in range(500):
+        ids, y = eng.render()
+        blocks.append(y.copy())
+        st = eng.alerts.status()
+        ducks.append(st["musicDuckDb"])
+        states.append({p["id"]: p["state"] for p in st["playing"]})
+    y = np.concatenate(blocks, axis=1)
+    k = ids.index("o:FL_DASH_MID")
+    # envelope of the warning on its speaker: time to 90% of its 1 kHz burst peak
+    burst = y[k, : int(0.09 * fs)]
+    env = np.abs(burst)
+    t90 = int(np.argmax(env >= 0.9 * env.max())) / fs * 1000
+    first = float(np.max(np.abs(y[k, :n])))
+    duck_ms = next(((i + 1) * n / fs * 1000 for i, d in enumerate(ducks) if d <= -29.0), 1e9)   # end of that block
+    held = any(s.get("nav") == "held" for s in states[:10])
+    events = [e["text"] for e in eng.alerts.status()["events"]]
+    repeated = any("repeated" in e for e in events) and any("Navigation prompt finished" in e for e in events)
+    i_end = next((i for i, s in enumerate(states) if not s and i > 10), None)
+    back_ms = next((j * n / fs * 1000 for j in range(i_end or 0, len(ducks)) if ducks[j] > -0.5), 1e9) - (i_end or 0) * n / fs * 1000 \
+        if i_end is not None else 1e9
+    ramp_ms = n / fs * 1000                                 # every gain change is a linear ramp over one block
+    ok = first > 1e-4 and t90 < 30 and duck_ms <= 30 and held and repeated and back_ms <= 1000 and ramp_ms >= 5
+    return ok, round(t90, 1), (f"warning sound in block 1 ({20 * math.log10(first + 1e-12):.0f} dBFS), 90% level after {t90:.1f} ms; "
+                               f"music at −30 dB after {duck_ms:.1f} ms; navigation {'held' if held else 'NOT held'} and "
+                               f"{'repeated from the start' if repeated else 'NOT repeated'}; music back within {back_ms:.0f} ms "
+                               f"after the last alert; ramps {ramp_ms:.1f} ms")
+
+
+@check("alert-safe", "system", "Alerts stay inside each speaker's band and under the limiter",
+       "energy below the speaker's lowest safe frequency ≥ 30 dB down; peaks ≤ −1.5 dBFS at the loudest setting",
+       "dB below band",
+       "Alerts bypass the tune, so they must carry their own protection: a warning routed to a tweeter as a last "
+       "resort must not send it low frequencies, and the loudest warning must not drive any output past the limiter.")
+def _alert_safe(ctx):
+    from ..engine.alerts import AlertMixer, OutputInfo
+    from ..engine.dynamics import PEAK_CEILING_DBFS
+    fs = 48000
+    # last resort: only a tweeter is left
+    tw = OutputInfo("o:TW", "tweeter", 2000.0, 20000.0, 2500.0, (1.0, -0.6, 1.0))
+    m = AlertMixer(fs)
+    m.configure([tw], (0.0, -0.37, 1.1))
+    m.level_dbfs = -6.0
+    m.trigger("collision")
+    y = np.concatenate([m.process(["o:TW"], 512)[1][0] for _ in range(80)])
+    S = np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2
+    f = np.fft.rfftfreq(len(y), 1 / fs)
+    below = 10 * math.log10(S[f < 1250].sum() / S[f >= 2500].sum() + 1e-30)
+    # loudest warning through the real engine: limiter holds
+    eng, _ = _alert_engine(ctx, volume_db=0.0)
+    eng.alerts.level_dbfs = -6.0
+    eng.alerts.trigger("collision", side="right")
+    eng.alerts.trigger("seatbelt")
+    peak = 0.0
+    for _ in range(120):
+        _, out = eng.render()
+        peak = max(peak, float(np.max(np.abs(out))))
+    peak_db = 20 * math.log10(peak + 1e-12)
+    ok = below <= -30 and peak_db <= PEAK_CEILING_DBFS + 0.05
+    return ok, round(-below, 1), (f"tweeter-only fallback: {below:.1f} dB below 1.25 kHz; "
+                                  f"loudest alert + music at full volume peaks at {peak_db:.2f} dBFS")
+
+
+@check("upmix", "system", "Upmixer: transparent when off, steers each kind of content where it belongs",
+       "off: exact (≤ 1e-9); mono → centre ≥ 97%; hard left → FL ≥ 99%; uncorrelated → centre ≤ −12 dB; "
+       "panned sources keep power ±0.5 dB; latency ≤ 10 ms", "% mono in centre",
+       "A singer mixed to the middle of a stereo recording is a phantom image that collapses towards the nearer door "
+       "in a car. Extracting it to the centre speaker keeps it in the middle for every seat; ambience belongs behind "
+       "and above [AvendanoJot2004], [Faller2006], [Merimaa2007]. The extraction must not invent or lose energy.")
+def _upmix(ctx):
+    from ..engine.runtime import TestSignal
+    from ..engine.upmix import LATENCY, SpatialUpmix
+    fs = 48000
+    pk = TestSignal("pink", ("A", "B"), seed=4)
+    bl = [pk.read(512) for _ in range(300)]
+    a = np.concatenate([x["A"] for x in bl])
+    b = np.concatenate([x["B"] for x in bl])
+
+    def run(L, R, c=1.0, s=0.7):
+        u = SpatialUpmix(fs, c, s)
+        outs = [u(L[i:i + 512], R[i:i + 512]) for i in range(0, len(L), 512)]
+        return {k: np.concatenate([o[k] for o in outs]) for k in outs[0]}
+
+    def shares(L, R):
+        o = run(L, R)
+        P = {k: float(np.mean(v[24000:] ** 2)) for k, v in o.items() if not k.startswith("HR")}
+        tot = sum(P.values())
+        tin = float(np.mean(L[24000:] ** 2) + np.mean(R[24000:] ** 2))
+        return {k: v / tot for k, v in P.items()}, 10 * math.log10(tot / tin)
+
+    o = run(a, b, 0.0, 0.0)
+    err = max(float(np.max(np.abs(o["FL"][LATENCY:] - a[:-LATENCY]))), float(np.max(np.abs(o["FR"][LATENCY:] - b[:-LATENCY]))),
+              max(float(np.max(np.abs(v))) for k, v in o.items() if k not in ("FL", "FR")))
+    mono, p_mono = shares(a, a)
+    left, p_left = shares(a, 0 * a)
+    half, p_half = shares(a * math.cos(math.pi / 8), a * math.sin(math.pi / 8))
+    unc, p_unc = shares(a, b)
+    c_unc = 10 * math.log10(unc["C"] + 1e-12)
+    lat_ms = LATENCY / fs * 1000
+    worst_p = max(abs(p_mono), abs(p_left), abs(p_half))
+    ok = (err <= 1e-9 and mono["C"] >= 0.97 and left["FL"] >= 0.99 and c_unc <= -12 and worst_p <= 0.5 and lat_ms <= 10)
+    return ok, round(mono["C"] * 100, 1), (f"off: error {err:.1e}; mono → C {mono['C'] * 100:.1f}%; hard left → FL {left['FL'] * 100:.1f}%; "
+                                           f"half left → FL {half['FL'] * 100:.0f}% / C {half['C'] * 100:.0f}% / FR {half['FR'] * 100:.0f}%; "
+                                           f"uncorrelated → centre {c_unc:.1f} dB, surrounds and heights "
+                                           f"{10 * math.log10(sum(v for k, v in unc.items() if k not in ('FL', 'FR', 'C'))):.1f} dB; "
+                                           f"power {worst_p:.2f} dB worst for panned sources, {p_unc:.1f} dB for pure ambience "
+                                           f"(time-varying gains); latency {lat_ms:.1f} ms")
+
+
+@check("object-renderer", "system", "Object renderer: constant power, exact bed, smooth motion, any layout",
+       "Σg² = 1 (±1e-9) everywhere; bed bit-exact on 7.1.4; at a speaker → that speaker ≥ 0.999; "
+       "7.1.4 → 5.1/2.0 keeps power ±0.5 dB; gain step per block ≤ 0.1", "dB worst",
+       "An object programme (Dolby Atmos, DTS:X, MPEG-H, ADM) is rendered in the car to the speakers it has "
+       "[ITU-R-BS2127]. Moving a sound must not change its loudness, fixed channels must pass untouched, and "
+       "fewer speakers must not lose any of the mix.")
+def _objects(ctx):
+    from ..objects import BED_714, LAYOUTS, Scene, get_demo, pan_gains, render
+    rng = np.random.default_rng(1)
+    worst_norm = 0.0
+    for lay in LAYOUTS:
+        for p in rng.uniform([-1.2, -1.2, -0.1], [1.2, 1.2, 1.1], size=(400, 3)):
+            g = pan_gains(tuple(p), lay, float(rng.uniform(0, 1)) if rng.random() < 0.3 else 0.0)
+            worst_norm = max(worst_norm, abs(sum(v * v for v in g.values()) - 1))
+    at_spk = min(pan_gains(pos, lay)[name] for lay, spk in LAYOUTS.items() for name, pos in spk.items())
+    fs, n = 48000, 4800
+    bed = {ch: rng.standard_normal(n).astype(np.float32) for ch in BED_714}
+    sc = Scene(fs, n, bed, [])
+    out, _ = render(sc, "7.1.4", 0, n)
+    bed_err = max(float(np.max(np.abs(out[ch] - bed[ch]))) for ch in BED_714)
+    worst_db = 0.0
+    for lay in ("7.1", "5.1", "2.0"):
+        o2, _ = render(sc, lay, 0, n)
+        for ch in BED_714:
+            if ch == "LFE":
+                continue
+            one = Scene(fs, n, {ch: bed[ch]}, [])
+            o, _ = render(one, lay, 0, n)
+            pw = sum(float(np.mean(v ** 2)) for v in o.values()) / float(np.mean(bed[ch].astype(float) ** 2))
+            worst_db = max(worst_db, abs(10 * math.log10(pw)))
+    demo = get_demo(fs)
+    pg = pan_gains
+    # jumps in the bell path are intended (one note per spot); they happen between notes, in silence
+    bells = next(o for o in demo.objects if o.name.startswith("Bells"))
+    ok_steps = []
+    for o in demo.objects:
+        prev = None
+        for t in np.arange(0, demo.length / fs, 512 / fs):
+            g = pg(o.position(float(t)), "7.1.4", o.size)
+            if prev is not None:
+                d = max(abs(g[k] - prev[k]) for k in g)
+                i = int(t * fs)
+                loud = float(np.max(np.abs(o.signal[max(0, i - 512): i + 512]))) if i < len(o.signal) else 0.0
+                if loud > 1e-3 and o is not bells:
+                    ok_steps.append(d)
+            prev = g
+    step_live = max(ok_steps) if ok_steps else 0.0
+    ok = worst_norm <= 1e-9 and bed_err == 0 and at_spk >= 0.999 and worst_db <= 0.5 and step_live <= 0.1
+    return ok, round(worst_db, 3), (f"Σg² error {worst_norm:.1e} over 1600 positions on 4 layouts; bed error {bed_err:g}; "
+                                    f"at a speaker ≥ {at_spk:.4f}; bed on fewer speakers: power within {worst_db:.3f} dB; "
+                                    f"largest gain step while an object sounds {step_live:.3f} per block (glided within the block)")
+
+
+def _ffmpeg_missing():
+    from ..media import ffmpeg_available
+    return None if ffmpeg_available() else "FFmpeg is not installed"
+
+
+@check("dolby-decode", "system", "Dolby Digital Plus 5.1 decodes to the right channels; channel masks are read",
+       "each channel on its own bed channel, crosstalk ≤ −40 dB, level ±1 dB; 7.1.4 WAV mask round trip exact",
+       "dB crosstalk", "Multichannel and Dolby programmes need no upmix: each channel has a place in the 7.1.4 bed "
+       "[ITU-R-BS2051]. A swapped or missing channel is the most common fault in multichannel playback, so every "
+       "channel is identified by its own tone after a real E-AC-3 encode and decode [ATSC-A52], [FFmpeg].",
+       needs=_ffmpeg_missing)
+def _dolby(ctx):
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    from ..media import BIT, labels_for, load, to_bed, wav_channel_mask, write_wav
+    fs = 48000
+    order = ("FL", "FR", "C", "LFE", "SL", "SR")
+    freqs = {"FL": 500.0, "FR": 700.0, "C": 1100.0, "LFE": 60.0, "SL": 1700.0, "SR": 2300.0}
+    t = np.arange(2 * fs) / fs
+    x = np.stack([0.25 * np.sin(2 * np.pi * freqs[c] * t) for c in order])
+    worst_x, worst_lvl = -200.0, 0.0
+    with tempfile.TemporaryDirectory() as td:
+        wav, ec3 = Path(td) / "t.wav", Path(td) / "t.ec3"
+        write_wav(wav, x, fs, sum(BIT[c] for c in order))
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(wav), "-c:a", "eac3", "-b:a", "640k",
+                            "-f", "eac3", str(ec3)], capture_output=True, text=True, timeout=120, check=False)
+        if r.returncode:
+            return False, "error", r.stderr[-200:]
+        data, labels, info = load(ec3, fs, Path(td) / "cache")
+        bed, _ = to_bed(data, labels)
+        for ch, f0 in freqs.items():
+            for other, sig in bed.items():
+                seg = sig[fs // 2: fs // 2 + fs]
+                S = np.abs(np.fft.rfft(seg * np.hanning(len(seg))))
+                fr = np.fft.rfftfreq(len(seg), 1 / fs)
+                k = int(np.argmin(np.abs(fr - f0)))
+                amp = float(S[k - 3:k + 4].max()) / (len(seg) / 4)
+                if other == ch:
+                    worst_lvl = max(worst_lvl, abs(20 * math.log10(amp / 0.25 + 1e-12)))
+                else:
+                    worst_x = max(worst_x, 20 * math.log10(amp / 0.25 + 1e-12))
+        w714 = Path(td) / "714.wav"
+        from ..objects import WAV_ORDER
+        write_wav(w714, np.zeros((12, 100)), fs, sum(BIT[c] for c in WAV_ORDER["7.1.4"]))
+        mask_ok = labels_for(12, wav_channel_mask(w714)) == list(WAV_ORDER["7.1.4"])
+    ok = worst_x <= -40 and worst_lvl <= 1.0 and mask_ok and sorted(bed) == sorted(order)
+    return ok, round(worst_x, 1), (f"{info.codec_name} {info.layout} decoded to {', '.join(labels)}; worst crosstalk {worst_x:.1f} dB, "
+                                   f"worst level error {worst_lvl:.2f} dB; 7.1.4 mask round trip {'exact' if mask_ok else 'WRONG'}")

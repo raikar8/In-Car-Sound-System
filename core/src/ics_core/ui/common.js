@@ -104,11 +104,13 @@ export const SOURCES = [
   ["pink-c", "Pink noise · centre"],
   ["pink-lfe", "Pink noise · LFE"],
   ["sine", "Sine 1 kHz · FL + FR"],
-  ["file", "Music file (WAV)…"],
+  ["scene", "Stereo scene · upmix demo"],
+  ["immersive", "Immersive demo · 7.1.4 + objects"],
+  ["file", "Music file (WAV, FLAC, Dolby)…"],
   ["silence", "Silence"],
 ];
 export function sourceKey(src) {
-  if (src.kind === "silence" || src.kind === "file" || src.kind === "sine") return src.kind;
+  if (["silence", "file", "sine", "scene", "immersive"].includes(src.kind)) return src.kind;
   const ch = (src.channels || []).join(",");
   if (ch === "FL,FR") return src.correlated ? "pink-front-corr" : "pink-front";
   if (ch === "C") return "pink-c";
@@ -124,10 +126,12 @@ export function sourceCommand(key, channels) {
     "pink-lfe": { kind: "pink", channels: ["LFE"] },
     sine: { kind: "sine", channels: ["FL", "FR"], freqHz: 1000 },
     silence: { kind: "silence" },
+    scene: { kind: "scene" },
+    immersive: { kind: "immersive" },
   };
   if (key === "file") {
-    const path = prompt("Path to a WAV file on this computer (stereo is up-mixed to the car's channels):");
-    return path ? { kind: "file", path, upmix: "matrix" } : null;
+    const path = prompt("Path to an audio file on this computer: WAV, FLAC, or Dolby Digital / Digital Plus / TrueHD (.ac3, .ec3, .mkv, .mp4). Stereo is up-mixed; 5.1, 7.1 and 7.1.4 play on their own channels.");
+    return path ? { kind: "file", path: path.trim().replace(/^"|"$/g, "") } : null;
   }
   return m[key];
 }

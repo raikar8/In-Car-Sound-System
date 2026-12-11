@@ -165,7 +165,33 @@ curl.exe -L -o ..\out\headphones\dt770pro\df_target_gras_kemar.csv "$raw/targets
 Any other headphone works the same way: make a folder under `out/headphones/` with its AutoEQ
 files. Run these from `core/`.
 
-### 2.9 Also used (not yet in ICS Studio)
+### 2.9 Programme and alerts: what plays, and what always gets through
+
+**Upmixing.** Most music is stereo, but the car has a centre, doors, roof and headrests. In a car
+nobody sits in the middle, so a voice mixed "between" the speakers collapses towards the nearer
+door. A good upmixer splits each frequency band into **direct sound** (the same in L and R, at some
+level ratio) and **ambience** (uncorrelated), then moves the direct sound between the speakers to the
+centre speaker and the ambience behind and above [AvendanoJot2004], [Faller2006].
+
+*Exercise:* pick **Stereo scene** in the Programme card. Switch Upmix between Matrix and Spatial while
+changing seats with keys 1–4. With Spatial the voice stays in the middle from every seat; with Matrix
+it pulls towards your side. Then set Centre to 0%: the centre speaker goes quiet and the voice
+becomes a phantom image again.
+
+**Surround and immersive programmes.** 5.1, 7.1 and Dolby Atmos need no upmix: each channel has a
+place in the car's channel bed, and objects are rendered to the speakers present. See
+[immersive-audio.md](immersive-audio.md) for how that works in a car, and the **Immersive 7.1.4** demo.
+
+**Alerts.** The seatbelt chime and a collision warning are not music: they must play with the music
+muted, with any module removed, and before anything else [ISO15006]. They join the signal after
+volume, mute and solo, and before the speaker protection.
+
+*Exercise:* mute the music and press **Seatbelt chime**: it still plays, on the driver's headrest.
+Press **Navigation prompt**, then quickly **Collision warning ◀**: the warning cuts in on the left
+front speaker, the music drops 30 dB, and the prompt waits and is repeated from the start.
+In the slot plan, remove the driver's headrest speakers and look at "Where they play".
+
+### 2.10 Also used (not yet in ICS Studio)
 - **Waterfall / decay plots:** how long each frequency rings (modal decay).
 - **Distortion (THD) vs frequency** at high level: shows whether a driver is pushed below its
   comfortable range [Klippel].

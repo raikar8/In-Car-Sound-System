@@ -40,12 +40,16 @@ Every method is cited in [`docs/references.md`](../docs/references.md); docstrin
 | `headphones.py` | Headphone correction: AutoEQ parametric profiles and a diffuse-field fit |
 | `iso226.py` | ISO 226 equal-loudness contours and the volume-dependent loudness EQ |
 | `roadnoise.py` | Road, tyre and wind noise at the ears; speed-dependent volume |
+| `engine/upmix.py` | Stereo upmix: direct/ambience decomposition and centre extraction (STFT, 5.3 ms) |
+| `objects.py` | Object-based audio: allocentric renderer for 2.0/5.1/7.1/7.1.4, the "Night drive" immersive demo |
+| `media.py` | Multichannel files: WAV channel masks, Dolby Digital / Digital Plus / TrueHD through FFmpeg |
+| `engine/alerts.py` | Safety and priority mixer: alert sounds, guaranteed output set, priorities, ducking |
 | `engine/cascade.py` | Filters whose coefficients change while playing, cross-faded so nothing clicks |
 | `analysis.py` | Seat analysis: live 1/3-octave analyzer, 1/12-octave predicted responses, contributions, arrivals |
 | `fieldmap.py` | Spatial pressure map of the cabin per band |
 | `evals/` | Verification scorecard behind `ics-core verify` |
 | `app.py`, `ui/` | ICS Studio: local HTTP/SSE server, Control and Monitor windows |
-| `cli.py` | `ics-core solve`, `calibrate`, `app`, `verify` |
+| `cli.py` | `ics-core solve`, `calibrate`, `app`, `verify`, `demo` |
 
 ## Setup
 
@@ -117,7 +121,7 @@ The first start renders the binaural responses (a minute or two); later starts u
 ### Verify
 
 ```powershell
-uv run ics-core verify            # all 31 checks, about 7 minutes (2 skip without the downloaded data)
+uv run ics-core verify            # all 37 checks, about 8 minutes (3 skip without the downloaded data)
 uv run ics-core verify --quick    # skip the slow ones
 ```
 

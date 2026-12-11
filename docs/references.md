@@ -32,6 +32,10 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 | `headphones.py` | Headphone correction: AutoEQ profiles, diffuse-field fit | [AutoEQ], [Moller1992], [Moller1995], [Olive2013], [RBJ] |
 | `iso226.py`, `engine/cascade.py` | Equal-loudness contours, volume-dependent loudness EQ, click-free coefficient changes | [ISO226], [Fletcher1933], [RBJ] |
 | `roadnoise.py` | Driving noise: speed laws, cabin levels, diffuse-field interaural coherence, speed-dependent volume | [SandbergEjsmont2002], [Curle1955], [Cook1955], [Lindevald1986], [IEC61672] |
+| `engine/upmix.py` | Stereo to the channel bed: direct/ambience decomposition, centre extraction | [AvendanoJot2004], [Faller2006], [Merimaa2007], [Litovsky1999], [Toole2018] |
+| `objects.py`, `media.py` | Object rendering (allocentric panning), multichannel and Dolby files, channel masks, the immersive demo | [ITU-R-BS2051], [ITU-R-BS2076], [ITU-R-BS2127], [MS-WAVEFORMATEX], [ATSC-A52], [FFmpeg], [DolbyAtmosAuto], [PetersonBarney1952] |
+| `engine/alerts.py` | Safety and priority mixer: guaranteed output set, ducking, alert sounds | [ISO15006], [Edworthy1991], [UNECE-R48] |
+| `docs/learn/immersive-audio.md` | How 5.1, 7.1 and Dolby Atmos are realized in a car | [ITU-R-BS2051], [ITU-R-BS2127], [DolbyAtmosAuto], [DolbyQualcomm], [ATSC-A52] |
 | `docs/learn/tuning-guide.md` | Learner's handbook: tuning workflow, placement, evaluation | [Toole2018], [Dennis2015], [Olive2013], [Welti2006], [ITU-R-BS1116], [ITU-R-BS1534], [Tervo2013] |
 | Architecture (`docs/architecture/`) | Bus, module identity, diagnostics, upmix, tuning workflow | [ADI-A2B], [TI-TAS6424], [Klippel], [Logic7], [QuantumLogic], patents below |
 
@@ -165,8 +169,24 @@ The material table is representative, not measured. The values follow the typica
 - **[ITU-R-BS775]** ITU-R BS.775, *Multichannel stereophonic sound system with and without accompanying picture*. 5.1 layout and downmix practice.
 - **[ITU-R-BS2051]** ITU-R BS.2051, *Advanced sound system for programme production*. Layouts with height channels.
 - **[DolbyAtmosAuto]** Dolby, "Dolby Atmos for cars." https://www.dolby.com/en-gb/dolby-atmos-for-cars/
+- **[ITU-R-BS2076]** ITU-R BS.2076, *Audio Definition Model*. The open metadata model for channel-, object- and scene-based programmes.
+- **[ITU-R-BS2127]** ITU-R BS.2127, *Audio Definition Model renderer for advanced sound systems*. §7.3.11: the allocentric (room-centric, Cartesian) panner used by `objects.py`.
+- **[DolbyQualcomm]** Dolby Laboratories and Qualcomm, white paper on Dolby Atmos in the car: a Dolby Digital Plus decoder, an object audio renderer and an automotive renderer. https://professional.dolby.com/globalassets/dolby-qualcomm-white-paper-1.pdf
+- **[ATSC-A52]** ATSC A/52, *Digital Audio Compression (AC-3, E-AC-3) Standard*. The Dolby Digital and Dolby Digital Plus bitstreams.
+- **[FFmpeg]** FFmpeg project, AC-3/E-AC-3/TrueHD decoders and the E-AC-3 encoder. https://ffmpeg.org/
+- **[MS-WAVEFORMATEX]** Microsoft, `WAVEFORMATEXTENSIBLE` and its `dwChannelMask` speaker bits. https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible
+- **[AvendanoJot2004]** C. Avendano, J.-M. Jot, "A frequency-domain approach to multichannel upmix," *J. Audio Eng. Soc.* 52(7/8):740–749, 2004.
+- **[Faller2006]** C. Faller, "Multiple-loudspeaker playback of stereo signals," *J. Audio Eng. Soc.* 54(11):1051–1064, 2006. The least-squares primary/ambient model used here.
+- **[Merimaa2007]** J. Merimaa, M. M. Goodwin, J.-M. Jot, "Correlation-based ambience extraction from stereo recordings," AES 123rd Convention, paper 7282, 2007.
+- **[PetersonBarney1952]** G. E. Peterson, H. L. Barney, "Control methods used in a study of the vowels," *J. Acoust. Soc. Am.* 24(2):175–184, 1952. Vowel formant frequencies for the synthetic voice.
 - **[Logic7]** US 5,796,844 (Lexicon/Harman Logic7 matrix decoding). https://uspto.report/patent/grant/5796844
 - **[QuantumLogic]** HARMAN, "How Lexicon QuantumLogic Immersion works." https://harman.helpjuice.com/en_US/how-lexicon-quantumlogic-immersion-works
+
+## Alerts and the safety mixer
+
+- **[ISO15006]** ISO 15006:2011, *Road vehicles — Ergonomic aspects of transport information and control systems — Specifications for in-vehicle auditory presentation*. §4.1 frequency range (200 Hz–8 kHz; main component 400 Hz–2 kHz), §4.2.5 onset to full loudness < ~30 ms, §5.2 temporal priority of safety warnings. Sample: https://cdn.standards.iteh.ai/samples/55322/c8be48b75bb14612b17a38e2ed52980f/ISO-15006-2011.pdf
+- **[Edworthy1991]** J. Edworthy, S. Loxley, I. Dennis, "Improving auditory warning design: relationship between warning sound parameters and perceived urgency," *Human Factors* 33(2):205–231, 1991.
+- **[UNECE-R48]** UN Regulation No. 48, installation of lighting and light-signalling devices: direction indicators flash at 90 ± 30 times per minute.
 
 ## Hardware, bus and diagnostics (architecture)
 

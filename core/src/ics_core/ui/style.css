@@ -300,3 +300,29 @@ details.read b { color: var(--text-primary); }
 .cond-plot .legend { font-size: 10px; fill: var(--text-secondary); }
 .cond-fact { font-size: 12px; margin: 6px 0 0; }
 .cond-fact b { font-variant-numeric: tabular-nums; }
+
+/* programme and alerts */
+.alert-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.alert-btns button.warn { border-color: #e0662a; }
+.alert-btns button[aria-pressed=true] { background: var(--surface-3); border-color: var(--accent); }
+.alert-live { min-height: 64px; }
+.alert-chip { font-size: 11.5px; padding: 1px 6px; border-radius: 9px; margin-left: 4px; background: var(--surface-3); }
+.alert-chip.playing { outline: 1px solid var(--series-1); }
+.alert-chip.held { opacity: .7; font-style: italic; }
+.alert-log, .alert-routes { list-style: none; padding: 0; margin: 4px 0 0; font-size: 11.5px; color: var(--text-secondary); }
+.alert-routes b { color: var(--text-primary); font-weight: 600; }
+.card h4 { font-size: 12px; margin: 10px 0 2px; }
+.upmix-bars { display: grid; gap: 3px; margin: 6px 0; }
+.upmix-row { display: grid; grid-template-columns: 72px 1fr 52px; gap: 8px; align-items: center; font-size: 11.5px; }
+.upmix-track { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.upmix-fill { height: 100%; background: var(--series-1); border-radius: 3px; transition: width .15s linear; }
+.upmix-row .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.obj-wrap { display: flex; justify-content: center; }
+.obj-plot { width: 100%; max-width: 260px; aspect-ratio: 1; display: block; margin-top: 6px; }
+.obj-cabin { fill: none; stroke: var(--axis); stroke-width: 0.02; }
+.obj-spk { fill: var(--text-secondary); opacity: .55; }
+.obj-spk.top { fill: none; stroke: var(--text-secondary); stroke-width: 0.02; }
+.obj-label { font-size: 0.1px; font-family: inherit; fill: var(--text-secondary); }
+.obj-dot { stroke: var(--surface-1); stroke-width: 0.02; }
+.obj-dot.s1 { fill: var(--series-1); } .obj-dot.s2 { fill: var(--series-2); } .obj-dot.s3 { fill: var(--series-3); }
+.obj-dot.s4 { fill: var(--series-4); } .obj-dot.s5 { fill: var(--series-5, var(--series-1)); } .obj-dot.s6 { fill: var(--series-6, var(--series-2)); }

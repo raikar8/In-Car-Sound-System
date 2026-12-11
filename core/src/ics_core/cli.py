@@ -235,8 +235,15 @@ def main(argv: list[str] | None = None) -> int:
     ver.add_argument("--quick", action="store_true", help="skip the slow checks (about 1 minute instead of 5)")
     ver.add_argument("--no-perf", action="store_true", help="skip timing checks (machine dependent)")
     ver.add_argument("--only", action="append", metavar="ID", help="run one check (repeatable)")
+    dem = sub.add_parser("demo", help="write the immersive demo: 7.1.4 / 7.1 / 5.1 WAV, object metadata, Dolby Digital Plus 5.1")
+    dem.add_argument("--out", type=Path, default=Path("../out/demo"), help="output folder")
     args = parser.parse_args(argv)
 
+    if args.cmd == "demo":
+        from .objects import write_demo
+        for f in write_demo(args.out):
+            print(f"  {f.resolve()}")
+        return 0
     if args.cmd == "app":
         return _run_app(args)
     if args.cmd == "verify":

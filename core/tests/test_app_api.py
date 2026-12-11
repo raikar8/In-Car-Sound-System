@@ -167,3 +167,31 @@ def test_listening_conditions_round_trip(api):
 def test_bad_listening_settings_are_rejected(api, cmd):
     with pytest.raises(urllib.error.HTTPError):
         api("/api/control", cmd)
+
+
+def test_programme_and_alerts_round_trip(api):
+    api("/api/control", {"action": "source", "kind": "scene"})
+    api("/api/control", {"action": "upmix", "mode": "spatial", "centre": 0.5, "surround": 0.2})
+    p = api("/api/state")["program"]
+    assert p["upmix"] == {"mode": "spatial", "centre": 0.5, "surround": 0.2} and p["latencyMs"] == pytest.approx(5.33, abs=0.01)
+    api("/api/control", {"action": "source", "kind": "immersive"})
+    api("/api/control", {"action": "layout", "layout": "5.1"})
+    p = api("/api/state")["program"]
+    assert p["layout"] == "5.1" and len(p["objects"]) == 6
+    a = api("/api/state")["alerts"]
+    assert a["routes"]["driver"]["outputs"] and {k["id"] for k in a["kinds"]} >= {"collision", "seatbelt", "nav", "indicator"}
+    api("/api/control", {"action": "alertLevel", "db": -20})
+    api("/api/control", {"action": "alert", "kind": "indicator"})
+    assert any(p["id"] == "indicator" for p in api("/api/state")["alerts"]["playing"])
+    api("/api/control", {"action": "alert", "kind": "indicator", "stop": True})
+    s = api("/api/state")["alerts"]
+    assert s["levelDb"] == -20 and not any(p["id"] == "indicator" for p in s["playing"])
+    api("/api/control", {"action": "source", "kind": "pink", "channels": ["FL", "FR"]})
+
+
+@pytest.mark.parametrize("cmd", [{"action": "alert", "kind": "fire"}, {"action": "alert", "kind": "collision", "side": "up"},
+                                 {"action": "upmix", "mode": "quad"}, {"action": "layout", "layout": "9.1.6"},
+                                 {"action": "source", "kind": "file", "path": "no-such-file.ec3"}])
+def test_bad_programme_settings_are_rejected(api, cmd):
+    with pytest.raises(urllib.error.HTTPError):
+        api("/api/control", cmd)

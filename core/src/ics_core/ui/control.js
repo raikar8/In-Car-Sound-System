@@ -42,6 +42,7 @@ function render() {
   renderTuning();
   renderBlind();
   renderConditions();
+  renderProgram();
 }
 
 function seg(container, items, current, onPick) {
@@ -666,7 +667,7 @@ window.addEventListener("themechange", () => S && render());
 
 
 connect({
-  onFrame: (f) => { liveFrame = f; connected = true; transport.live(f, true); },
+  onFrame: (f) => { liveFrame = f; connected = true; transport.live(f, true); liveProgram(f); },
   onRev: () => load(),
   onStatus: (ok) => { connected = ok; transport.live(liveFrame, ok); },
 });
@@ -786,4 +787,132 @@ function renderConditions() {
 
   box.append(head, hp, loud, drive);
   paintRanges(box);
+}
+
+// ---- programme and alerts --------------------------------------------------------------------------
+const SIDE = { collision: ["left", "right"] };
+
+function renderProgram() {
+  const box = clear($("progBox"));
+  const P = S.program, A = S.alerts;
+  if (!P || !A) return;
+  const kind = S.settings.source.kind;
+
+  // Programme
+  const prog = el("div", {}, el("h3", { text: "Programme" }));
+  const src = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Programme" });
+  seg(src, [{ value: "scene", label: "Stereo scene" }, { value: "immersive", label: "Immersive 7.1.4" }, { value: "file", label: "File…" }],
+    kind, (v) => {
+      if (v === "file") {
+        const demo = (P.demoFiles || []).find((f) => f.endsWith(".ec3")) || "";
+        const p = prompt("Path to an audio file: WAV, FLAC, or Dolby Digital / Digital Plus / TrueHD (.ac3, .ec3, .mkv, .mp4, .thd)." + (demo ? " The demo's Dolby Digital Plus 5.1 encode is filled in." : ""), demo);
+        if (p) send({ action: "source", kind: "file", path: p.trim().replace(/^"|"$/g, "") });
+      }
+      else send({ action: "source", kind: v });
+    });
+  prog.append(src);
+  const stereo = kind === "scene" || (kind === "file" && P.media && P.media.upmixed);
+  if (P.media) {
+    const m = P.media;
+    prog.append(el("p", { class: "cond-fact" }, el("b", { text: m.path }), ` · ${m.codec_name} · `, el("b", { text: m.layout }),
+      ` · ${m.seconds.toFixed(0)} s`),
+      m.labels && m.labels.length > 2 ? el("p", { class: "why", text: `Channels: ${m.labels.join(" ")}` }) : null,
+      ...m.notes.map((n) => el("p", { class: "why", text: n })));
+  }
+  if (stereo) {
+    const um = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Upmix" });
+    seg(um, [{ value: "stereo", label: "Stereo only" }, { value: "matrix", label: "Matrix" }, { value: "spatial", label: "Spatial" }],
+      P.upmix.mode, (v) => send({ action: "upmix", mode: v }));
+    prog.append(el("div", { class: "param" }, el("span", { text: "Upmix" }), um, el("span")));
+    if (P.upmix.mode === "spatial") {
+      for (const [k, label] of [["centre", "Centre"], ["surround", "Surround"]]) {
+        const r = el("input", { type: "range", min: 0, max: 100, step: 5, value: Math.round(P.upmix[k] * 100), "aria-label": label });
+        const o = el("output", { text: `${Math.round(P.upmix[k] * 100)}%` });
+        r.addEventListener("input", () => { o.textContent = `${r.value}%`; later({ action: "upmix", [k]: r.value / 100 }); });
+        prog.append(param(label, r, o));
+      }
+      prog.append(el("div", { id: "upmixBars", class: "upmix-bars" }));
+    }
+    prog.append(el("p", { class: "why", text: P.upmix.mode === "spatial"
+      ? `Splits each frequency into direct sound and ambience. Direct sound between the speakers moves to the centre, so the voice stays in the middle from every seat; ambience goes to the doors, roof and headrests. Adds ${P.latencyMs ?? 5.3} ms.`
+      : P.upmix.mode === "matrix" ? "A passive matrix: some of L+R to the centre, delayed L−R behind. It spreads the sound but does not steer it: a hard-left guitar also leaks to the centre."
+      : "Only the front left and right speakers play. Each seat hears the nearer side louder and earlier." }));
+  }
+  if (kind === "immersive") {
+    const ls = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Render layout" });
+    seg(ls, P.layouts.map((l) => ({ value: l, label: l })), P.layout, (v) => send({ action: "layout", layout: v }));
+    prog.append(el("div", { class: "param" }, el("span", { text: "Render to" }), ls, el("span")),
+      el("div", { class: "obj-wrap" }, svg("svg", { id: "objPlot", class: "obj-plot", viewBox: "-1.35 -1.35 2.7 2.7", role: "img", "aria-label": "Object positions, top view" })),
+      el("p", { class: "why", text: "A bed of 7.1.4 channels plus six moving objects with x, y, z positions, rendered live to the layout you pick, the way a Dolby Atmos renderer does. Drop to 5.1 or 2.0 to hear what a channel-based mix loses; the car's speakers then play the result." }));
+  }
+  if (!stereo && kind !== "immersive" && !P.media) prog.append(el("p", { class: "why", text: "Pick the stereo scene to hear the upmixer, or the immersive demo to hear object rendering." }));
+
+  // Alerts
+  const al = el("div", {}, el("h3", { text: "Alerts" }));
+  const btns = el("div", { class: "alert-btns" });
+  for (const k of A.kinds) {
+    const playing = A.playing.find((p) => p.id === k.id);
+    if (SIDE[k.id]) {
+      for (const side of SIDE[k.id]) btns.append(el("button", { type: "button", class: "btn small" + (k.safety ? " warn" : ""), text: `${k.name} ${side === "left" ? "◀" : "▶"}`,
+        onclick: () => send({ action: "alert", kind: k.id, side }) }));
+    } else if (k.loop) {
+      btns.append(el("button", { type: "button", class: "btn small", "aria-pressed": String(!!playing), text: playing ? `${k.name} · on` : k.name,
+        onclick: () => send({ action: "alert", kind: k.id, stop: !!playing }) }));
+    } else {
+      btns.append(el("button", { type: "button", class: "btn small" + (k.safety ? " warn" : ""), text: k.name, onclick: () => send({ action: "alert", kind: k.id }) }));
+    }
+  }
+  const lv = el("input", { type: "range", min: -40, max: -6, step: 1, value: A.levelDb, "aria-label": "Alert level" });
+  const lvo = el("output", { text: `${A.levelDb} dBFS` });
+  lv.addEventListener("input", () => { lvo.textContent = `${lv.value} dBFS`; later({ action: "alertLevel", db: +lv.value }); });
+  const routes = el("ul", { class: "alert-routes" });
+  for (const [z, r] of Object.entries(A.routes)) routes.append(el("li", {}, el("b", { text: `${z}: ` }), r.outputs.map((o) => o.slice(2)).join(", ") || "none"));
+  al.append(btns, param("Level", lv, lvo), el("div", { id: "alertLive", class: "alert-live" }),
+    el("h4", { text: "Where they play" }), routes,
+    el("p", { class: "why", text: "Alerts join after volume, mute and solo, so they play even when the music is off, and before the speaker protection, so they cannot hurt a driver. Speakers are picked from those fitted now: remove one and the alert moves. A collision warning interrupts a navigation prompt, which waits and is then repeated from the start (ISO 15006)." }));
+
+  box.append(prog, al);
+  paintRanges(box);
+  liveProgram(liveFrame);
+}
+
+function liveProgram(f) {
+  if (!f || !S) return;
+  const A = f.alerts, P = f.program;
+  const live = $("alertLive");
+  if (live && A) {
+    clear(live).append(
+      el("p", { class: "cond-fact" }, "Music ", el("b", { text: `${fmtDb(A.musicDuckDb)} dB` }),
+        A.playing.length ? " · " : " · no alert playing",
+        ...A.playing.map((p, i) => el("span", { class: `alert-chip ${p.state}`, text: `${i ? " " : ""}${p.name}${p.side ? ` (${p.side})` : ""}: ${p.state}` }))),
+      el("ul", { class: "alert-log" }, ...A.events.slice(-4).reverse().map((e) => el("li", { text: `${e.t.toFixed(1)} s · ${e.text}` }))));
+  }
+  const bars = $("upmixBars");
+  if (bars && P && P.upmixLevels) {
+    clear(bars);
+    for (const [k, v] of Object.entries(P.upmixLevels)) {
+      const w = Math.max(0, Math.min(100, (v + 60) / 60 * 100));
+      bars.append(el("div", { class: "upmix-row" }, el("span", { text: k === "ambience" ? "Ambience" : k }),
+        el("div", { class: "upmix-track" }, el("div", { class: "upmix-fill", style: `width:${w}%` })), el("span", { class: "num", text: `${v.toFixed(0)} dB` })));
+    }
+  }
+  const plot = $("objPlot");
+  if (plot && P && P.objects) {
+    clear(plot);
+    svg("rect", { x: -1, y: -1, width: 2, height: 2, rx: 0.12, class: "obj-cabin" }, plot);
+    svg("text", { x: 0, y: -1.24, "text-anchor": "middle", class: "obj-label", text: "▲ front" }, plot);
+    const spk = { "2.0": [[-1, 1], [1, 1]], "5.1": [[-1, 1], [0, 1], [1, 1], [-1, -1], [1, -1]],
+      "7.1": [[-1, 1], [0, 1], [1, 1], [-1, 0], [1, 0], [-1, -1], [1, -1]] };
+    spk["7.1.4"] = spk["7.1"];
+    for (const [x, y] of spk[P.layout] || []) svg("rect", { x: x - 0.07, y: -y - 0.07, width: 0.14, height: 0.14, rx: 0.03, class: "obj-spk" }, plot);
+    if (P.layout === "7.1.4") for (const [x, y] of [[-0.6, 0.6], [0.6, 0.6], [-0.6, -0.6], [0.6, -0.6]])
+      svg("circle", { cx: x, cy: -y, r: 0.06, class: "obj-spk top" }, plot);
+    P.objects.forEach((o, i) => {
+      const [x, y, z] = o.pos;
+      const on = o.levelDb > -60;
+      const g = svg("g", { opacity: on ? 1 : 0.25 }, plot);
+      svg("circle", { cx: x * 0.92, cy: -y * 0.92, r: 0.07 + 0.06 * z, class: `obj-dot s${(i % 6) + 1}` }, g);
+      svg("text", { x: x * 0.92, y: -y * 0.92 - 0.12 - 0.06 * z, "text-anchor": "middle", class: "obj-label", text: o.name.split(" (")[0] }, g);
+    });
+  }
 }

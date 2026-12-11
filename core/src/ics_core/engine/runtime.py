@@ -28,12 +28,14 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
-from scipy.signal import butter, resample_poly, sosfilt, tf2sos
+from scipy.signal import butter, sosfilt, tf2sos
 
+from .alerts import AlertMixer, outputs_from_graph
 from .cascade import SwitchableCascade
 from .dynamics import Headroom, OutputDynamics, OutputStatus, headroom
 from .fastfilt import new_state, sosfilt_rows
 from .processor import GraphError, GraphProcessor, check_protection
+from .upmix import SpatialUpmix, demo_scene
 
 LIMIT_DBFS = -1.0
 
@@ -95,27 +97,30 @@ class TestSignal:
 
 
 class FileSource:
-    """A WAV file, looped. Stereo files go through the upmix; multichannel files map to the bed."""
+    """An audio file, looped. Stereo goes through the upmix; multichannel maps to the bed.
+
+    WAV/FLAC channel positions come from the file's channel mask; Dolby Digital, Dolby Digital
+    Plus and TrueHD are decoded with FFmpeg (media.py).
+    """
 
     def __init__(self, path: str | Path, fs: int = 48000, upmix: str = "matrix", loop: bool = True,
-                 bed_order: tuple[str, ...] | None = None) -> None:
-        from scipy.io import wavfile
+                 bed_order: tuple[str, ...] | None = None, cache_dir: str | Path | None = None) -> None:
+        from ..media import load, to_bed
 
-        rate, data = wavfile.read(str(path))
-        data = np.asarray(data)
-        if data.dtype.kind == "i":
-            data = data.astype(np.float64) / float(np.iinfo(data.dtype).max)
-        elif data.dtype.kind == "u":
-            data = (data.astype(np.float64) - 128) / 128
-        data = np.atleast_2d(data.astype(np.float64).T if data.ndim == 2 else data[None, :])
-        if rate != fs:
-            g = np.gcd(rate, fs)
-            data = resample_poly(data, fs // g, rate // g, axis=1)
+        data, labels, self.info = load(path, fs, cache_dir)
+        if bed_order:
+            labels = list(bed_order[: data.shape[0]])
         self.data, self.fs, self.loop, self.pos = data, fs, loop, 0
         self.upmix = Upmix(upmix, fs) if data.shape[0] <= 2 else None
-        self.bed_order = bed_order
+        self.labels = labels
+        if self.upmix is None:
+            _, notes = to_bed(data[:, :1], labels)
+            self.info.notes += [x for x in notes if x not in self.info.notes]
+        self.info.layout = self.info.layout or f"{data.shape[0]} ch"
 
     def read(self, n: int) -> dict[str, np.ndarray]:
+        from ..media import to_bed
+
         total = self.data.shape[1]
         idx = (self.pos + np.arange(n)) % total if self.loop else np.clip(self.pos + np.arange(n), 0, total - 1)
         block = self.data[:, idx]
@@ -126,24 +131,39 @@ class FileSource:
             left = block[0]
             right = block[1] if block.shape[0] > 1 else block[0]
             return self.upmix(left, right)
-        order = self.bed_order or ("FL", "FR", "C", "LFE", "SL", "SR", "BL", "BR", "TFL", "TFR", "TBL", "TBR")
-        return {ch: block[i] for i, ch in enumerate(order[: block.shape[0]])}
+        return to_bed(block, self.labels)[0]
+
+
+class SceneSource:
+    """A stereo test scene with known positions (voice centre, string left, shaker right, room), upmixed."""
+
+    def __init__(self, fs: int = 48000, upmix: str = "spatial", level_dbfs: float = -18.0) -> None:
+        self.data = demo_scene(fs) * 10 ** ((level_dbfs + 18.0) / 20)
+        self.upmix = Upmix(upmix, fs)
+        self.pos = 0
+
+    def read(self, n: int) -> dict[str, np.ndarray]:
+        idx = (self.pos + np.arange(n)) % self.data.shape[1]
+        self.pos = (self.pos + n) % self.data.shape[1]
+        block = self.data[:, idx]
+        return self.upmix(block[0], block[1])
 
 
 class Upmix:
     """Stereo to the channel bed.
 
     'stereo': L/R to FL/FR only.
-    'matrix': a basic passive matrix, a placeholder for a real upmixer (see architecture
-    doc): centre from the sum, surrounds and heights from the delayed, band-limited
-    difference (ambience), headrests from the surrounds. It does not steer; it only spreads
-    the image so that every module has something to play on the bench.
+    'matrix': a basic passive matrix: centre from the sum, surrounds and heights from the
+    delayed, band-limited difference, headrests from the surrounds. It does not steer: it
+    only spreads the image. Zero latency; kept for comparison.
+    'spatial': direct/ambience decomposition with centre extraction (upmix.py), 5.3 ms latency.
     """
 
     def __init__(self, mode: str, fs: int) -> None:
-        if mode not in ("stereo", "matrix"):
+        if mode not in ("stereo", "matrix", "spatial"):
             raise ValueError(f"unknown upmix {mode!r}")
         self.mode = mode
+        self.spatial = SpatialUpmix(fs) if mode == "spatial" else None
         self._amb_sos = butter(2, [100, 7000], btype="band", fs=fs, output="sos")
         self._amb_zi = np.zeros((len(self._amb_sos), 2))
         self._delay = np.zeros(int(0.012 * fs))   # 12 ms: precedence keeps the image in front
@@ -151,6 +171,8 @@ class Upmix:
     def __call__(self, left: np.ndarray, right: np.ndarray) -> dict[str, np.ndarray]:
         if self.mode == "stereo":
             return {"FL": left, "FR": right}
+        if self.spatial is not None:
+            return self.spatial(left, right)
         mid, side = 0.5 * (left + right), 0.5 * (left - right)
         amb, self._amb_zi = sosfilt(self._amb_sos, side, zi=self._amb_zi)
         buf = np.concatenate([self._delay, amb])
@@ -215,6 +237,10 @@ class Engine:
         self.cpu_load = 0.0
         self.events: list[str] = []
         self.loudness = SwitchableCascade()       # volume-dependent loudness EQ on the source channels
+        # Safety / priority mixer: alerts are added after the music chain, before the limiters.
+        self.alerts = AlertMixer(self.fs)
+        self._alert_layout: tuple[dict, tuple | None, set] = ({}, None, set())
+        self._configure_alerts(self._proc.graph)
 
     # -- control (any thread) --
     @staticmethod
@@ -262,6 +288,18 @@ class Engine:
                 self.meters.setdefault(oid, Meter())
                 self._taps.setdefault(oid, np.zeros(self._tap_len))
             self.events.append(f"{time.strftime('%H:%M:%S')} graph {graph['topologyHash'][:8]} preset {new.preset}")
+        if [o.id for o in self.alerts.outputs] != new.output_ids:
+            self._configure_alerts(graph)
+
+    def set_alert_layout(self, positions: dict[str, tuple], driver_ear: tuple | None,
+                         exclude: set[str] | None = None) -> None:
+        """Where each speaker is and where the driver sits, for routing alerts (any thread)."""
+        self._alert_layout = (dict(positions), driver_ear, set(exclude or ()))
+        self._configure_alerts(self._proc.graph)
+
+    def _configure_alerts(self, graph: dict[str, Any]) -> None:
+        positions, ear, exclude = self._alert_layout
+        self.alerts.configure(outputs_from_graph(graph, positions), ear, exclude)
 
     def set_output_gains(self, gains: dict[str, float]) -> None:
         """Linear gain per output id for solo/mute; unlisted outputs play at 1. Ramped per block."""
@@ -342,6 +380,9 @@ class Engine:
                 y[k] *= g_new if g_new == g_old else np.linspace(g_old, g_new, n, endpoint=False)
         self._out_applied = {oid: out_gain.get(oid, 1.0) for oid in ids}
         y = y * self._gain_ramp(n)
+        if self.alerts.active:                    # after volume/mute/solo: alerts always play
+            duck, alert = self.alerts.process(ids, n)
+            y = y * duck + alert
         self.dynamics.configure(self._outputs_of(proc, ids))
         y = self.dynamics.process(y)
         y, over = soft_limit(y, self._limit)

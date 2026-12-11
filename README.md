@@ -30,7 +30,7 @@ On the example sedan, the calibrated tune halves the deviation from the target c
 - A real-time DSP engine runs the compiled graph, with click-free cross-fades and a protection check on every change.
 - **ICS Studio**, a headphone app, lets you listen from any seat through a binaural simulation of the cabin. It has two windows: Control (seats, A/B/C tunes, modules, tuning bench with a draggable EQ) and Monitor (live analyzer, per-seat responses, filter curves, spatial maps, meters).
 - Modules can be plugged into any slot, including free mounting points that are located acoustically.
-- `ics-core verify` runs a 31-check scorecard (engine, acoustics, tuning, system) and writes `out/verification.md`.
+- `ics-core verify` runs a 37-check scorecard (engine, acoustics, tuning, system) and writes `out/verification.md`.
 
 **Phase 1.5 (product DSP basics)** is complete.
 - **Gain staging:** the input is scaled so the loudest path through any tune just reaches full scale.
@@ -42,6 +42,12 @@ On the example sedan, the calibrated tune halves the deviation from the target c
 - **Headphone correction:** your headphones made diffuse-field flat (AutoEQ data; DT 770 Pro set up).
 - **Loudness:** volume-dependent EQ from the ISO 226 equal-loudness contours.
 - **Driving:** road, tyre and wind noise at your ears as a function of speed, and speed-dependent volume.
+
+**Programme and alerts** are complete:
+- **Spatial upmix:** stereo is split into direct sound and ambience per frequency band; voices between the speakers go to the centre speaker, ambience to the doors, roof and headrests.
+- **Multichannel and Dolby:** 5.1, 7.1 and 7.1.4 WAV/FLAC play on their own channels; Dolby Digital, Dolby Digital Plus and TrueHD are decoded with FFmpeg.
+- **Object rendering:** an Atmos-style renderer (bed + moving objects, ITU-R BS.2127 allocentric panning) plays a synthesized 7.1.4 demo on any layout. [How 5.1, 7.1 and Atmos work in a car](docs/learn/immersive-audio.md).
+- **Safety mixer:** chimes, warnings and navigation prompts always reach a speaker that can play them, whatever is fitted or muted; safety warnings pre-empt prompts and duck the music (ISO 15006).
 
 **Next:** Phase 2, the self-identifying module bus. It needs an A2B evaluation kit and prototype modules, so it waits for hardware.
 

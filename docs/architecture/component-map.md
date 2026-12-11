@@ -13,9 +13,11 @@ the hub's DSP; in ICS Studio the right-hand side is the binaural simulation for 
 flowchart LR
     subgraph SRC[Sources]
         A1[Music / pink noise / sine<br/><i>engine/runtime.py</i>]
+        A2[5.1 · 7.1 · 7.1.4 files, Dolby via FFmpeg<br/><i>media.py</i>]
+        A3[Objects + bed, any layout<br/><i>objects.py</i>]
     end
     subgraph BED[Channel bed]
-        B1[Upmix stereo → channel bed<br/>matrix decoder]
+        B1[Upmix stereo → channel bed<br/>direct/ambience, centre extraction<br/><i>engine/upmix.py</i>]
         B2[Fold-down of missing channels<br/><i>channels.py</i>]
     end
     subgraph TONE[Listener controls]
@@ -35,6 +37,9 @@ flowchart LR
     subgraph GS[Gain staging]
         G1[Input gain from the worst path<br/>+ level-match trim<br/><i>dynamics.headroom · loudness.py</i>]
     end
+    subgraph SAFE[Safety mixer]
+        S1[Chimes · warnings · prompts<br/>guaranteed speakers, priority, ducking<br/><i>engine/alerts.py</i>]
+    end
     subgraph AMP[Amplifiers + modules]
         E1[Class-D amp channel]
         E2[Speaker module]
@@ -47,7 +52,8 @@ flowchart LR
         F6[Headphone correction<br/>+ soft limiter<br/><i>headphones.py</i>]
         F4((Headphones))
     end
-    A1 --> C0 --> B1 --> G1 --> B2 --> C1 --> D1 --> D2 --> D3 --> D4 --> D5 --> D6 --> D8
+    A1 --> C0 --> B1 --> G1 --> B2 --> C1 --> D1 --> D2 --> D3 --> D4 --> D5 --> D6 --> S1 --> D8
+    A2 & A3 --> C0
     D7 -. gates every graph swap .- D6
     D8 --> E1 --> E2
     D8 --> F1 --> F2 --> F3 --> F5 --> F6 --> F4
@@ -63,6 +69,11 @@ Two protections work at different time scales:
 - **Dynamic, per speaker, while playing** (`engine/dynamics.py`):
   - **Thermal budget** (seconds to minutes): heat in the voice coil and magnet, from a first-order model.
   - **Look-ahead limiter** (2 ms): keeps sample peaks under −1.5 dBFS and predicted cone excursion under 90% of Xmax.
+
+**Programme** (`engine/upmix.py`, `objects.py`, `media.py`): stereo is upmixed, multichannel
+files map straight to the bed, and object programmes are rendered to a chosen layout; see
+[immersive-audio.md](../learn/immersive-audio.md). **Alerts** (`engine/alerts.py`) join after volume,
+mute and solo and before the per-speaker protection, on speakers chosen from those fitted now.
 
 **Listening conditions** (none of them changes a tune): the head (model or measured SOFA set,
 `hrtf.py`), headphone correction (`headphones.py`), loudness compensation that follows the volume
@@ -159,5 +170,6 @@ flowchart TB
 | Engine and protection | `tests/test_manual_tuning.py`, `test_dynamics_listening.py`; scorecard: engine-vs-model, protection, click-free-switch, limiter, realtime, gain-staging, peak-limiter, excursion, thermal |
 | Fair listening | `tests/test_dynamics_listening.py`, `test_app_api.py`; scorecard: level-match, abx-stats |
 | Listening conditions | `tests/test_listening_conditions.py`, `test_app_api.py`; scorecard: sofa-reader, measured-hrtf, headphone-eq, loudness-comp, road-noise, speed-volume |
+| Programme and alerts | `tests/test_programme_alerts.py`, `test_app_api.py`; scorecard: upmix, object-renderer, dolby-decode, alert-path, alert-priority, alert-safe |
 | Analysis, map, localization | scorecard: live-vs-predicted, spatial-map, localization, stereo-alignment |
 | App API | `tests/test_app_api.py` |

@@ -37,16 +37,18 @@ from .analysis import SeatAnalyzer
 from .binaural import HeadModel
 from .calibrate import CalibrationConfig, TargetCurve
 from .dsp import high_shelf, low_shelf, response
+from .engine.alerts import KINDS as ALERT_KINDS
 from .engine.audio import HeadphoneOutput, VirtualClock
 from .engine.auralizer import BinauralRenderer
 from .engine.processor import protection_warnings
-from .engine.runtime import Engine, FileSource, SilenceSource, TestSignal
+from .engine.runtime import Engine, FileSource, SceneSource, SilenceSource, TestSignal
 from .graph import _bq
 from .hrtf import DEFAULT_SOFA, SofaHead
 from .hub import Hub
 from .listening import BlindTest
 from .loudness import ear_spectra, match_offsets, seat_loudness
 from .manual import ManualTune
+from .objects import LAYOUTS, ObjectSource, get_demo
 from .roadnoise import CABINS, RoadNoise, speed_volume_offset_db
 from .roadnoise import spectrum as noise_spectrum
 from .sim import _stages_response, channel_to_outputs
@@ -95,10 +97,16 @@ class App:
         self.drive = {"speedKmh": 0.0, "cabin": "typical", "noise": False, "sdvc": "off"}
         self._loud_cache: dict[tuple, iso226.LoudnessEq] = {}
         self.noise = RoadNoise()
+        # Programme: how stereo is spread over the car, which layout an object programme renders to.
+        self.upmix = {"mode": "spatial", "centre": 1.0, "surround": 0.7}
+        self.layout = "7.1.4"
+        self.media_cache = Path(cache_dir) if cache_dir else Path("out") / "cache"
 
         self.engine = Engine(graph, self.preset, volume_db=self.volume_db)
         self.engine.set_source(self._make_source(self.source_desc))
         self._engage(graph)
+        self.engine.alerts.level_dbfs = -24.0
+        self._alert_layout()
         self.renderer = BinauralRenderer(st.irs, self.seat, block=self.engine.block)
         self.renderer.noise = self.noise
         self._apply_headphone()
@@ -203,13 +211,50 @@ class App:
 
     def _make_source(self, d: dict[str, Any]):
         kind = d.get("kind", "pink")
+        fs = self.engine.fs if hasattr(self, "engine") else 48000
         if kind == "silence":
             return SilenceSource()
         if kind == "file":
-            return FileSource(d["path"], fs=self.engine.fs if hasattr(self, "engine") else 48000,
-                              upmix=d.get("upmix", "matrix"))
+            return self._tune_upmix(FileSource(d["path"], fs=fs, upmix=self.upmix["mode"], cache_dir=self.media_cache))
+        if kind == "scene":
+            return self._tune_upmix(SceneSource(fs, upmix=self.upmix["mode"]))
+        if kind == "immersive":
+            return ObjectSource(get_demo(fs), self.layout)
         return TestSignal(kind, tuple(d.get("channels", ("FL", "FR"))), float(d.get("levelDbfs", -20)),
                           float(d.get("freqHz", 1000)), correlated=bool(d.get("correlated", False)))
+
+    def _tune_upmix(self, src):
+        up = getattr(src, "upmix", None)
+        if up is not None and up.spatial is not None:
+            up.spatial.centre, up.spatial.surround = self.upmix["centre"], self.upmix["surround"]
+        return src
+
+    def _alert_layout(self) -> None:
+        """Tell the alert mixer where every speaker is and where the driver's ears are."""
+        st = self.hub.state
+        v = st.vehicle
+        pos = {sid: tuple(p) for sid, s in v.slots.items() if (p := st.positions.get(sid) or s.pos) is not None}
+        driver = v.seats.get("driver") or next(iter(v.seats.values()))
+        self.engine.set_alert_layout(pos, tuple(driver.ear))
+
+    def _program_view(self) -> dict[str, Any]:
+        src = self.engine.source
+        view: dict[str, Any] = {"upmix": dict(self.upmix), "layout": self.layout, "layouts": list(LAYOUTS)}
+        up = getattr(src, "upmix", None)
+        if up is not None and up.spatial is not None:
+            view["upmixLevels"] = {k: round(v, 1) for k, v in up.spatial.levels.items()}
+            view["latencyMs"] = round(up.spatial.latency / self.engine.fs * 1000, 2)
+        info = getattr(src, "info", None)
+        if info is not None:
+            view["media"] = {**info.as_dict(), "path": Path(info.path).name,
+                             "upmixed": getattr(src, "upmix", None) is not None}
+        demo = self.media_cache.parent / "demo"
+        view["demoFiles"] = [str(f.resolve()) for f in sorted(demo.glob("night-drive-*"))
+                             if f.suffix in (".wav", ".ec3")] if demo.exists() else []
+        if isinstance(src, ObjectSource):
+            view["objects"] = src.positions()
+            view["title"] = src.scene.title
+        return view
 
     # ---- control --------------------------------------------------------------------------------
 
@@ -297,6 +342,34 @@ class App:
                     raise ValueError(f"measured head not downloaded: {DEFAULT_SOFA}")
                 threading.Thread(target=self._rebuild, args=(cmd,), daemon=True).start()
                 return {"ok": True, "busy": True}
+            elif action == "alert":
+                if cmd.get("stop"):
+                    self.engine.alerts.stop(cmd["kind"])
+                else:
+                    if cmd.get("kind") not in ALERT_KINDS:
+                        raise ValueError(f"unknown alert {cmd.get('kind')!r}")
+                    self.engine.alerts.trigger(cmd["kind"], cmd.get("side", ""))
+            elif action == "alertLevel":
+                self.engine.alerts.level_dbfs = float(np.clip(cmd["db"], -40, -6))
+            elif action == "upmix":
+                old = dict(self.upmix)
+                if "mode" in cmd:
+                    if cmd["mode"] not in ("stereo", "matrix", "spatial"):
+                        raise ValueError(f"unknown upmix {cmd['mode']!r}")
+                    self.upmix["mode"] = cmd["mode"]
+                for k in ("centre", "surround"):
+                    if k in cmd:
+                        self.upmix[k] = float(np.clip(cmd[k], 0, 1))
+                if self.upmix["mode"] != old["mode"] and self.source_desc.get("kind") in ("file", "scene"):
+                    self.engine.set_source(self._make_source(self.source_desc))
+                else:
+                    self._tune_upmix(self.engine.source)
+            elif action == "layout":
+                if cmd["layout"] not in LAYOUTS:
+                    raise ValueError(f"unknown layout {cmd['layout']!r}")
+                self.layout = cmd["layout"]
+                if isinstance(self.engine.source, ObjectSource):
+                    self.engine.source.layout = self.layout
             elif action == "mute":
                 self.engine.muted = bool(cmd["muted"])
             elif action == "source":
@@ -461,6 +534,7 @@ class App:
                 self.solo &= set(st.positions)
                 self.muted &= set(st.positions)
                 self._apply_solo()
+                self._alert_layout()
             self.last_error = ""
         except Exception as exc:
             self.last_error = f"{action} failed: {exc}"
@@ -555,6 +629,11 @@ class App:
             "headroom": None if hidden else self._headroom_view(),
             "blind": None if not self.blind else self.blind.public(),
             "listening": self._listening_view(),
+            "program": self._program_view(),
+            "alerts": {**self.engine.alerts.status(), "levelDb": self.engine.alerts.level_dbfs,
+                       "kinds": [{"id": k.id, "name": k.name, "priority": k.priority, "safety": k.safety,
+                                  "duckDb": k.music_duck_db, "loop": k.loop} for k in ALERT_KINDS.values()],
+                       "routes": {z: {"outputs": o, "why": w} for z, (o, w) in self.engine.alerts.routes().items()}},
             "metrics": [] if not cal else [{"preset": p, "seat": s, **m} for (p, s), m in cal.metrics.items()],
             "topologyHash": st.topology.hash,
             "audio": {"backend": type(self.backend).__name__, "note": self.audio_note},
@@ -713,6 +792,8 @@ class App:
                         "busy": self.busy,
                         "rev": self.rev,
                         "seat": self.seat,
+                        "alerts": self.engine.alerts.status(),
+                        "program": self._program_view(),
                     }
             except Exception as exc:          # keep the monitor alive; surface the error
                 self.last_error = f"analysis: {exc}"
