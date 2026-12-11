@@ -45,6 +45,7 @@ from .engine.runtime import Engine, FileSource, SceneSource, SilenceSource, Test
 from .graph import _bq
 from .hrtf import DEFAULT_SOFA, SofaHead
 from .hub import Hub
+from .linphase import linearize
 from .listening import BlindTest
 from .loudness import ear_spectra, match_offsets, seat_loudness
 from .manual import ManualTune
@@ -73,6 +74,11 @@ class App:
         self.manual = ManualTune()
         self.tunes_dir = Path(tunes_dir) if tunes_dir else (Path(cache_dir).parent / "tunes" if cache_dir else Path("tunes"))
         self.tone = {"bassDb": 0.0, "bassHz": 100.0, "trebleDb": 0.0, "trebleHz": 8000.0}
+        # Calibration depth and DSP hardware: crossover phase, which core runs the graph, reports.
+        self.linear_phase = False
+        self._lin_cache: dict[str, Any] = {}
+        self.precision: dict[str, Any] | None = None
+        self.robust: dict[str, Any] | None = None
         st = self.hub.state
         self.seat = "driver" if "driver" in st.vehicle.seats else sorted(st.vehicle.seats)[0]
         self.tune = "calibrated" if "calibrated" in st.graphs else "default"
@@ -139,6 +145,15 @@ class App:
             g = self.manual.apply(self.hub.state.graphs[self._manual_base()])
         else:
             g = self.hub.state.graphs[tune]
+        if self.linear_phase:
+            key = id(g) if tune != "manual" else None
+            if key is None or self._lin_cache.get("key") != (key, tune):
+                lin = linearize(g)
+                if key is not None:
+                    self._lin_cache = {"key": (key, tune), "graph": lin}
+                g = lin
+            else:
+                g = self._lin_cache["graph"]
         fs, t, stages = g["sampleRate"], self.tone, []
         if t["bassDb"]:
             stages.append({"type": "low-shelf", "role": "tone", "fcHz": t["bassHz"], "gainDb": t["bassDb"],
@@ -236,6 +251,51 @@ class App:
         pos = {sid: tuple(p) for sid, s in v.slots.items() if (p := st.positions.get(sid) or s.pos) is not None}
         driver = v.seats.get("driver") or next(iter(v.seats.values()))
         self.engine.set_alert_layout(pos, tuple(driver.ear))
+
+    def _report(self, kind: str) -> None:
+        self.busy = {"precision": "measuring every speaker in every number format",
+                     "robustness": "re-computing every seat with moved listeners and passengers"}[kind]
+        self.rev += 1
+        try:
+            if kind == "precision":
+                from .engine import native
+                with self._lock:
+                    graph, preset = self._graph(self.tune), self.preset
+                rep = native.precision_report(graph, preset, seconds=1.5)
+                rep["coefficientErrorDb"] = {m: native.coefficient_error_db(graph, m, preset) for m in rep["modes"]}
+                rep["timing"] = native.timing(graph, preset)
+                self.precision = rep
+            else:
+                from .robustness import evaluate
+                self.robust = evaluate(self.hub)
+            self.last_error = ""
+        except Exception as exc:
+            self.last_error = f"{kind} failed: {exc}"
+        finally:
+            self.busy = ""
+            self.rev += 1
+
+    def _dsp_view(self) -> dict[str, Any]:
+        from .engine import native
+        cal = self.hub.state.calibration
+        lp = self._graph(self.tune).get("linearPhase") if self.linear_phase else None
+        prec = None
+        if self.precision:
+            p = self.precision
+            prec = {"modes": {m: {"worstErrorDb": max(r["errorDb"] for r in rows.values()),
+                                  "worstOutput": max(rows, key=lambda k: rows[k]["errorDb"])[2:],
+                                  "minSnrDb": min(r["snrDb"] for r in rows.values()),
+                                  "idleDb": max(r["idlePeakDb"] for r in rows.values()),
+                                  "coefDb": round(max(p["coefficientErrorDb"][m].values()), 3)}
+                              for m, rows in p["modes"].items()},
+                    "signal": p["signal"], "timing": p.get("timing")}
+        return {"core": self.engine.arithmetic, "nativeReason": native.available(),
+                "cores": [{"id": "python", "label": "Python reference (64-bit float)"}]
+                         + [{"id": k, "label": v[1]} for k, v in native.ARITHMETIC.items()],
+                "errorListen": self.engine.error_listen_db is not None,
+                "linearPhase": {"on": self.linear_phase, **(lp or {})},
+                "bass": cal.bass if cal is not None else {},
+                "precision": prec, "robustness": self.robust}
 
     def _program_view(self) -> dict[str, Any]:
         src = self.engine.source
@@ -370,6 +430,27 @@ class App:
                 self.layout = cmd["layout"]
                 if isinstance(self.engine.source, ObjectSource):
                     self.engine.source.layout = self.layout
+            elif action == "crossoverPhase":
+                old = self.linear_phase
+                self.linear_phase = bool(cmd["linear"])
+                try:
+                    self._engage()
+                except Exception:
+                    self.linear_phase = old
+                    raise
+                self._levels_cache.clear()
+                self._static_cache.clear()
+            elif action == "dspCore":
+                self.engine.set_arithmetic(str(cmd["core"]))
+            elif action == "errorListen":
+                if cmd.get("on") and self.engine.arithmetic in ("python", "f64"):
+                    raise ValueError("pick a reduced-precision core first: with float64 the error is zero")
+                self.engine.set_error_listen(60.0 if cmd.get("on") else None)
+            elif action in ("precision", "robustness"):
+                if self.busy:
+                    raise ValueError(f"busy: {self.busy}")
+                threading.Thread(target=self._report, args=(action,), daemon=True).start()
+                return {"ok": True, "busy": True}
             elif action == "mute":
                 self.engine.muted = bool(cmd["muted"])
             elif action == "source":
@@ -630,6 +711,7 @@ class App:
             "blind": None if not self.blind else self.blind.public(),
             "listening": self._listening_view(),
             "program": self._program_view(),
+            "dsp": self._dsp_view(),
             "alerts": {**self.engine.alerts.status(), "levelDb": self.engine.alerts.level_dbfs,
                        "kinds": [{"id": k.id, "name": k.name, "priority": k.priority, "safety": k.safety,
                                   "duckDb": k.music_duck_db, "loop": k.loop} for k in ALERT_KINDS.values()],

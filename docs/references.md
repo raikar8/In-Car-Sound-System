@@ -21,7 +21,10 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 | `measure.py` | Swept-sine measurement, deconvolution, mic arrays around each head | [Farina2000], [Kirkeby1998], [AES-TCAA] |
 | `eqfit.py` | Spatial averaging, variable smoothing, cut-biased parametric EQ | [Elliott1989], [Cecchi2011], [Hatziantoniou2000], [REW-MinPhase], [REW-EQ], [Toole2018], [RBJ], [Farina2002] |
 | `binaural.py`, `engine/` | Head model, binaural cabin responses, real-time graph engine, headphone convolution, pink noise | [BrownDuda1998], [Woodworth1938], [Moller1992], [Wefers2015], [SmithSASP], [AllenBerkley1979] |
-| `calibrate.py` | Target curve, wiring checks, levels, delays, sub alignment | [Dennis2015], [Olive2013], [Welti2006], [MSO], [TI-TAS6424] |
+| `calibrate.py` | Target curve, wiring checks, levels, delays, sub alignment, several subwoofers optimized together | [Dennis2015], [Olive2013], [Welti2006], [MSO], [TI-TAS6424] |
+| `linphase.py` | Linear-phase (FIR) crossovers and latency matching | [Lipshitz1983], [Linkwitz1976], [SmithSASP] |
+| `robustness.py` | The tune under moved listeners and added passengers | [Elliott1989], [Cecchi2011], [Kuttruff2016] |
+| `native/ics_dsp.cpp`, `engine/native.py` | C++ graph core; float32 and fixed-point arithmetic, error feedback, small blocks | [Jackson1970], [Dattorro1988], [ADI-ADAU1452] |
 | `locate.py` | Finding a module mounted anywhere from its arrival times (multilateration) | [Kay1993], [Gustafsson2003] |
 | `analysis.py`, `fieldmap.py` | Seat analysis in 1/3-octave bands, precedence, spatial pressure maps | [IEC61260], [Litovsky1999], [Morse1968], [Kuttruff2016], [AllenBerkley1979] |
 | `manual.py`, `engine/processor.py` | Manual tuning layer, protection rule (filter shape, not level) | [Toole2018], [Klippel], [RBJ] |
@@ -141,6 +144,14 @@ The material table is representative, not measured. The values follow the typica
   - Source of the peaking, shelving, low-pass, high-pass and allpass biquads in `dsp.py`.
 - **[Linkwitz1976]** S. H. Linkwitz, "Active Crossover Networks for Noncoincident Drivers," *J. Audio Eng. Soc.* 24(1):2–8, 1976. See also https://www.linkwitzlab.com/filters.htm
   - Linkwitz-Riley LR4/LR8 alignments, and the fact that the LP+HP sum is an allpass, which the code uses for phase matching.
+- **[Lipshitz1983]** S. P. Lipshitz, J. Vanderkooy, "A Family of Linear-Phase Crossover Networks of High Slope Derived by Time Delay," *J. Audio Eng. Soc.* 31(1/2):2–20, 1983.
+  - Crossovers whose outputs sum to a pure delay. `linphase.py` gets the same result by giving each Linkwitz-Riley magnitude a linear-phase FIR of equal length.
+- **[Jackson1970]** L. B. Jackson, "On the Interaction of Roundoff Noise and Dynamic Range in Digital Filters," *Bell System Technical Journal* 49(2):159–184, 1970.
+  - How rounding noise inside a recursive filter is amplified by its poles; the reason low-frequency biquads are the hard case in fixed point.
+- **[Dattorro1988]** J. Dattorro, "The Implementation of Recursive Digital Filters for High-Fidelity Audio," *J. Audio Eng. Soc.* 36(11):851–878, 1988.
+  - Direct form I with a double-width accumulator and error feedback (noise shaping of the rounding) for low-frequency filters; modes 2–6 of the C++ core.
+- **[ADI-ADAU1452]** Analog Devices, ADAU1452 SigmaDSP data sheet (8.24 fixed-point data, 64-bit accumulation) and the ADAU170x family (5.23, 28-bit). https://www.analog.com/en/products/adau1452.html
+  - The word formats the fixed-point modes reproduce.
 - **[D'Appolito1998]** J. D'Appolito, *Testing Loudspeakers*, Audio Amateur Press, 1998. Crossover placement relative to driver bandwidth and acoustic offsets.
 - **[Elliott1989]** S. J. Elliott, P. A. Nelson, "Multiple-Point Equalization in a Room Using Adaptive Digital Filters," *J. Audio Eng. Soc.* 37(11):899–907, 1989. https://www.aes.org/e-lib/browse.cfm?elib=6063
   - Equalizing over several points, in a room the size of a car interior, avoids the damage single-point EQ does elsewhere. This is the basis for the spatial averaging in `eqfit.py`.

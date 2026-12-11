@@ -53,6 +53,36 @@ class _Chain:
         return sosfilt_rows(self.sos, x[None], self.zi)[0]
 
 
+class _Fir:
+    """FIR stage: FFT convolution, overlap-add with the previous block's tail; a one-tap FIR
+    (a pure delay, used to keep outputs time-aligned) is run as an exact delay line."""
+
+    def __init__(self, taps: list[float]) -> None:
+        self.h = np.asarray(taps, dtype=np.float64)
+        nz = np.flatnonzero(self.h)
+        self.pure = int(nz[0]) if len(nz) == 1 and self.h[nz[0]] == 1.0 else None
+        self.hist = np.zeros(self.pure or 0)
+        self.tail = np.zeros(len(self.h) - 1)
+
+    def __call__(self, x: np.ndarray) -> np.ndarray:
+        if self.pure is not None:
+            if self.pure == 0:
+                return x
+            buf = np.concatenate([self.hist, x])
+            self.hist = buf[-self.pure:]
+            return buf[: len(x)]
+        n = len(x) + len(self.h) - 1
+        m = 1 << (n - 1).bit_length()
+        y = np.fft.irfft(np.fft.rfft(x, m) * np.fft.rfft(self.h, m), m)[:n]
+        y[: len(self.tail)] += self.tail
+        out, rest = y[: len(x)].copy(), y[len(x):]
+        if len(rest) >= len(self.tail):
+            self.tail = rest[: len(self.tail)].copy()
+        else:
+            self.tail = np.concatenate([rest, np.zeros(len(self.tail) - len(rest))])
+        return out
+
+
 class _Delay:
     def __init__(self, samples: int) -> None:
         self.n = int(samples)
@@ -111,7 +141,8 @@ class GraphProcessor:
             p = o["presets"][self.preset]
             stages = o["filters"] + o.get("eq", []) + p.get("eq", [])
             gain = _lin(p["gainDb"]) * o["polarity"]
-            self._outputs.append((o["src"], gain, _Chain(_sos(stages)), _Delay(p["delaySamples"])))
+            firs = [_Fir(st["fir"]) for st in stages if st.get("fir")]
+            self._outputs.append((o["src"], gain, _Chain(_sos(stages)), _Delay(p["delaySamples"]), firs))
 
     @property
     def n_outputs(self) -> int:
@@ -141,11 +172,17 @@ class GraphProcessor:
                     bus[dst] = bus[dst] + gain * y if dst in bus else gain * y
 
         out = np.zeros((len(self._outputs), n))
-        for i, (src, gain, chain, delay) in enumerate(self._outputs):
+        for i, (src, gain, chain, delay, firs) in enumerate(self._outputs):
             if src in bus:
-                out[i] = delay(chain(bus[src]) * gain)
+                y = chain(bus[src]) * gain
+                for fir in firs:
+                    y = fir(y)
+                out[i] = delay(y)
             else:
-                delay(np.zeros(n))
+                z = np.zeros(n)
+                for fir in firs:
+                    z = fir(z)
+                delay(z)
         return out
 
 

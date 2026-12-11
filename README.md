@@ -30,7 +30,7 @@ On the example sedan, the calibrated tune halves the deviation from the target c
 - A real-time DSP engine runs the compiled graph, with click-free cross-fades and a protection check on every change.
 - **ICS Studio**, a headphone app, lets you listen from any seat through a binaural simulation of the cabin. It has two windows: Control (seats, A/B/C tunes, modules, tuning bench with a draggable EQ) and Monitor (live analyzer, per-seat responses, filter curves, spatial maps, meters).
 - Modules can be plugged into any slot, including free mounting points that are located acoustically.
-- `ics-core verify` runs a 37-check scorecard (engine, acoustics, tuning, system) and writes `out/verification.md`.
+- `ics-core verify` runs a 43-check scorecard (engine, acoustics, tuning, system) and writes `out/verification.md`.
 
 **Phase 1.5 (product DSP basics)** is complete.
 - **Gain staging:** the input is scaled so the loudest path through any tune just reaches full scale.
@@ -48,6 +48,12 @@ On the example sedan, the calibrated tune halves the deviation from the target c
 - **Multichannel and Dolby:** 5.1, 7.1 and 7.1.4 WAV/FLAC play on their own channels; Dolby Digital, Dolby Digital Plus and TrueHD are decoded with FFmpeg.
 - **Object rendering:** an Atmos-style renderer (bed + moving objects, ITU-R BS.2127 allocentric panning) plays a synthesized 7.1.4 demo on any layout. [How 5.1, 7.1 and Atmos work in a car](docs/learn/immersive-audio.md).
 - **Safety mixer:** chimes, warnings and navigation prompts always reach a speaker that can play them, whatever is fitted or muted; safety warnings pre-empt prompts and duck the music (ISO 15006).
+
+**Calibration depth and the DSP chip** are complete:
+- **Several subwoofers** are tuned together (delay, gain, polarity per sub, one shared EQ) for even bass at every seat: 4.0 → 1.7 dB seat-to-seat spread with three subs.
+- **Linear-phase crossovers** (FIR, 1 kHz and above) as an option: the crossover sums to a pure delay, at 2.6 ms of latency.
+- **Robustness:** the tune is re-checked with listeners moved and passengers added; it stays better than the default everywhere.
+- **C++ DSP core** (`core/native/`): runs the tune in 32-bit float or SigmaDSP-style 8.24 / 5.23 fixed point, in 32–64-sample blocks, with error feedback for low-frequency filters. You can listen to just its rounding error.
 
 **Next:** Phase 2, the self-identifying module bus. It needs an A2B evaluation kit and prototype modules, so it waits for hardware.
 

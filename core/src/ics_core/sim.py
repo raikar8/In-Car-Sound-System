@@ -17,6 +17,9 @@ def _stages_response(stages: list[dict[str, Any]], freqs: np.ndarray, fs: float)
     h = np.ones(len(freqs), dtype=complex)
     for stage in stages:
         h *= response([biquad_from_dict(b) for b in stage["biquads"]], freqs, fs)
+        if stage.get("fir"):                       # linear-phase crossover or latency match (linphase.py)
+            n = np.arange(len(stage["fir"]))
+            h *= np.exp(-2j * np.pi * np.outer(np.asarray(freqs, dtype=float), n) / fs) @ np.asarray(stage["fir"], dtype=float)
     return h
 
 

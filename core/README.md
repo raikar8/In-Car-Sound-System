@@ -25,13 +25,16 @@ Every method is cited in [`docs/references.md`](../docs/references.md); docstrin
 | `cabin.py` | Cabin acoustic model: modal sum below ~250 Hz; image sources and a diffuse tail above |
 | `measure.py` | Simulated measurement: 6 mics per seat, exponential sweeps, regularized deconvolution, arrival and polarity, SNR, fault injection |
 | `eqfit.py` | Variable fractional-octave smoothing, cut-biased parametric EQ fit (shelves + peaking) |
-| `calibrate.py` | Calibration solver: installation checks, cabin EQ, levels and delays per preset, sub alignment, crossover alignment, verification |
+| `calibrate.py` | Calibration solver: installation checks, cabin EQ, levels and delays per preset, several subwoofers optimized together, sub alignment, crossover alignment, verification |
+| `linphase.py` | Linear-phase (FIR) crossovers at 1 kHz and above, with latency matching on every output |
+| `robustness.py` | The tune re-checked with moved listeners and added passengers |
 | `report.py` | Calibration report figure (optional `plot` extra: matplotlib) |
 | `locate.py` | Finds a module mounted in a free slot from its arrival times (multilateration) and assigns its channel group |
 | `hub.py` | Orchestrates registry, measurement, calibration and binaural responses; re-solves on attach/detach; disk cache |
 | `manual.py` | Tuning bench layer: your PEQ, trims, delays, polarity and crossover moves on top of a base tune |
 | `engine/` | Real-time engine: graph processor and protection check, sources, cross-fades, meters, headphone auralizer, audio device or virtual clock |
 | `engine/dynamics.py` | Gain staging (worst-path headroom), per-speaker look-ahead peak and excursion limiter, thermal budget |
+| `engine/native.py`, `../native/ics_dsp.cpp` | C++ graph core (C ABI, ctypes): float64 reference, float32, fixed 8.24 / 5.23 with and without error feedback; precision and timing reports |
 | `engine/fastfilt.py` | Low-overhead biquad filtering for the audio thread (SciPy's kernel, self-checked against `sosfilt`) |
 | `loudness.py` | K-weighted (BS.1770) loudness at a seat's ears, for level-matched comparisons |
 | `listening.py` | Blind preference and ABX tests with exact binomial statistics |
@@ -49,7 +52,7 @@ Every method is cited in [`docs/references.md`](../docs/references.md); docstrin
 | `fieldmap.py` | Spatial pressure map of the cabin per band |
 | `evals/` | Verification scorecard behind `ics-core verify` |
 | `app.py`, `ui/` | ICS Studio: local HTTP/SSE server, Control and Monitor windows |
-| `cli.py` | `ics-core solve`, `calibrate`, `app`, `verify`, `demo` |
+| `cli.py` | `ics-core solve`, `calibrate`, `app`, `verify`, `demo`, `native` |
 
 ## Setup
 
@@ -118,10 +121,18 @@ Put on headphones. Two browser windows open:
 
 The first start renders the binaural responses (a minute or two); later starts use `../out/cache`. `--no-audio` runs without a sound device. Saved tunes go to `../out/tunes`. New to tuning? Read [docs/learn/tuning-guide.md](../docs/learn/tuning-guide.md).
 
+### The C++ DSP core
+
+```powershell
+uv run ics-core native            # build it, then report precision and timing per arithmetic on the sedan's tune
+```
+
+It is built automatically on first use: with MSVC Build Tools on Windows (found through `vswhere`), or `c++` (g++ or clang) elsewhere. Without a compiler the app runs on the Python reference, and the native checks are skipped.
+
 ### Verify
 
 ```powershell
-uv run ics-core verify            # all 37 checks, about 8 minutes (3 skip without the downloaded data)
+uv run ics-core verify            # all 43 checks, about 9 minutes (3 skip without the downloaded data)
 uv run ics-core verify --quick    # skip the slow ones
 ```
 

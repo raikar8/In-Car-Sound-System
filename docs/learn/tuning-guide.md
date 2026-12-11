@@ -191,7 +191,43 @@ Press **Navigation prompt**, then quickly **Collision warning ◀**: the warning
 front speaker, the music drops 30 dB, and the prompt waits and is repeated from the start.
 In the slot plan, remove the driver's headrest speakers and look at "Where they play".
 
-### 2.10 Also used (not yet in ICS Studio)
+### 2.10 Calibration depth and the DSP chip
+The **DSP hardware and tune robustness** card covers four things a production tune must survive.
+
+**Several subwoofers.** One subwoofer excites the cabin's standing waves in one pattern, so some
+seats sit in a dip [Welti2006]. With two or more, the calibration gives each sub its own delay
+(±6 ms), gain (0 to −6 dB) and polarity. It picks the combination with the smallest seat-to-seat
+spread from 25–100 Hz, without giving up output. Then it fits one shared EQ for the sum. In
+`examples/installs/sedan-multisub.yaml` (trunk plus two under-seat subs) the spread with every
+seat in use falls from 4.0 to 1.7 dB. A one-sub install is tuned exactly as before.
+
+**Linear-phase crossovers.** A Linkwitz-Riley crossover sums flat in level, but the phase turns
+360° around the crossover, so the tweeter's and the midrange's share of a sound arrive at slightly
+different times. Linear-phase FIR filters with the same magnitudes sum to a pure delay
+[Lipshitz1983]. The cost is latency (2.6 ms here, on every speaker, so alignment is kept) and
+pre-ringing. They are used only at 1 kHz and above, where the filter can be short.
+
+**The arithmetic of a real chip.** The tune normally runs in 64-bit floating point. A car's DSP
+runs in 32-bit float or in 24/28-bit fixed point (SigmaDSP 8.24 or 5.23 [ADI-ADAU1452]), in blocks
+of 32–64 samples. Pick one under **Arithmetic** to hear the tune exactly as that chip computes it
+(the C++ core in `core/native/`). Low filters are the hard case: a 22 Hz high-pass has its poles
+right next to z = 1, so the rounding inside it is amplified many times [Jackson1970]. In plain 8.24
+fixed point the subwoofer's error is only 14 dB below a quiet signal, and it keeps rumbling at
+−55 dBFS when the music stops. **Error feedback** feeds each rounding error back so that it is
+shaped away from the poles [Dattorro1988]. The error drops to −114 dBFS, as good as 32-bit float.
+
+*Exercise:* choose `fixed 8.24 ... 64-bit accumulator`, play **Pink noise · LFE** and press
+**Listen to the error**. You hear only what the chip gets wrong, 60 dB louder. Switch to the
+`error feedback` version of the same format and listen again. Then press **Measure precision and
+timing** for the numbers.
+
+**Does the tune hold up?** Calibration uses microphones at nominal head positions with one person
+in the car. **Check moved seats and passengers** re-computes every seat with listeners 10 cm
+forward or back, 6 cm taller, leaning 8 cm, and with two or four occupants. It compares the tune
+with the safe default there. A good tune stays better everywhere; this one changes by 0.7 dB at
+most. A tune that chased narrow dips at the microphones would fail this test [Elliott1989].
+
+### 2.11 Also used (not yet in ICS Studio)
 - **Waterfall / decay plots:** how long each frequency rings (modal decay).
 - **Distortion (THD) vs frequency** at high level: shows whether a driver is pushed below its
   comfortable range [Klippel].

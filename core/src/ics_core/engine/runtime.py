@@ -218,6 +218,12 @@ class Engine:
         self.fs = int(graph["sampleRate"])
         self._lock = threading.Lock()
         self.trim_db = 0.0                      # extra input gain (level matching), <= 0
+        # Which core runs the graph: "python" (reference, float64) or a native arithmetic
+        # (engine/native.py: f64, f32-df1, q8.24-ef, ...), in 64-sample blocks like a DSP chip.
+        self.arithmetic = "python"
+        self.native_block = 64
+        # Listen to the rounding error: output (native - float64 reference) turned up by this many dB.
+        self.error_listen_db: float | None = None
         self._proc = self._compile(graph, preset, self.trim_db)
         self.dynamics = OutputDynamics(self.fs, block)
         self._old: GraphProcessor | None = None
@@ -243,12 +249,17 @@ class Engine:
         self._configure_alerts(self._proc.graph)
 
     # -- control (any thread) --
-    @staticmethod
-    def _compile(graph: dict[str, Any], preset: str | None, trim_db: float = 0.0) -> GraphProcessor:
+    def _compile(self, graph: dict[str, Any], preset: str | None, trim_db: float = 0.0) -> GraphProcessor:
         problems = check_protection(graph)
         if problems:
             raise GraphError("graph refused by module protection:\n  " + "\n  ".join(problems))
-        proc = GraphProcessor(graph, preset)
+        if self.arithmetic == "python":
+            proc = GraphProcessor(graph, preset)
+        else:
+            from .native import NativeProcessor
+            proc = NativeProcessor(graph, preset, self.arithmetic, max_block=self.native_block)
+            if self.error_listen_db is not None:
+                proc.shadow = GraphProcessor(graph, preset)         # float64 reference, same input
         proc.headroom = headroom(graph, proc.preset)
         proc.input_gain = 10 ** ((proc.headroom.pregain_db + min(trim_db, 0.0)) / 20)
         return proc
@@ -290,6 +301,24 @@ class Engine:
             self.events.append(f"{time.strftime('%H:%M:%S')} graph {graph['topologyHash'][:8]} preset {new.preset}")
         if [o.id for o in self.alerts.outputs] != new.output_ids:
             self._configure_alerts(graph)
+
+    def set_arithmetic(self, arithmetic: str) -> None:
+        """Run the graph on another core / number format (cross-faded like any graph change)."""
+        from .native import ARITHMETIC
+        if arithmetic != "python" and arithmetic not in ARITHMETIC:
+            raise ValueError(f"unknown arithmetic {arithmetic!r}")
+        old = self.arithmetic
+        self.arithmetic = arithmetic
+        try:
+            self.swap()
+        except Exception:
+            self.arithmetic = old
+            raise
+
+    def set_error_listen(self, gain_db: float | None) -> None:
+        """Hear only the native core's rounding error, gain_db louder (None: normal playback)."""
+        self.error_listen_db = None if gain_db is None else float(gain_db)
+        self.swap()
 
     def set_alert_layout(self, positions: dict[str, tuple], driver_ear: tuple | None,
                          exclude: set[str] | None = None) -> None:
@@ -356,7 +385,11 @@ class Engine:
             keys = sorted(sig)
             z = self.loudness.process(np.stack([np.asarray(sig[k], dtype=np.float64) for k in keys]))
             sig = dict(zip(keys, z))
-        y = proc.process(self._inputs(proc, sig, n) * proc.input_gain)
+        xin = self._inputs(proc, sig, n) * proc.input_gain
+        y = proc.process(xin)
+        shadow = getattr(proc, "shadow", None)
+        if shadow is not None and self.error_listen_db is not None:
+            y = (y - shadow.process(xin)) * 10 ** (self.error_listen_db / 20)
         ids = proc.output_ids
         if old is not None:
             fade_in = np.clip((fade_pos + np.arange(n)) / self._fade_len, 0, 1)

@@ -43,6 +43,7 @@ function render() {
   renderBlind();
   renderConditions();
   renderProgram();
+  renderDsp();
 }
 
 function seg(container, items, current, onPick) {
@@ -791,6 +792,92 @@ function renderConditions() {
 
 // ---- programme and alerts --------------------------------------------------------------------------
 const SIDE = { collision: ["left", "right"] };
+
+const fmtLvl = (v) => (v <= -200 ? "silent" : `${v.toFixed(1)} dB`);
+
+function renderDsp() {
+  const box = clear($("dspBox"));
+  const D = S.dsp;
+  if (!D) return;
+  const busy = !!S.busy;
+
+  // Which arithmetic runs the graph
+  const core = el("div", {}, el("h3", { text: "Signal processor" }));
+  const sel = el("select", { "aria-label": "DSP arithmetic" });
+  for (const c of D.cores) sel.append(el("option", { value: c.id, text: c.label, selected: c.id === D.core ? "" : null }));
+  if (D.nativeReason) sel.querySelectorAll("option").forEach((o) => { if (o.value !== "python") o.disabled = true; });
+  sel.addEventListener("change", () => send({ action: "dspCore", core: sel.value }));
+  core.append(param("Arithmetic", sel, el("span")));
+  if (D.nativeReason) core.append(el("p", { class: "why", text: `The C++ core is not available: ${D.nativeReason}` }));
+  const lis = el("button", { type: "button", class: D.errorListen ? "on" : "", "aria-pressed": String(D.errorListen),
+    text: D.errorListen ? "Stop listening to the error" : "Listen to the error (+60 dB)",
+    disabled: D.core === "python" || D.core === "f64" ? "" : null,
+    onclick: () => send({ action: "errorListen", on: !D.errorListen }) });
+  core.append(lis);
+  core.append(el("p", { class: "why", text: D.errorListen
+    ? "You hear only what the chosen arithmetic gets wrong, 60 dB louder: (chip output − 64-bit reference). Plain fixed point rumbles on the subwoofer; error feedback turns that into faint hiss."
+    : "Car DSP chips run in 32-bit float or 24/28-bit fixed point, in blocks of 32–64 samples. Pick one to hear the tune exactly as it would run there. Low filters are the hard case: their coefficients sit very close to 1, so rounding turns into low-frequency noise." }));
+  const run = el("button", { type: "button", text: "Measure precision and timing", disabled: busy ? "" : null,
+    onclick: () => send({ action: "precision" }) });
+  core.append(run);
+  if (D.precision) {
+    const t = el("table", { class: "mini" });
+    t.append(el("tr", {}, ...["Arithmetic", "Worst error", "Min SNR", "Idle noise", "Filter shape"].map((h) => el("th", { text: h }))));
+    for (const [m, r] of Object.entries(D.precision.modes)) {
+      t.append(el("tr", {}, el("td", { text: m }), el("td", { text: `${fmtLvl(r.worstErrorDb)} (${r.worstOutput})` }),
+        el("td", { text: `${r.minSnrDb.toFixed(0)} dB` }), el("td", { text: fmtLvl(r.idleDb) }), el("td", { text: `±${r.coefDb} dB` })));
+    }
+    core.append(el("div", { class: "table-scroll" }, t), el("p", { class: "why", text: `Error relative to full scale, ${D.precision.signal}. Filter shape: largest change of any speaker's filter response (in its pass band) from rounding the coefficients.` }));
+    const tm = D.precision.timing;
+    if (tm) core.append(el("p", { class: "cond-fact", text: `C++ core, ${tm.outputs} outputs, ${tm.arithmetic}: ` +
+      Object.entries(tm.blocks).map(([n, b]) => `${n}-sample blocks ${b.us} µs (${b.loadPct}% of real time, ${b.latencyMs} ms buffer latency)`).join(" · ") }));
+  }
+  box.append(core);
+
+  // Crossover phase and several subwoofers
+  const xo = el("div", {}, el("h3", { text: "Crossovers and bass" }));
+  const ph = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Crossover phase" });
+  seg(ph, [{ value: false, label: "Minimum phase (IIR)" }, { value: true, label: "Linear phase (FIR)" }], D.linearPhase.on,
+    (v) => send({ action: "crossoverPhase", linear: v }));
+  xo.append(ph, el("p", { class: "why", text: D.linearPhase.on
+    ? `Crossovers at ${D.linearPhase.minHz} Hz and above are linear-phase FIR filters (${D.linearPhase.taps} taps): the tweeter and midrange parts of each sound leave together. Costs ${D.linearPhase.latencyMs} ms of latency on every speaker.`
+    : "Linkwitz-Riley crossovers: flat when summed, but the phase turns by 360° around each crossover. Linear phase removes that at the cost of a few ms of latency." }));
+  const presets = Object.entries(D.bass || {});
+  if (presets.length) {
+    for (const [p, r] of presets) {
+      xo.append(el("p", { class: "cond-fact" }, el("b", { text: `${Object.keys(r.subs).length} subwoofers, preset ${p}: ` }),
+        `seat-to-seat bass spread ${r.spreadBeforeDb} → ${r.spreadAfterDb} dB`,
+        el("span", { class: "why", text: " · " + Object.entries(r.subs).map(([s, v]) => `${s} ${v.delayMs >= 0 ? "+" : ""}${v.delayMs} ms ${v.gainDb} dB${v.polarity < 0 ? " inverted" : ""}`).join(" · ") })));
+    }
+  } else {
+    xo.append(el("p", { class: "why", text: "With two or more subwoofers the calibration tunes them together for even bass at every seat. Plug a second sub-250 into a free slot (or load examples/installs/sedan-multisub.yaml) to see it." }));
+  }
+  box.append(xo);
+
+  // Robustness
+  const rb = el("div", {}, el("h3", { text: "Does the tune hold up?" }));
+  rb.append(el("button", { type: "button", text: "Check moved seats and passengers", disabled: busy ? "" : null,
+    onclick: () => send({ action: "robustness" }) }));
+  const R = D.robustness;
+  if (R) {
+    const seats = Object.keys(Object.values(R.conditions)[0].seats);
+    const t = el("table", { class: "mini" });
+    const short = { driver: "Driver", passenger: "Pass.", rearLeft: "Rear L", rearRight: "Rear R" };
+    t.append(el("tr", {}, el("th", { text: "Condition" }), ...seats.map((s) => el("th", { text: short[s] || s }))));
+    for (const c of Object.values(R.conditions)) {
+      t.append(el("tr", {}, el("td", { text: c.label }), ...seats.map((s) => {
+        const v = c.seats[s];
+        return el("td", { class: v.calibrated < v.default ? "" : "bad", text: `${v.default.toFixed(1)} → ${v.calibrated.toFixed(1)}` });
+      })));
+    }
+    rb.append(el("div", { class: "table-scroll" }, t), el("p", { class: "why", text: `Deviation from the target, dB RMS (40 Hz–12 kHz), safe default → calibrated. ` +
+      `${R.calibratedAlwaysBetter ? "The tune beats the default everywhere" : "Somewhere the tune is worse than the default"}; ` +
+      `the worst change from the as-calibrated condition is ${R.worstDegradationDb >= 0 ? "+" : ""}${R.worstDegradationDb} dB.` }));
+  } else {
+    rb.append(el("p", { class: "why", text: "Recomputes every seat with listeners moved 6–10 cm and with passengers added, and compares the tune with the safe default there. A tune that fits one point too closely gets worse a few centimetres away." }));
+  }
+  box.append(rb);
+}
 
 function renderProgram() {
   const box = clear($("progBox"));

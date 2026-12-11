@@ -17,6 +17,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv sync
+      - name: Build the C++ DSP core
+        run: uv run python -c "from ics_core.engine import native; print(native.build(force=True))"
       - name: Lint
         run: uv run ruff check src tests
       - name: Unit, property and API tests (fast)

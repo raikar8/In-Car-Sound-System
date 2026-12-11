@@ -9,8 +9,13 @@ Steps (architecture doc section 6; sources in docs/references.md):
    inside the output's own pass band; cut-biased parametric fit (eqfit.py).
 3. Levels and delays per preset: in-band level matching (attenuate only) and time alignment
    from measured arrival times. Headrest outputs use only their own seat's microphones.
+3b. Several subwoofers: optimized together, not each on its own. Per sub: delay, gain and
+   polarity, chosen to make the bass the same at every seat (smallest seat-to-seat spread,
+   25-100 Hz) without losing output; then one shared EQ for their sum [Welti2006], [MSO].
+   Different positions excite the cabin modes differently, so the right combination fills
+   the dips one sub alone leaves at some seats.
 4. Subwoofer alignment: delay and polarity search that maximizes the summed bass of the
-   front pair and the sub across the preset's seats (multi-seat bass optimization in the
+   front pair and the sub(s) across the preset's seats (multi-seat bass optimization in the
    spirit of [MSO], [Welti2006]).
 5. Crossover fine alignment: small delay search on the upper tiers of each multi-way group
    to maximize the acoustic sum around each crossover at the preset's seats.
@@ -70,6 +75,12 @@ class CalibrationConfig:
     slot_tolerance_ms: float = 0.25
     min_snr_db: float = 20.0
     metric_band_hz: tuple[float, float] = (40.0, 12000.0)
+    multi_sub: bool = True                     # optimize several subwoofers together
+    multi_sub_band_hz: tuple[float, float] = (25.0, 100.0)
+    multi_sub_delay_ms: float = 6.0            # each extra sub: delay search ± this, relative to the first
+    multi_sub_step_ms: float = 0.25
+    multi_sub_gains_db: tuple[float, ...] = (-6.0, -4.5, -3.0, -1.5, 0.0)
+    multi_sub_level_weight: float = 0.3        # dB of spread traded per dB of output lost
 
 
 @dataclass(frozen=True)
@@ -90,6 +101,7 @@ class CalibrationResult:
     issues: list[Issue]
     metrics: dict[tuple[str, str], dict[str, float]] = field(default_factory=dict)
     curves: dict[str, Any] = field(default_factory=dict)
+    bass: dict[str, dict[str, Any]] = field(default_factory=dict)   # multi-sub result per preset
 
 
 # ---- helpers -----------------------------------------------------------------------------
@@ -259,8 +271,14 @@ def calibrate(topology: Topology, vehicle: VehicleProfile, meas: MeasurementSet,
         return Tune("measured", topology.hash, fs, presets, eq=dict(eq), polarity=dict(polarity),
                     preset_eq={p: dict(v) for p, v in preset_eq.items()})
 
-    # Step 4: subwoofer delay and polarity.
+    # Step 3b: several subwoofers, optimized together.
     subs = [o for o in outputs if o.group == SUB_GROUP]
+    bass: dict[str, dict[str, Any]] = {}
+    if len(subs) >= 2 and cfg.multi_sub:
+        bass = _joint_subs(topology, vehicle, meas, H, cfg, seat_w, [o.slot for o in subs], bands, gains, delays,
+                           polarity, preset_eq, make_tune, target, issues)
+
+    # Step 4: subwoofer delay and polarity.
     mains = [ch for ch in ("FL", "FR") if topology.routing.get(ch) == ((ch, 0.0),)]
     if subs and mains:
         _align_subs(topology, vehicle, meas, H, cfg, seat_w, subs, mains, make_tune(), delays, polarity, issues)
@@ -270,8 +288,97 @@ def calibrate(topology: Topology, vehicle: VehicleProfile, meas: MeasurementSet,
 
     tune = make_tune()
     result = CalibrationResult(True, tune, checks, issues)
+    result.bass = bass
     _verify(topology, vehicle, meas, H, cfg, tune, result)
     return result
+
+
+def bass_spread_db(resp: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """Seat-to-seat variation: weighted standard deviation across microphones of the level in
+    dB, per frequency. resp (..., mics, freqs) complex; returns (..., freqs)."""
+    L = db(np.abs(resp) ** 2)
+    mu = np.sum(w[:, None] * L, axis=-2, keepdims=True)
+    return np.sqrt(np.sum(w[:, None] * (L - mu) ** 2, axis=-2))
+
+
+def _joint_subs(topology, vehicle, meas, H, cfg, seat_w, slots, bands, gains, delays, polarity, preset_eq,
+                make_tune, target, issues) -> dict[str, dict[str, Any]]:
+    f, fs = meas.freqs, meas.fs
+    band = (f >= cfg.multi_sub_band_hz[0]) & (f <= cfg.multi_sub_band_hz[1])
+    fb = f[band]
+    d = np.arange(-cfg.multi_sub_delay_ms, cfg.multi_sub_delay_ms + 1e-9, cfg.multi_sub_step_ms) / 1000
+    g_lin = 10 ** (np.asarray(cfg.multi_sub_gains_db) / 20)
+    shift = np.exp(-2j * np.pi * d[:, None] * fb[None, :])                     # (D, Fb)
+    report: dict[str, dict[str, Any]] = {}
+    first = True
+    # The preset with the most seats first: it decides the polarities, which hold for every preset.
+    for p in sorted(vehicle.presets, key=lambda q: (-len(vehicle.presets[q]), q)):
+        idx = _preset_mics(meas, vehicle, p, np.arange(len(meas.mics)))
+        w = _weights(meas, idx, seat_w)
+
+        def level_rel(resp: np.ndarray, w: np.ndarray = w) -> float:
+            pw = np.sum(w[:, None] * np.abs(resp) ** 2, axis=0)
+            return float(np.mean((db(pw) - target)[band]))
+
+        def responses(p: str = p, idx: np.ndarray = idx) -> dict[str, np.ndarray]:
+            e = channel_to_outputs(build_graph(topology, make_tune()), SUB_GROUP, f, p)
+            return {s: H[s][idx] * e[f"o:{s}"] for s in slots}
+
+        ref_level = level_rel(responses()[slots[0]])            # one sub as calibrated (its own EQ)
+        for s in slots:
+            preset_eq[p][s] = ()                                 # replaced by a shared EQ below
+        T = responses()
+        start = sum(T.values())
+        spread0 = float(np.mean(bass_spread_db(start[:, band], w)))
+        level0 = level_rel(start)
+        par = {s: [0.0, 1.0, 1] for s in slots}                  # delay (s), gain (linear), polarity
+
+        def part(s: str, T: dict = T, par: dict = par) -> np.ndarray:
+            return T[s][:, band] * par[s][1] * par[s][2] * np.exp(-2j * np.pi * par[s][0] * fb)
+
+        for _ in range(3):                                       # coordinate descent over the extra subs
+            for s in slots[1:]:
+                rest = sum(part(o) for o in slots if o != s)
+                best = (np.inf, None)
+                for pol in ((1, -1) if first else (1,)):
+                    cand = rest[None, None] + (g_lin[:, None, None, None] * pol) * T[s][None, None, :, band] * shift[None, :, None, :]
+                    sp = np.mean(bass_spread_db(cand, w), axis=-1)                     # (G, D)
+                    pw = np.sum(w[None, None, :, None] * np.abs(cand) ** 2, axis=2)
+                    lv = np.mean(db(pw) - target[band], axis=-1)
+                    score = sp + cfg.multi_sub_level_weight * np.maximum(0.0, level0 - lv)
+                    k = np.unravel_index(int(np.argmin(score)), score.shape)
+                    if score[k] < best[0]:
+                        best = (float(score[k]), (float(d[k[1]]), float(g_lin[k[0]]), pol))
+                par[s] = list(best[1])
+        for s in slots:
+            delays[p][s] += par[s][0]
+            gains[p][s] += 20 * math.log10(par[s][1])
+            if first and par[s][2] < 0:
+                polarity[s] = -polarity.get(s, 1)
+        # one shared EQ for the sum, then the sum gets the level one calibrated sub had
+        T = responses()
+        total = sum(T.values())
+        per_mic = smooth_power(f, np.abs(total) ** 2)
+        avg = np.sum(w[:, None] * per_mic, axis=0)
+        shared = tuple(fit_peq(f, db(avg) - target, bands[slots[0]], fs, spatial_std_db=np.std(db(per_mic), axis=0),
+                               limits=cfg.limits))
+        for s in slots:
+            preset_eq[p][s] = shared
+        total = sum(responses().values())
+        trim = ref_level - level_rel(total)
+        for s in slots:
+            gains[p][s] += trim
+        total = sum(responses().values())
+        spread1 = float(np.mean(bass_spread_db(total[:, band], w)))
+        report[p] = {"spreadBeforeDb": round(spread0, 2), "spreadAfterDb": round(spread1, 2),
+                     "subs": {s: {"delayMs": round(par[s][0] * 1000, 2), "gainDb": round(20 * math.log10(par[s][1]), 1),
+                                  "polarity": par[s][2]} for s in slots}}
+        issues.append(Issue("info", "multi-sub",
+                            f"{len(slots)} subwoofers optimized together in preset {p}: seat-to-seat spread "
+                            f"{cfg.multi_sub_band_hz[0]:.0f}-{cfg.multi_sub_band_hz[1]:.0f} Hz {spread0:.1f} -> {spread1:.1f} dB",
+                            slots[0]))
+        first = False
+    return report
 
 
 def _align_subs(topology, vehicle, meas, H, cfg, seat_w, subs, mains, tune, delays, polarity, issues) -> None:

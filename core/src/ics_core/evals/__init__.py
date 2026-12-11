@@ -1336,3 +1336,137 @@ def _dolby(ctx):
     ok = worst_x <= -40 and worst_lvl <= 1.0 and mask_ok and sorted(bed) == sorted(order)
     return ok, round(worst_x, 1), (f"{info.codec_name} {info.layout} decoded to {', '.join(labels)}; worst crosstalk {worst_x:.1f} dB, "
                                    f"worst level error {worst_lvl:.2f} dB; 7.1.4 mask round trip {'exact' if mask_ok else 'WRONG'}")
+
+
+# ---- calibration depth (item 8) and DSP hardware (item 9) ---------------------------------------------
+
+def _native_missing() -> str | None:
+    from ..engine import native
+    why = native.available()
+    return None if why is None else f"C++ core unavailable here: {why}"
+
+
+@check("linear-phase", "engine", "Linear-phase crossovers: sum to a pure delay, engine equals model",
+       "pair − delay ≤ 1e-9; FIR in the engine vs model ≤ 1e-9; latency ≤ 3 ms", "max |error|",
+       "A Linkwitz-Riley pair is flat in magnitude but turns the phase by 360° around the crossover; the same "
+       "magnitudes as linear-phase FIRs sum to a pure delay [Lipshitz1983], [Linkwitz1976]. Latency is the price, "
+       "so it must stay within a car's budget.")
+def _linear_phase(ctx):
+    from ..engine.processor import GraphProcessor
+    from ..linphase import design_fir, linearize
+    from ..sim import channel_to_outputs
+    g = _graph(ctx)
+    lin = linearize(g)
+    worst_pair = 0.0
+    for o in g["outputs"]:
+        for st in o["filters"]:
+            if st["type"].endswith("-hp") and (st["fcHz"] or 0) >= 1000:
+                lp = dict(st, type=st["type"].replace("-hp", "-lp"))
+                from ..dsp import crossover_biquads
+                order = int(st["type"][2:].split("-")[0])
+                lp["biquads"] = [{"b0": b.b0, "b1": b.b1, "b2": b.b2, "a1": b.a1, "a2": b.a2}
+                                 for b in crossover_biquads("lp", st["fcHz"], order, g["sampleRate"])]
+                h = design_fir([st], g["sampleRate"], 255) + design_fir([lp], g["sampleRate"], 255)
+                d = np.zeros(255)
+                d[127] = 1
+                worst_pair = max(worst_pair, float(np.max(np.abs(h - d))))
+    ch = lin["virtualChannels"]
+    n = 1 << 17                                     # long enough for the 22 Hz high-pass tails to die out
+    x = np.zeros((len(ch), n))
+    x[ch.index("FL"), 0] = 1
+    proc = GraphProcessor(lin, "driver")
+    y = np.concatenate([proc.process(x[:, i:i + 4096]) for i in range(0, n, 4096)], axis=1)
+    f = np.fft.rfftfreq(n, 1 / 48000)[1:48000]
+    model = channel_to_outputs(lin, "FL", f, "driver")
+    worst_eng = max(float(np.max(np.abs(np.fft.rfft(y[k])[1:48000] - model[oid])))
+                    for k, oid in enumerate(proc.output_ids) if oid in model)
+    lat = lin["linearPhase"]["latencyMs"]
+    n_fir = sum(1 for o in lin["outputs"] if o["filters"][-1]["type"] == "fir-linear-phase")
+    ok = worst_pair <= 1e-9 and worst_eng <= 1e-9 and lat <= 3.0 and n_fir > 0
+    return ok, max(worst_pair, worst_eng), (f"{n_fir} outputs with linear-phase crossovers; pair vs delay {worst_pair:.1e}, "
+                                            f"engine vs model {worst_eng:.1e}; latency {lat} ms on every output")
+
+
+@check("native-equals-reference", "engine", "C++ core in 64-bit float equals the Python reference",
+       "bit-exact (IIR); ≤ 1e-15 with FIR stages", "max |error|",
+       "The C++ core is what would run on the car's processor. It must compute exactly what the tested Python "
+       "reference computes before its reduced-precision modes can be trusted to show only arithmetic effects.",
+       needs=_native_missing)
+def _native_ref(ctx):
+    from ..engine import native
+    from ..engine.processor import GraphProcessor
+    from ..linphase import linearize
+    rng = np.random.default_rng(3)
+    res = {}
+    for name, g in (("IIR", _graph(ctx)), ("linear-phase", linearize(_graph(ctx)))):
+        x = rng.standard_normal((len(g["virtualChannels"]), 6000)) * 0.05
+        ref = GraphProcessor(g, "driver")
+        a = np.concatenate([ref.process(x[:, i:i + 480]) for i in range(0, 6000, 480)], axis=1)
+        b = native.NativeProcessor(g, "driver", "f64", max_block=64).process(x)
+        res[name] = float(np.max(np.abs(a - b)))
+    ok = res["IIR"] == 0.0 and res["linear-phase"] <= 1e-15
+    return ok, max(res.values()), ", ".join(f"{k}: {v:.1e}" for k, v in res.items()) + " (different block sizes on each side)"
+
+
+@check("dsp-precision", "engine", "Arithmetic of real DSP chips: where it fails and what fixes it",
+       "f32 DF1 and Q8.24 + error feedback: error ≤ −100 dBFS, idle ≤ −120 dBFS; plain Q8.24 shown ≥ 20 dB worse",
+       "dBFS worst error (Q8.24+EF)",
+       "Low-frequency filters have poles next to z = 1, so rounding inside them is amplified by up to 1/(1−r)² "
+       "[Jackson1970], [Dattorro1988]. A sub filter at 22 Hz in plain 24-bit fixed point makes audible rumble; "
+       "second-order error feedback shapes the rounding away from the poles [Dattorro1988]. Data formats as in [ADI-ADAU1452].",
+       needs=_native_missing, slow=True)
+def _precision(ctx):
+    from ..engine import native
+    rep = native.precision_report(_graph(ctx), "driver", seconds=1.5, modes=("f32-df1", "q8.24", "q8.24-ef", "q5.23-ef"))
+    w = {m: (max(r["errorDb"] for r in rows.values()), max(r["idlePeakDb"] for r in rows.values()),
+             max(rows, key=lambda k: rows[k]["errorDb"])) for m, rows in rep["modes"].items()}
+    ok = (w["f32-df1"][0] <= -100 and w["q8.24-ef"][0] <= -100 and w["f32-df1"][1] <= -120 and w["q8.24-ef"][1] <= -120
+          and w["q8.24"][0] >= w["q8.24-ef"][0] + 20)
+    return ok, round(w["q8.24-ef"][0], 1), "; ".join(f"{m}: error {e:.1f}, idle {i:.1f} dBFS (worst {o[2:]})"
+                                                     for m, (e, i, o) in w.items())
+
+
+@check("native-realtime", "engine", "C++ core keeps up with automotive block sizes",
+       "64-sample blocks ≤ 25% of real time; 32-sample ≤ 40%", "% at 64 samples",
+       "Car DSPs run in blocks of 32–64 samples (0.7–1.3 ms) so chimes and active noise control react quickly. "
+       "The full graph must fit in that budget with room to spare for everything else on the chip.",
+       perf=True, needs=_native_missing)
+def _native_rt(ctx):
+    from ..engine import native
+    t = native.timing(_graph(ctx), "driver", "q8.24-ef", blocks=(32, 64))
+    b = t["blocks"]
+    ok = b["64"]["loadPct"] <= 25 and b["32"]["loadPct"] <= 40
+    return ok, b["64"]["loadPct"], (f"{t['outputs']} outputs, Q8.24 + error feedback: 32 samples {b['32']['us']} µs "
+                                    f"({b['32']['loadPct']}%), 64 samples {b['64']['us']} µs ({b['64']['loadPct']}%)")
+
+
+@check("multi-sub", "tuning", "Several subwoofers are tuned together for even bass at every seat",
+       "seat-to-seat spread (25–100 Hz) down ≥ 30% and ≤ 2.5 dB, all seats; one-sub installs unchanged", "dB spread after",
+       "One subwoofer leaves some seats in a cabin-mode dip. Two or more, each with its own delay and gain, can "
+       "excite the modes so the dips fill in; the sum is then equalized once for everyone [Welti2006], [MSO].",
+       slow=True)
+def _multi_sub(ctx):
+    hub = ctx.hub("sedan-multisub", render_irs=False)
+    rep = hub.state.calibration.bass.get("all")
+    if not rep:
+        return False, "error", "no multi-sub result for preset 'all'"
+    single = ctx.hub("sedan-full", render_irs=False).state.calibration.bass
+    b, a = rep["spreadBeforeDb"], rep["spreadAfterDb"]
+    ok = a <= 2.5 and a <= 0.7 * b and not single
+    return ok, a, (f"{len(rep['subs'])} subs: {b} → {a} dB; " +
+                   ", ".join(f"{s} {v['delayMs']:+.2f} ms {v['gainDb']} dB" for s, v in rep["subs"].items())
+                   + ("; one-sub install untouched" if not single else "; ONE-SUB INSTALL CHANGED"))
+
+
+@check("robustness", "tuning", "The tune still helps when listeners move or passengers get in",
+       "calibrated better than default in every condition; worst change ≤ 1.5 dB", "dB worst change",
+       "Calibration uses microphones at nominal head positions with one occupant. Real heads sit 5–10 cm off and "
+       "passengers absorb sound, so a tune fitted too closely to the measurement points can backfire "
+       "[Elliott1989], [Cecchi2011].", slow=True)
+def _robust(ctx):
+    from ..robustness import evaluate
+    r = evaluate(ctx.hub("sedan-full", render_irs=False))
+    margin = min(v["default"] - v["calibrated"] for c in r["conditions"].values() for v in c["seats"].values())
+    ok = r["calibratedAlwaysBetter"] and r["worstDegradationDb"] <= 1.5
+    return ok, r["worstDegradationDb"], (f"{len(r['conditions'])} conditions × {len(next(iter(r['conditions'].values()))['seats'])} seats; "
+                                         f"smallest improvement over default {margin:.2f} dB")

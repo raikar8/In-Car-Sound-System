@@ -235,10 +235,17 @@ def main(argv: list[str] | None = None) -> int:
     ver.add_argument("--quick", action="store_true", help="skip the slow checks (about 1 minute instead of 5)")
     ver.add_argument("--no-perf", action="store_true", help="skip timing checks (machine dependent)")
     ver.add_argument("--only", action="append", metavar="ID", help="run one check (repeatable)")
+    nat = sub.add_parser("native", help="build the C++ DSP core and report its precision and timing on a tune")
+    nat.add_argument("install", nargs="?", type=Path, default=Path("../examples/installs/sedan-full.yaml"))
+    nat.add_argument("--preset", default="driver")
+    nat.add_argument("--cache-dir", type=Path, default=Path("../out/cache"))
+    nat.add_argument("--linear-phase", action="store_true", help="with linear-phase crossovers")
     dem = sub.add_parser("demo", help="write the immersive demo: 7.1.4 / 7.1 / 5.1 WAV, object metadata, Dolby Digital Plus 5.1")
     dem.add_argument("--out", type=Path, default=Path("../out/demo"), help="output folder")
     args = parser.parse_args(argv)
 
+    if args.cmd == "native":
+        return _native(args)
     if args.cmd == "demo":
         from .objects import write_demo
         for f in write_demo(args.out):
@@ -286,3 +293,25 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def _native(args) -> int:
+    from .engine import native
+    from .hub import Hub
+    from .linphase import linearize
+
+    print(f"built {native.build(force=True)}")
+    g = Hub(args.install, cache_dir=args.cache_dir, render_irs=False).state.graphs["calibrated"]
+    if args.linear_phase:
+        g = linearize(g)
+    rep = native.precision_report(g, args.preset)
+    print(f"\nError against float64, {rep['signal']} (worst speaker):")
+    for m, rows in rep["modes"].items():
+        k = max(rows, key=lambda o: rows[o]["errorDb"])
+        idle = max(r["idlePeakDb"] for r in rows.values())
+        print(f"  {m:9s} error {rows[k]['errorDb']:7.1f} dBFS  SNR {rows[k]['snrDb']:5.1f} dB  idle {idle:7.1f} dBFS  ({k[2:]})")
+    t = native.timing(g, args.preset)
+    print(f"\nTiming, {t['outputs']} outputs, {t['arithmetic']}:")
+    for n, b in t["blocks"].items():
+        print(f"  {n:>4}-sample blocks: {b['us']:7.1f} us = {b['loadPct']:5.2f}% of real time, {b['latencyMs']} ms buffering")
+    return 0

@@ -195,3 +195,26 @@ def test_programme_and_alerts_round_trip(api):
 def test_bad_programme_settings_are_rejected(api, cmd):
     with pytest.raises(urllib.error.HTTPError):
         api("/api/control", cmd)
+
+
+def test_dsp_core_linear_phase_and_error_listen(api):
+    d = api("/api/state")["dsp"]
+    assert d["core"] == "python" and not d["linearPhase"]["on"] and not d["errorListen"]
+    assert {c["id"] for c in d["cores"]} >= {"python", "f64", "q8.24", "q8.24-ef"}
+    with pytest.raises(urllib.error.HTTPError):                     # nothing to hear in float64
+        api("/api/control", {"action": "errorListen", "on": True})
+    api("/api/control", {"action": "crossoverPhase", "linear": True})
+    d = api("/api/state")["dsp"]
+    assert d["linearPhase"]["on"] and d["linearPhase"]["latencyMs"] > 0
+    if d["nativeReason"] is None:
+        api("/api/control", {"action": "dspCore", "core": "q8.24-ef"})
+        api("/api/control", {"action": "errorListen", "on": True})
+        d = api("/api/state")["dsp"]
+        assert d["core"] == "q8.24-ef" and d["errorListen"]
+        api("/api/control", {"action": "errorListen", "on": False})
+        api("/api/control", {"action": "dspCore", "core": "python"})
+    with pytest.raises(urllib.error.HTTPError):
+        api("/api/control", {"action": "dspCore", "core": "q3.13"})
+    api("/api/control", {"action": "crossoverPhase", "linear": False})
+    d = api("/api/state")["dsp"]
+    assert d["core"] == "python" and not d["linearPhase"]["on"]

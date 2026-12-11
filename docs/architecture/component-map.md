@@ -27,7 +27,7 @@ flowchart LR
     subgraph OUT[Per output, one per speaker module]
         D1[Routing matrix<br/>channel → outputs]
         D2[Bass management<br/>HP 80 Hz, bass → sub / doors]
-        D3[Crossover LR4/LR8<br/>+ matching allpasses]
+        D3[Crossover LR4/LR8 + matching allpasses,<br/>or linear-phase FIR ≥ 1 kHz<br/><i>linphase.py</i>]
         D4[Cabin EQ, auto<br/>cut-biased PEQ]
         D5[Your EQ, manual<br/>PEQ · shelves]
         D6[Preset gain · delay · polarity<br/>per seat focus]
@@ -74,6 +74,12 @@ Two protections work at different time scales:
 files map straight to the bed, and object programmes are rendered to a chosen layout; see
 [immersive-audio.md](../learn/immersive-audio.md). **Alerts** (`engine/alerts.py`) join after volume,
 mute and solo and before the per-speaker protection, on speakers chosen from those fitted now.
+
+**Calibration depth and the DSP chip:** several subwoofers are optimized together (`calibrate.py`),
+crossovers at 1 kHz and above can be linear-phase FIRs (`linphase.py`), the tune is re-checked with
+moved listeners and passengers (`robustness.py`), and the graph can run on the C++ core
+(`core/native/ics_dsp.cpp`) in the arithmetic of a real car DSP, with an option to hear only its
+rounding error.
 
 **Listening conditions** (none of them changes a tune): the head (model or measured SOFA set,
 `hrtf.py`), headphone correction (`headphones.py`), loudness compensation that follows the volume
@@ -126,12 +132,14 @@ flowchart TB
         TU[tune.py<br/>safe default tune]
         G[graph.py · dsp.py<br/>compile to biquads, delays, gains]
         M[measure.py · cabin.py · materials.py<br/>simulated measurement]
-        C[calibrate.py · eqfit.py<br/>checks, EQ, levels, delays, sub alignment]
+        C[calibrate.py · eqfit.py<br/>checks, EQ, levels, delays, sub alignment,<br/>several subs optimized together]
+        RB[robustness.py<br/>tune under moved heads, passengers]
         MT[manual.py<br/>tuning bench edits]
         H[hub.py<br/>orchestrates, caches, re-solves on change]
     end
     subgraph RT[Real-time: engine/]
         P[processor.py · fastfilt.py<br/>graph DSP + protection check]
+        NC[native.py + native/ics_dsp.cpp<br/>C++ core: float32, fixed 8.24 / 5.23,<br/>error feedback, 32–64-sample blocks]
         DY[dynamics.py<br/>gain staging, limiter,<br/>excursion, thermal]
         RU[runtime.py<br/>sources, cross-fade, meters, taps]
         AU[auralizer.py · binaural.py · hrtf.py<br/>headphone rendering]
@@ -154,6 +162,8 @@ flowchart TB
     M --> C --> G
     H --> R & M & C
     G --> MT --> P
+    MT --> NC --> DY
+    C --> RB
     P --> DY --> RU --> AU --> IO
     LC --> RU & AU
     LT --> RU
@@ -171,5 +181,6 @@ flowchart TB
 | Fair listening | `tests/test_dynamics_listening.py`, `test_app_api.py`; scorecard: level-match, abx-stats |
 | Listening conditions | `tests/test_listening_conditions.py`, `test_app_api.py`; scorecard: sofa-reader, measured-hrtf, headphone-eq, loudness-comp, road-noise, speed-volume |
 | Programme and alerts | `tests/test_programme_alerts.py`, `test_app_api.py`; scorecard: upmix, object-renderer, dolby-decode, alert-path, alert-priority, alert-safe |
+| Calibration depth, DSP chip | `tests/test_depth_native.py`, `test_app_api.py`; scorecard: multi-sub, robustness, linear-phase, native-equals-reference, dsp-precision, native-realtime |
 | Analysis, map, localization | scorecard: live-vs-predicted, spatial-map, localization, stereo-alignment |
 | App API | `tests/test_app_api.py` |
