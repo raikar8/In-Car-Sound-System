@@ -5,6 +5,9 @@ group if that group has modules; otherwise it folds down into neighbouring group
 Headrest channels (HR_<seat>_<L|R>) are only rendered for headrest groups that are
 present: their content is derived from the rest of the bed, so folding them back
 would duplicate it.
+
+The bed and fold-down follow common multichannel layouts and downmix practice
+[ITU-R-BS775], [ITU-R-BS2051], [DolbyAtmosAuto]. See docs/references.md.
 """
 
 from __future__ import annotations

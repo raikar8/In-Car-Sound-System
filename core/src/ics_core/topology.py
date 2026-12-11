@@ -2,6 +2,10 @@
 
 solve_topology() is a pure function of (installed modules, vehicle profile). The same
 inputs always give the same Topology and the same topology hash.
+
+Bass management (redirecting low frequencies of small speakers to the subwoofer or to
+larger drivers) follows standard home-theater and automotive practice [Toole2018],
+[ITU-R-BS775]. See docs/references.md.
 """
 
 from __future__ import annotations

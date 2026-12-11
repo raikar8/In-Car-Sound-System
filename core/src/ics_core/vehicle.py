@@ -56,6 +56,7 @@ class VehicleProfile:
     seats: dict[str, Seat]
     slots: dict[str, Slot]
     presets: dict[str, tuple[str, ...]]
+    cabin: dict[str, Any] | None = None
 
     def preset_reference(self, preset: str) -> Vec3:
         """Point that delays and levels are optimized for: centroid of the preset's seats."""
@@ -88,7 +89,19 @@ class VehicleProfile:
                 seat = slot.group.split("_")[1]
                 if seat not in seats:
                     raise ValueError(f"slot {slot.id}: headrest group {slot.group} names unknown seat '{seat}'")
-        return cls(id=doc["vehicle"], seats=seats, slots=slots, presets=presets)
+        cabin = doc.get("cabin")
+        if cabin:
+            lo, hi = cabin["boxMin"], cabin["boxMax"]
+            if any(a >= b for a, b in zip(lo, hi)):
+                raise ValueError("cabin.boxMin must be below cabin.boxMax on every axis")
+            points = [(f"slot {s.id}", s.pos) for s in slots.values()] + [(f"seat {s.name}", s.ear) for s in seats.values()]
+            outside = [name for name, p in points if any(not (a <= v <= b) for v, a, b in zip(p, lo, hi))]
+            if outside:
+                raise ValueError(f"outside the cabin box: {outside}")
+            unknown = [s for s in cabin.get("occupants", []) if s not in seats]
+            if unknown:
+                raise ValueError(f"cabin.occupants references unknown seats {unknown}")
+        return cls(id=doc["vehicle"], seats=seats, slots=slots, presets=presets, cabin=cabin)
 
 
 def load_vehicle(path: str | Path) -> VehicleProfile:

@@ -1,4 +1,9 @@
-"""Crossover planning between adjacent tiers of a speaker group."""
+"""Crossover planning between adjacent tiers of a speaker group.
+
+Linkwitz-Riley alignments [Linkwitz1976]; crossover points chosen inside the overlap of both
+drivers' usable bands, as in multi-way loudspeaker practice [Toole2018], [D'Appolito1998].
+See docs/references.md.
+"""
 
 from __future__ import annotations
 

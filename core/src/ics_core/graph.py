@@ -6,7 +6,7 @@ Graph model (schema "ics.graph/1"):
 - edges: gain + filters from a bus to a bus, evaluated in this order:
     1. v:* -> g:*   routing / fold-down
     2. g:* -> g:*   bass redirects, in busOrder (sources before targets)
-- outputs: g:* -> o:* with band filters, plus per-preset delay and gain.
+- outputs: g:* -> o:* with band filters, cabin EQ, polarity, plus per-preset delay and gain.
 The result is plain JSON and deterministic for identical inputs.
 """
 
@@ -34,6 +34,14 @@ def _filter_stage(spec: FilterSpec, fs: int) -> dict[str, Any]:
         "fcHz": spec.fc_hz,
         "biquads": [_bq(b) for b in crossover_biquads(spec.type, spec.fc_hz, spec.order, fs)],
     }
+
+
+def _eq_stages(filters, fs: int) -> list[dict[str, Any]]:
+    return [
+        {"type": p.kind, "role": "cabin-eq", "fcHz": round(p.fc_hz, 2), "q": round(p.q, 3),
+         "gainDb": round(p.gain_db, 2), "biquads": [_bq(p.biquad(fs))]}
+        for p in filters
+    ]
 
 
 def _tone_stages(tune: Tune) -> list[dict[str, Any]]:
@@ -79,9 +87,14 @@ def build_graph(topology: Topology, tune: Tune) -> dict[str, Any]:
             "module": {"vendor": d.vendor, "model": d.model, "hwRev": d.hw_rev, "kind": d.kind,
                        "genericMode": out.module.generic_mode},
             "filters": [_filter_stage(f, fs) for f in out.filters],
-            "polarity": 1,
+            "eq": _eq_stages(tune.eq.get(out.slot, ()), fs),
+            "polarity": tune.polarity.get(out.slot, 1),
             "presets": {
-                preset: {"delaySamples": per_out[out.slot].delay_samples, "gainDb": per_out[out.slot].gain_db}
+                preset: {
+                    "delaySamples": per_out[out.slot].delay_samples,
+                    "gainDb": per_out[out.slot].gain_db,
+                    "eq": _eq_stages(tune.preset_eq.get(preset, {}).get(out.slot, ()), fs),
+                }
                 for preset, per_out in sorted(tune.presets.items())
             },
         })

@@ -352,7 +352,7 @@ flowchart LR
 
 **Solver rules:**
 - **Spatial averaging:** power-average 4–6 positions around each head. Never EQ to a single point.
-- **Dips:** fix them with delay, polarity or crossover changes. Never boost into them. Boost is capped (e.g. +6 dB) and cuts are preferred.
+- **Dips:** fix them with delay, polarity or crossover changes. Never boost into them. Boost is capped (+3 dB in Phase 0) and cuts are preferred.
 - **Filters:** minimum-phase IIR biquads (latency budget, no pre-ringing). Smoothing is frequency-dependent: tighter in the modal region, 1/3–1/6 octave above.
 - **Delays per preset:** Driver / Front / All-seats each get their own delay set. They are stored separately, not averaged together.
 - **Target curve:** parametric (bass shelf gain and corner, treble tilt). Research found listeners prefer roughly +13 dB bass and −2 dB treble versus flat in-car, with wide individual spread. The default will be set by listening tests; the user adjusts the tilt on top.
@@ -363,6 +363,70 @@ flowchart LR
 1. Measured tune for this exact topology hash.
 2. **Curated library tune** for this vehicle model + module set (tuned by ear once, shared).
 3. **Safe default:** topology-only (crossovers, bass management, distance-based delays from the vehicle profile, conservative levels, gentle generic target, no cabin EQ).
+
+### 6.1 As implemented in Phase 0 (`core/src/ics_core/calibrate.py`)
+
+The solver runs against simulated measurements (§6.2). It will run unchanged against real ones.
+
+1. **Installation checks.** Each check and its outcome:
+   - **Signal present:** the median SNR is above 20 dB, otherwise the module is reported dead.
+   - **Polarity:** the sign of the direct-sound cross-correlation. A reversed module is compensated in the DSP and reported as a warning.
+   - **Slot verification:** measured arrival times are compared with the geometry of *every* slot, using the median over 24 mics so a single reflection cannot fool it. A module that matches another slot better blocks the tune, because its role, crossovers and delays would all be wrong.
+   - The subwoofer is skipped here; step 4 aligns it.
+2. **Cabin EQ per output.**
+   - The response is power-averaged over the mics, with front seats weighted 1.0 and rear seats 0.5. Headrests use only their own seat's mics.
+   - It is smoothed at 1/12 octave below 200 Hz, widening to 1/3 octave above 3 kHz, then compared with the target inside the output's own pass band.
+   - The fitter first places one low shelf and one high shelf for broad trends, then greedy peaking filters.
+   - Limits:
+     - Cuts go to −12 dB, boosts to only +3 dB in total.
+     - Q is at most 8 below 400 Hz and at most 3 above.
+     - A dip is boosted only if it is at least 1/3 octave wide and consistent across mics (spread under 3 dB).
+   - Subwoofer EQ is fitted **per preset**, because the bass balance at the front seats differs from that at all seats.
+3. **Levels and delays per preset.** Levels are matched in band and only attenuate, down to the quietest output. Delays come from the measured median arrivals at that preset's seats.
+4. **Subwoofer alignment.** A delay sweep from −10 to +15 ms in 0.05 ms steps, plus a polarity choice, maximizes the mean dB level of FL+FR+sub from 35 to 150 Hz across the preset's mics. This is the MSO / Welti multi-seat idea; see [references](../references.md).
+5. **Crossover fine alignment.** For each crossover in a multi-way group, the upper tiers are shifted by up to ±0.25 ms if that raises the acoustic sum around the crossover by at least 0.2 dB.
+6. **Verification.** FL+FR is predicted at each seat with the safe default and with the calibrated tune, and the result is the RMS deviation from the target, 40 Hz – 12 kHz.
+
+Result on the simulated full sedan:
+
+| Preset | Seat | Safe default (dB RMS) | Calibrated (dB RMS) |
+|---|---|---|---|
+| driver | driver | 5.1 | 2.3 |
+| front | driver | 4.8 | 2.0 |
+| front | passenger | 4.8 | 1.9 |
+| all | driver | 4.0 | 2.6 |
+| all | passenger | 4.1 | 2.5 |
+| all | rear left | 3.8 | 2.5 |
+| all | rear right | 3.7 | 2.5 |
+
+What remains after calibration is the narrow seat-dependent modal dips that EQ cannot fix.
+
+![Calibration report: simulated sedan, safe default vs. calibrated at each seat, and the cabin EQ per output](../images/calibration-sedan-full.png)
+
+### 6.2 Cabin model and interior materials (`cabin.py`, `materials.py`, `measure.py`)
+
+The calibration solver needs measurements, so Phase 0 simulates them.
+
+- **Geometry.** The vehicle profile's `cabin` section gives an interior box. Each of its six walls (front, rear, left, right, floor, ceiling) is a mix of materials, for example `windshield: 0.45, dashboard-plastic: 0.55`.
+- **Materials.** Each material has absorption coefficients for the 125 Hz – 4 kHz octave bands.
+  - Glass is very reflective above 500 Hz. Thin panes absorb a little bass by flexing.
+  - Carpet and headliner absorb most of the treble.
+  - Seats are absorbing objects. Cloth absorbs more than leather, so a leather interior sounds brighter and livelier.
+  - Occupants add absorption, so the cabin changes with the number of passengers.
+  - Custom materials can be added in the profile.
+  - The built-in values are representative, not measured; replace them with supplier data (ISO 354).
+- **Acoustics.**
+  - Below about 250 Hz: a modal sum for the box, including the sealed-cabin pressure gain at the bottom.
+  - Above that: image sources up to 2nd order, with per-wall reflection factors that depend on frequency, plus a diffuse reverberant tail.
+  - Reverberation time per band comes from the Eyring formula. The two models cross-fade over 120–250 Hz.
+  - Example sedan: 4.9 m³, T60 is 250 ms at 125 Hz and 45 ms at 4 kHz, critical distance 0.26–0.76 m, first mode 60 Hz.
+- **Measurement chain.**
+  - Each output is measured at 6 mics around each seat's head position (24 mics).
+  - Excitation is a 0.5 s exponential sine sweep, recovered with regularized deconvolution.
+  - Each driver has a band-pass model taken from its descriptor, plus seeded mounting resonances.
+  - Faults can be injected (`--reverse`, `--swap`) to exercise the checks.
+
+All methods are cited in [docs/references.md](../references.md).
 
 ---
 
@@ -474,4 +538,10 @@ examples/                               ← virtual modules, vehicle profiles, v
 engine/                                 ← audio plane (C++): real-time graph executor (Phase 1)
 ```
 
-**Phase 0 progress:** done: descriptor and vehicle schemas, registry, topology engine, phase matching, safe default tune, DSP graph builder, frequency-domain graph simulation, CLI, tests. Next: simulated cabin impulse responses and the calibration solver.
+**Phase 0 progress:** done.
+- Control plane: descriptor and vehicle schemas, registry, topology engine, phase matching, safe default tune, DSP graph builder, frequency-domain graph simulation.
+- Cabin layer: a cabin acoustic model with interior materials and simulated multi-mic sweep measurements.
+- Calibration solver: installation checks, cabin EQ, levels, delays, sub alignment and crossover fine alignment, with verification.
+- CLI (`solve`, `calibrate`) and tests.
+
+Next: Phase 1 bench, a real-time engine running the compiled graph.

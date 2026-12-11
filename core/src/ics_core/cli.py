@@ -86,31 +86,119 @@ def print_report(topo: Topology, tune: Tune, graph: dict, install_issues: list[I
             w(f"  {issue}\n")
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ics-core", description="Modular in-car sound system control plane")
-    sub = parser.add_subparsers(dest="cmd", required=True)
-    solve = sub.add_parser("solve", help="solve a virtual installation")
-    solve.add_argument("install", type=Path, help="installation YAML")
-    solve.add_argument("--remove", action="append", default=[], metavar="SLOT", help="detach a module (repeatable)")
-    solve.add_argument("--graph", type=Path, help="write the DSP graph JSON here")
-    solve.add_argument("--bass", type=float, default=0.0, help="tone control: bass shelf gain in dB")
-    solve.add_argument("--treble", type=float, default=0.0, help="tone control: treble shelf gain in dB")
-    args = parser.parse_args(argv)
+def print_calibration(meas, result, out=None) -> None:
+    w = (out or sys.stdout).write
+    cab = meas.cabin
+    if cab:
+        w(f"Cabin: {cab.volume_m3} m^3, {cab.surface_m2} m^2, occupants {meas.notes.get('occupants')}\n")
+        w("  band Hz      " + "".join(f"{b:>8.0f}" for b in cab.bands_hz) + "\n")
+        w("  mean alpha   " + "".join(f"{a:>8.2f}" for a in cab.mean_alpha) + "\n")
+        w("  T60 ms       " + "".join(f"{t * 1000:>8.0f}" for t in cab.t60_s) + "\n")
+        w("  crit. dist m " + "".join(f"{r:>8.2f}" for r in cab.critical_distance_m) + "\n")
+        w("  first modes  " + ", ".join(f"{fr:g} Hz {n}" for fr, n in cab.first_modes) + "\n")
 
+    w("\nInstallation checks\n")
+    w(f"  {'output':<22}{'status':<18}{'SNR dB':>8}{'timing err ms':>15}\n")
+    for c in result.checks:
+        err = "-" if c.arrival_error_ms is None else f"{c.arrival_error_ms:.3f}"
+        w(f"  {c.slot:<22}{c.status:<18}{c.snr_db:>8.0f}{err:>15}\n")
+    for issue in result.issues:
+        w(f"  {issue}\n")
+    if not result.ok:
+        w("\nCalibration blocked: fix the errors above and measure again.\n")
+        return
+
+    tune = result.tune
+    w("\nCabin EQ (filters per output)\n")
+    for slot, filters in sorted(tune.eq.items()):
+        desc = ", ".join(f"{p.kind[:4]} {p.fc_hz:.0f} Hz {p.gain_db:+.1f} dB" + (f" Q{p.q:.1f}" if p.kind == "peak" else "")
+                         for p in filters) or "-"
+        w(f"  {slot:<22}{desc}\n")
+    for preset, per_slot in sorted(tune.preset_eq.items()):
+        for slot, filters in sorted(per_slot.items()):
+            desc = ", ".join(f"{p.kind[:4]} {p.fc_hz:.0f} Hz {p.gain_db:+.1f} dB" for p in filters) or "-"
+            w(f"  {slot + ' [' + preset + ']':<22}{desc}\n")
+
+    presets = sorted(tune.presets)
+    w("\nDelays ms / gains dB per preset\n")
+    w("  " + f"{'output':<22}" + "".join(f"{p:>18}" for p in presets) + "\n")
+    for slot in sorted(next(iter(tune.presets.values()))):
+        cells = "".join(f"{tune.presets[p][slot].delay_samples / tune.sample_rate * 1000:>9.2f} / {tune.presets[p][slot].gain_db:>5.1f}"
+                        for p in presets)
+        w(f"  {slot:<22}{cells}{'  polarity -' if tune.polarity.get(slot, 1) < 0 else ''}\n")
+
+    w("\nVerification: FL+FR at each seat, deviation from target (rms dB, 40 Hz - 12 kHz)\n")
+    w(f"  {'preset':<10}{'seat':<12}{'safe default':>14}{'calibrated':>12}\n")
+    for (preset, seat), m in result.metrics.items():
+        w(f"  {preset:<10}{seat:<12}{m['before']:>14.2f}{m['after']:>12.2f}\n")
+
+
+def _load(args):
     inst = load_install(args.install)
     for slot in args.remove:
         inst.registry.detach(slot)
+    return inst
 
-    topo = solve_topology(inst.registry, inst.vehicle)
-    tune = safe_default_tune(topo, inst.vehicle)
-    tune.tone = type(tune.tone)(bass_db=args.bass, treble_db=args.treble)
-    graph = build_graph(topo, tune)
 
-    print_report(topo, tune, graph, inst.issues)
-    if args.graph:
-        args.graph.parent.mkdir(parents=True, exist_ok=True)
-        args.graph.write_text(dumps(graph) + "\n", encoding="utf-8")
-        print(f"\nGraph written to {args.graph}")
+def _write_graph(path: Path | None, graph: dict) -> None:
+    if path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(dumps(graph) + "\n", encoding="utf-8")
+        print(f"\nGraph written to {path}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="ics-core", description="Modular in-car sound system control plane")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    solve = sub.add_parser("solve", help="solve a virtual installation (safe default tune)")
+    cal = sub.add_parser("calibrate", help="simulate a microphone calibration and compute a measured tune")
+    for p in (solve, cal):
+        p.add_argument("install", type=Path, help="installation YAML")
+        p.add_argument("--remove", action="append", default=[], metavar="SLOT", help="detach a module (repeatable)")
+        p.add_argument("--graph", type=Path, help="write the DSP graph JSON here")
+    solve.add_argument("--bass", type=float, default=0.0, help="tone control: bass shelf gain in dB")
+    solve.add_argument("--treble", type=float, default=0.0, help="tone control: treble shelf gain in dB")
+    cal.add_argument("--seed", type=int, default=0, help="simulation seed")
+    cal.add_argument("--seat-material", choices=["cloth", "leather"], help="override the vehicle's seat upholstery")
+    cal.add_argument("--occupants", help="comma-separated occupied seats during measurement (default: vehicle profile)")
+    cal.add_argument("--reverse", action="append", default=[], metavar="SLOT", help="fault: module wired with reversed polarity")
+    cal.add_argument("--swap", action="append", default=[], metavar="A=B", help="fault: module reported in slot A is mounted in slot B")
+    cal.add_argument("--plot", type=Path, help="write a calibration report PNG (needs matplotlib)")
+    args = parser.parse_args(argv)
+
+    inst = _load(args)
+    vehicle = inst.vehicle
+    if args.cmd == "solve":
+        topo = solve_topology(inst.registry, vehicle)
+        tune = safe_default_tune(topo, vehicle)
+        tune.tone = type(tune.tone)(bass_db=args.bass, treble_db=args.treble)
+        graph = build_graph(topo, tune)
+        print_report(topo, tune, graph, inst.issues)
+        _write_graph(args.graph, graph)
+        return 0
+
+    from dataclasses import replace
+
+    from .calibrate import calibrate
+    from .measure import simulate_measurements
+
+    if args.seat_material:
+        vehicle = replace(vehicle, cabin={**vehicle.cabin, "seatMaterial": args.seat_material})
+    occupants = [s for s in args.occupants.split(",") if s] if args.occupants is not None else None
+    swaps = dict(s.split("=", 1) for s in args.swap)
+    topo = solve_topology(inst.registry, vehicle)
+    meas = simulate_measurements(vehicle, inst.registry.installed(), seed=args.seed, occupants=occupants,
+                                 reverse_polarity=tuple(args.reverse), swaps=swaps)
+    result = calibrate(topo, vehicle, meas)
+    print_calibration(meas, result)
+    if not result.ok:
+        return 2
+    _write_graph(args.graph, build_graph(topo, result.tune))
+    if args.plot:
+        from .report import plot_calibration
+
+        print(f"Report written to {plot_calibration(result, args.plot, f'{args.install.stem} (seed {args.seed})')}")
     return 0
 
 

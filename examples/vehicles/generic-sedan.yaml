@@ -9,6 +9,22 @@ seats:
   rearLeft:   { ear: [-0.55, -0.38, 0.82], row: rear, side: left }
   rearRight:  { ear: [-0.55,  0.38, 0.82], row: rear, side: right }
 
+# Acoustic box for simulation (cabin + trunk). Material area fractions are estimates for a
+# generic sedan; absorption coefficients come from the library in core/src/ics_core/materials.py.
+cabin:
+  boxMin: [-1.65, -0.76, 0.15]
+  boxMax: [1.20, 0.76, 1.28]
+  surfaces:
+    front:   { windshield: 0.45, dashboard-plastic: 0.55 }
+    rear:    { rear-glass: 0.30, parcel-shelf: 0.20, trunk-trim: 0.50 }
+    left:    { side-glass: 0.35, door-trim: 0.50, pillar-trim: 0.15 }
+    right:   { side-glass: 0.35, door-trim: 0.50, pillar-trim: 0.15 }
+    floor:   carpet-automotive
+    ceiling: headliner
+  seatMaterial: cloth
+  occupants: [driver]
+  leakCornerHz: 16
+
 presets:
   driver: [driver]
   front:  [driver, passenger]

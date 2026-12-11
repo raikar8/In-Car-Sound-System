@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from .eqfit import Peq
 from .topology import Topology
 from .vehicle import VehicleProfile, distance
 
@@ -42,6 +43,9 @@ class Tune:
     sample_rate: int
     presets: dict[str, dict[str, OutputTune]]
     tone: ToneControls = field(default_factory=ToneControls)
+    eq: dict[str, tuple[Peq, ...]] = field(default_factory=dict)      # cabin EQ per output (all presets)
+    polarity: dict[str, int] = field(default_factory=dict)            # -1 compensates a reversed module
+    preset_eq: dict[str, dict[str, tuple[Peq, ...]]] = field(default_factory=dict)  # preset -> slot -> EQ (subwoofers)
 
 
 def safe_default_tune(topology: Topology, vehicle: VehicleProfile, fs: int = 48000) -> Tune:

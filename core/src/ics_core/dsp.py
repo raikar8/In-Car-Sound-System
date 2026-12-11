@@ -1,4 +1,8 @@
-"""Biquad design (RBJ cookbook) and frequency-response evaluation.
+"""Biquad design (RBJ cookbook [RBJ]) and frequency-response evaluation.
+
+Linkwitz-Riley crossovers are cascaded Butterworth sections [Linkwitz1976]; the sum of an
+LR low-pass and high-pass is an allpass, used for phase matching between paths.
+See docs/references.md.
 
 All biquads are normalized so a0 = 1:
     y[n] = b0 x[n] + b1 x[n-1] + b2 x[n-2] - a1 y[n-1] - a2 y[n-2]

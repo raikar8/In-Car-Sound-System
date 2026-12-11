@@ -4,7 +4,11 @@ Python implementation of the hub's control plane from [`docs/architecture/system
 
 ```
 descriptors + vehicle profile ─► ModuleRegistry ─► solve_topology() ─► safe_default_tune() ─► build_graph() ─► DSP graph JSON
+
+vehicle cabin + materials ─► CabinModel ─► simulate_measurements() ─► calibrate() ─► measured Tune ─► build_graph()
 ```
+
+Every method is cited in [`docs/references.md`](../docs/references.md); docstrings refer to it by key, such as `[Farina2000]`.
 
 | Module | Role |
 |---|---|
@@ -16,8 +20,14 @@ descriptors + vehicle profile ─► ModuleRegistry ─► solve_topology() ─�
 | `tune.py` | Safe default tune: per-preset delays and levels from cabin geometry |
 | `graph.py` | DSP Graph Builder: compiles everything into biquads, routing edges, delays and gains |
 | `dsp.py` | Biquad design (RBJ), Linkwitz-Riley, matching allpasses, frequency response |
-| `sim.py` | Evaluates a compiled graph in the frequency domain (ideal drivers) |
-| `cli.py` | `ics-core solve` |
+| `sim.py` | Evaluates a compiled graph in the frequency domain; `predict_at_mics()` combines it with measured transfer functions |
+| `materials.py` | Interior materials: octave-band absorption of glass, trims, carpet, headliner, seats and occupants |
+| `cabin.py` | Cabin acoustic model: modal sum below ~250 Hz; image sources and a diffuse tail above |
+| `measure.py` | Simulated measurement: 6 mics per seat, exponential sweeps, regularized deconvolution, arrival and polarity, SNR, fault injection |
+| `eqfit.py` | Variable fractional-octave smoothing, cut-biased parametric EQ fit (shelves + peaking) |
+| `calibrate.py` | Calibration solver: installation checks, cabin EQ, levels and delays per preset, sub alignment, crossover alignment, verification |
+| `report.py` | Calibration report figure (optional `plot` extra: matplotlib) |
+| `cli.py` | `ics-core solve`, `ics-core calibrate` |
 
 ## Setup
 
@@ -38,7 +48,30 @@ uv run ics-core solve ../examples/installs/sedan-full.yaml
 uv run ics-core solve ../examples/installs/sedan-full.yaml --remove CENTER_DASH --remove SUB_TRUNK --graph ../out/graph.json
 ```
 
-The report lists groups, crossovers, bass redirects, per-output filters, channel routing and fold-downs, the safe default tune per preset, and a coherence check: each channel's outputs summed with ideal drivers should stay close to 0 dB.
+The report lists:
+- groups, crossovers and bass redirects
+- per-output filters, channel routing and fold-downs
+- the safe default tune per preset
+- a coherence check: each channel's outputs, summed with ideal drivers, should stay close to 0 dB
+
+### Calibrate
+
+```powershell
+uv run ics-core calibrate ../examples/installs/sedan-full.yaml --plot ../out/calibration.png --graph ../out/graph-measured.json
+```
+
+This simulates the cabin and measures every output at 24 microphones, 6 per seat. It then prints:
+- the cabin acoustics summary
+- the installation checks
+- the cabin EQ
+- delays and gains per preset
+- a before/after verification at each seat
+
+Options:
+- `--seat-material leather` changes the upholstery.
+- `--occupants driver,passenger` sets who is in the car during measurement.
+- `--seed N` gives a different simulated car.
+- Fault injection: `--reverse FR_PILLAR` for a tweeter wired backwards (compensated, with a warning), and `--swap FL_PILLAR=FR_PILLAR --swap FR_PILLAR=FL_PILLAR` for crossed connectors (blocks the tune, exit code 2).
 
 ## Test
 

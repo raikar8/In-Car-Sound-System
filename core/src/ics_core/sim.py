@@ -54,12 +54,36 @@ def channel_to_outputs(
     for out in graph["outputs"]:
         if out["src"] not in bus:
             continue
-        h = bus[out["src"]] * _stages_response(out["filters"], freqs, fs) * out["polarity"]
+        h = bus[out["src"]] * _stages_response(out["filters"] + out.get("eq", []), freqs, fs) * out["polarity"]
         if preset is not None:
             p = out["presets"][preset]
             h = h * _db_to_lin(p["gainDb"]) * np.exp(-2j * np.pi * freqs * p["delaySamples"] / fs)
+            if p.get("eq"):
+                h = h * _stages_response(p["eq"], freqs, fs)
         result[out["id"]] = h
     return result
+
+
+def predict_at_mics(
+    graph: dict[str, Any],
+    acoustic: dict[str, np.ndarray],
+    freqs: np.ndarray,
+    channels: list[str],
+    preset: str,
+    mics: np.ndarray | None = None,
+) -> np.ndarray:
+    """Pressure at microphones when the given channels play the same signal.
+
+    acoustic: slot -> (n_mics, n_freqs) measured (or simulated) transfer functions.
+    Returns (n_selected_mics, n_freqs) complex.
+    """
+    total = None
+    for ch in channels:
+        for oid, e in channel_to_outputs(graph, ch, freqs, preset).items():
+            a = acoustic[oid[2:]]
+            a = a if mics is None else a[mics]
+            total = a * e if total is None else total + a * e
+    return total
 
 
 def summed_response(graph: dict[str, Any], channel: str, freqs: np.ndarray, preset: str | None = None) -> np.ndarray:

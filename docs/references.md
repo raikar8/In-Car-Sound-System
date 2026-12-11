@@ -1,0 +1,129 @@
+# References
+
+This page lists the published work, standards, tools and product documentation behind the design and code in this repository.
+
+Code docstrings cite these with keys in square brackets, such as `[Farina2000]`.
+
+**How these sources were used.** All code here is an original implementation of published methods. No code was copied from any library or product. Where we followed a tool's *behavior* (for example REW's guidance on minimum-phase EQ, or MSO's multi-seat bass optimization), that is stated as inspiration, not as a port.
+
+**Confidence.** A few entries could only be checked through abstracts, search summaries or secondary copies. They are marked *(details unconfirmed)*. Please verify them against the original before quoting them elsewhere.
+
+The deeper survey these choices came from is in [research/car-audio-tuning-and-speaker-eq.md](research/car-audio-tuning-and-speaker-eq.md) and the notes in [research/notes/](research/notes/). Those documents carry their own inline links, around 150 sources in total.
+
+## Where each source is used
+
+| Module | What it does | Sources |
+|---|---|---|
+| `core/src/ics_core/dsp.py`, `crossover.py` | Biquads, Linkwitz-Riley crossovers, allpass phase matching | [RBJ], [Linkwitz1976], [Toole2018], [D'Appolito1998] |
+| `topology.py`, `channels.py` | Bass management, channel bed, fold-down | [Toole2018], [ITU-R-BS775], [ITU-R-BS2051], [DolbyAtmosAuto] |
+| `materials.py` | Absorption of interior surfaces, seats, occupants | [Long2014], [Everest2015], [Kuttruff2016], [Beranek2004], [ISO354] |
+| `cabin.py` | Modal model, image sources, reverberation, diffuse tail | [Kuttruff2016], [Morse1968], [AllenBerkley1979], [Eyring1930], [Sabine1922], [Lehmann2008], [Lehmann2010], [Schroeder1996]; related: [COMSOL-Cabin], [Pyroomacoustics] |
+| `measure.py` | Swept-sine measurement, deconvolution, mic arrays around each head | [Farina2000], [Kirkeby1998], [AES-TCAA] |
+| `eqfit.py` | Spatial averaging, variable smoothing, cut-biased parametric EQ | [Elliott1989], [Cecchi2011], [Hatziantoniou2000], [REW-MinPhase], [REW-EQ], [Toole2018], [RBJ], [Farina2002] |
+| `calibrate.py` | Target curve, wiring checks, levels, delays, sub alignment | [Dennis2015], [Olive2013], [Welti2006], [MSO], [TI-TAS6424] |
+| Architecture (`docs/architecture/`) | Bus, module identity, diagnostics, upmix, tuning workflow | [ADI-A2B], [TI-TAS6424], [Klippel], [Logic7], [QuantumLogic], patents below |
+
+## Measurement and deconvolution
+
+- **[Farina2000]** A. Farina, "Simultaneous Measurement of Impulse Response and Distortion with a Swept-Sine Technique," *AES 108th Convention*, Paris, 2000, preprint 5093.
+  - Source of the exponential sine sweep used in `measure.py`.
+- **[Kirkeby1998]** O. Kirkeby, P. A. Nelson, H. Hamada, F. Orduna-Bustamante, "Fast Deconvolution of Multichannel Systems Using Regularization," *IEEE Trans. Speech and Audio Processing* 6(2):189–194, 1998.
+  - Source of the frequency-dependent regularization in `deconvolve()`.
+- **[AES-TCAA]** AES Technical Committee on Automotive Audio, white paper on in-car acoustic measurements, v1.0. *(Details unconfirmed: seen only as a Scribd copy and in GRAS's TechNote that summarizes it: https://www.scribd.com/document/843642380/TC-AA-white-paper-in-car-acoustic-measurements-v1-0-2)*
+  - Inspiration for using several microphone positions around each head instead of a single point.
+- **[Farina2002]** A. Farina, G. Bellini, F. Romagnoli, "Digital Tools for the Equalization of Car Audio Systems" *(exact title unconfirmed)*, *AES 112th Convention*, 2002, paper 5541. https://angelofarina.it/Public/papers/167-AES112DIGItools.PDF
+  - Prior art for in-car correction filters computed from cabin measurements.
+
+## Room and cabin acoustics
+
+- **[Kuttruff2016]** H. Kuttruff, *Room Acoustics*, 6th ed., CRC Press, 2016.
+  - Room modes and modal damping, Sabine and Eyring reverberation, diffuse-field energy and critical distance.
+- **[Morse1968]** P. M. Morse, K. U. Ingard, *Theoretical Acoustics*, McGraw-Hill, 1968.
+  - Normal modes of a rectangular enclosure and the modal sum used in `cabin.py`.
+- **[AllenBerkley1979]** J. B. Allen, D. A. Berkley, "Image Method for Efficiently Simulating Small-Room Acoustics," *J. Acoust. Soc. Am.* 65(4):943–950, 1979.
+  - Image sources with per-wall reflection factors β = √(1−α).
+- **[Eyring1930]** C. F. Eyring, "Reverberation Time in 'Dead' Rooms," *J. Acoust. Soc. Am.* 1(2A):217–241, 1930.
+  - The reverberation formula used, because a car cabin is a highly absorbent ("dead") room.
+- **[Sabine1922]** W. C. Sabine, *Collected Papers on Acoustics*, Harvard University Press, 1922. Background for [Eyring1930].
+- **[Schroeder1996]** M. R. Schroeder, "The 'Schroeder Frequency' Revisited," *J. Acoust. Soc. Am.* 99(5):3240–3241, 1996.
+  - The transition between the modal region and the statistical region, where the two models are cross-faded.
+- **[Lehmann2008]** E. A. Lehmann, A. M. Johansson, "Prediction of Energy Decay in Room Impulse Responses Simulated with an Image-Source Model," *J. Acoust. Soc. Am.* 124(1):269–277, 2008.
+- **[Lehmann2010]** E. A. Lehmann, A. M. Johansson, "Diffuse Reverberation Model for Efficient Image-Source Simulation of Room Impulse Responses," *IEEE Trans. Audio, Speech, and Language Processing* 18(6):1429–1439, 2010.
+  - Both [Lehmann2008] and [Lehmann2010] support combining low-order image sources with a statistical diffuse tail.
+- **[COMSOL-Cabin]** COMSOL, "Car Cabin Acoustics" application model. https://doc.comsol.com/6.3/doc/com.comsol.help.models.aco.car_cabin_acoustics/models.aco.car_cabin_acoustics.pdf
+  - Related work showing how a full finite-element model of a cabin handles the same problem. This code does not use it.
+- **[Pyroomacoustics]** R. Scheibler, E. Bezzam, I. Dokmanić, "Pyroomacoustics: A Python Package for Audio Room Simulation and Array Processing Algorithms," *Proc. IEEE ICASSP*, 2018.
+  - A related open-source image-source simulator. It is not used and none of its code was copied. The cabin model here adds a modal low-frequency region and per-band material absorption that pyroomacoustics' default box model does not focus on.
+
+## Interior materials
+
+The material table is representative, not measured. The values follow the typical magnitudes in these references. No single table was copied.
+
+- **[Long2014]** M. Long, *Architectural Acoustics*, 2nd ed., Academic Press, 2014. Absorption coefficients of glass, carpet, fabrics and hard trims.
+- **[Everest2015]** F. A. Everest, K. C. Pohlmann, *Master Handbook of Acoustics*, 6th ed., McGraw-Hill, 2015. Absorption tables and membrane (panel) absorption at low frequencies, as for thin glass.
+- **[Beranek2004]** L. L. Beranek, *Concert Halls and Opera Houses: Music, Acoustics, and Architecture*, 2nd ed., Springer, 2004. Treats seats and occupants as absorbing objects (absorption area per seat or person), applied here to car seats and passengers.
+- **[ISO354]** ISO 354:2003, *Acoustics — Measurement of sound absorption in a reverberation room*. The method suppliers use to measure absorption; use it to replace the representative values.
+
+## Filters, crossovers and equalization
+
+- **[RBJ]** R. Bristow-Johnson, "Cookbook Formulae for Audio EQ Biquad Filter Coefficients," published as the W3C *Audio EQ Cookbook* note. https://www.w3.org/TR/audio-eq-cookbook/
+  - Source of the peaking, shelving, low-pass, high-pass and allpass biquads in `dsp.py`.
+- **[Linkwitz1976]** S. H. Linkwitz, "Active Crossover Networks for Noncoincident Drivers," *J. Audio Eng. Soc.* 24(1):2–8, 1976. See also https://www.linkwitzlab.com/filters.htm
+  - Linkwitz-Riley LR4/LR8 alignments, and the fact that the LP+HP sum is an allpass, which the code uses for phase matching.
+- **[D'Appolito1998]** J. D'Appolito, *Testing Loudspeakers*, Audio Amateur Press, 1998. Crossover placement relative to driver bandwidth and acoustic offsets.
+- **[Elliott1989]** S. J. Elliott, P. A. Nelson, "Multiple-Point Equalization in a Room Using Adaptive Digital Filters," *J. Audio Eng. Soc.* 37(11):899–907, 1989. https://www.aes.org/e-lib/browse.cfm?elib=6063
+  - Equalizing over several points, in a room the size of a car interior, avoids the damage single-point EQ does elsewhere. This is the basis for the spatial averaging in `eqfit.py`.
+- **[Cecchi2011]** S. Cecchi, L. Palestini, P. Peretti, L. Romoli, F. Piazza, A. Carini, "Evaluation of a Multipoint Equalization System Based on Impulse Response Prototype Extraction," *J. Audio Eng. Soc.* 59(3):110–123, 2011. https://aes2.org/publications/elibrary-page/?id=15779 *(issue number unconfirmed)*
+- **[Hatziantoniou2000]** P. D. Hatziantoniou, J. N. Mourjopoulos, "Generalized Fractional-Octave Smoothing of Audio and Acoustic Responses," *J. Audio Eng. Soc.* 48(4):259–280, 2000.
+  - Frequency-dependent smoothing; here, 1/12 octave in the modal region, widening to 1/3 octave at high frequencies.
+- **[REW-MinPhase]** J. Mulcahy, Room EQ Wizard documentation, "Minimum Phase." https://www.roomeqwizard.com/help/help/html/minimumphase.html
+  - Explains why narrow, position-dependent dips must not be boosted. This is the cut-biased rule in `fit_peq()`.
+- **[REW-EQ]** Room EQ Wizard documentation, "EQ Window" and "Equaliser preferences." https://www.roomeqwizard.com/help/help/html/eqwindow.html
+  - Inspiration for the "match response to target" workflow and boost limits. No REW code is used.
+- **[Toole2018]** F. E. Toole, *Sound Reproduction: The Acoustics and Psychoacoustics of Loudspeakers and Rooms*, 3rd ed., Routledge, 2018.
+  - EQ is effective at low frequencies, while above the transition region a better loudspeaker is needed. It also covers bass management and why a loudspeaker should be flat before installation.
+
+## Target curves and bass optimization
+
+- **[Dennis2015]** Dennis (Nissan), in-vehicle listener preference study for bass, treble and fade, *AES 139th Convention*, 2015, paper 9393. https://www.aes.org/e-lib/browse.cfm?elib=17950 *(details unconfirmed: authorship and title seen only in search summaries; full text is paywalled)*
+  - Listeners preferred about +13 dB bass and −2 dB treble relative to flat. The default `TargetCurve` sits below this (+8 dB) and is meant to be set by listening tests.
+- **[Olive2013]** S. E. Olive, T. Welti, E. McMullin, "Listener Preferences for In-Room Loudspeaker and Headphone Target Responses," *AES 135th Convention*, 2013, paper 8994. https://aes.org/publications/elibrary-page/?id=17042
+- **[Welti2006]** T. Welti, A. Devantier, "Low-Frequency Optimization Using Multiple Subwoofers," *J. Audio Eng. Soc.* 54(5):347–364, 2006.
+  - Optimizing bass across several seats, not one; the basis of the multi-seat subwoofer delay and polarity search.
+- **[MSO]** A. C. (Andy C.), *Multi-Sub Optimizer* (software). https://www.andyc.diy-audio-engineering.org/mso/html/ *(URL unconfirmed; described in our research from user forums such as https://www.avforums.com/threads/multi-sub-optimizer-eq-for-multiple-subs.2221963/)*
+  - Inspiration for jointly optimizing delay and polarity of bass sources over several listening positions.
+
+## Channel layouts and upmixing (architecture)
+
+- **[ITU-R-BS775]** ITU-R BS.775, *Multichannel stereophonic sound system with and without accompanying picture*. 5.1 layout and downmix practice.
+- **[ITU-R-BS2051]** ITU-R BS.2051, *Advanced sound system for programme production*. Layouts with height channels.
+- **[DolbyAtmosAuto]** Dolby, "Dolby Atmos for cars." https://www.dolby.com/en-gb/dolby-atmos-for-cars/
+- **[Logic7]** US 5,796,844 (Lexicon/Harman Logic7 matrix decoding). https://uspto.report/patent/grant/5796844
+- **[QuantumLogic]** HARMAN, "How Lexicon QuantumLogic Immersion works." https://harman.helpjuice.com/en_US/how-lexicon-quantumlogic-immersion-works
+
+## Hardware, bus and diagnostics (architecture)
+
+- **[ADI-A2B]** Analog Devices, A2B transceivers AD2432W (https://www.analog.com/en/products/AD2432W) and ADAA2456 (https://www.analog.com/en/products/ADAA2456.html); "A2B and Ethernet in Automotive Applications" (technical article).
+  - Basis for the daisy-chained speaker bus and per-node discovery in the architecture.
+- **[TI-TAS6424]** Texas Instruments, TAS6424-Q1 automotive class-D amplifier datasheet (DC/AC load diagnostics, https://ti.com/document-viewer/TAS6424R-Q1/datasheet/GUID-47894922-28D0-4B4E-9585-AB07392DD52F), and application note SLOA282 (https://ti.com/lit/pdf/sloa282).
+  - Inspiration for the open, short and missing-speaker checks complementing the acoustic checks in `calibrate.py`.
+- **[Klippel]** Klippel GmbH, Near-Field Scanner (NFS) and LSI3 large-signal identification documentation. https://www.klippel.de/products/rd-system/modules/nfs-near-field-scanner.html, https://docs.klippel.de/db-lab/transducer-parameter-identification/lsi3/lsi3.html
+  - How driver data for module descriptors (band, sensitivity, excursion limits) would be produced in production.
+
+## Patents studied (architecture background only)
+
+These patents were read to understand how OEM systems approach in-car equalization, upmixing and sound zones. Nothing in this repository implements a patented claim on purpose. Have patents checked by a professional before commercial use.
+
+- US 5,617,480: DSP-based vehicle equalization design system. https://patents.google.com/patent/US5617480
+- US 5,796,844: Logic7 matrix decoder. See [Logic7].
+- US 7,561,706 (Bose): https://patents.google.com/patent/US7561706B2/en
+- US 8,620,006: https://patents.google.com/patent/US8620006
+- US 6,859,538: https://patents.google.com/patent/US6859538
+- US 9,961,465: https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/9961465
+- US 9,743,180: https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/9743180
+
+## In-repository research
+
+- [research/car-audio-tuning-and-speaker-eq.md](research/car-audio-tuning-and-speaker-eq.md): the main report on loudspeaker EQ and how OEMs tune car audio.
+- [research/notes/](research/notes/): detailed notes on speaker EQ fundamentals, the OEM tuning workflow, tools and auto-tuning, upmixing and sound zones.
+- [speaker-frequency-ranges.md](speaker-frequency-ranges.md): which speaker covers which band.
