@@ -30,7 +30,7 @@ On the example sedan, the calibrated tune halves the deviation from the target c
 - A real-time DSP engine runs the compiled graph, with click-free cross-fades and a protection check on every change.
 - **ICS Studio**, a headphone app, lets you listen from any seat through a binaural simulation of the cabin. It has two windows: Control (seats, A/B/C tunes, modules, tuning bench with a draggable EQ) and Monitor (live analyzer, per-seat responses, filter curves, spatial maps, meters).
 - Modules can be plugged into any slot, including free mounting points that are located acoustically.
-- `ics-core verify` runs a 48-check scorecard (engine, acoustics, tuning, system) and writes `out/verification.md`.
+- `ics-core verify` runs a 50-check scorecard (engine, acoustics, tuning, system) and writes `out/verification.md`.
 
 **Phase 1.5 (product DSP basics)** is complete.
 - **Gain staging:** the input is scaled so the loudest path through any tune just reaches full scale.
@@ -55,10 +55,12 @@ On the example sedan, the calibrated tune halves the deviation from the target c
 - **Robustness:** the tune is re-checked with listeners moved and passengers added; it stays better than the default everywhere.
 - **C++ DSP core** (`core/native/`): runs the tune in 32-bit float or SigmaDSP-style 8.24 / 5.23 fixed point, in 32–64-sample blocks, with error feedback for low-frequency filters. You can listen to just its rounding error.
 
-**Version 2 (branch `v2`; `v1.0` is the tag for everything above)** adds three things before any hardware:
+**Version 2 (branch `v2`; `v1.0` is the tag for everything above)** adds five things before any hardware:
 - **Stereo imaging per seat:** predicts where the singer appears from each seat (time and level cues at the ears, checked against published localization data), centres it per seat with delay and level, and runs a "where is the voice?" listening test that compares your ears with the prediction.
 - **Bass from small speakers:** a dynamic bass EQ that cuts only the bass when a cone nears its limit (voice pumping 5.7 → 0.8 dB), and virtual bass (harmonics of notes the speakers can't play) on installs with no subwoofer.
 - **Real measurements:** `ics-core measure` runs the sweep chain through a real sound card and microphone, with a timing reference, noise floor, distortion, linearity and repeatability checks, and microphone calibration files. Tested on a laptop's own speakers and microphone.
+- **Personal sound zones:** every speaker driven as an array, so one seat hears the music and the others much less (15.8 dB contrast with heads moved, against 6.9 dB from the seat's own speakers alone). Also two programmes at once and a volume per front seat.
+- **Road-noise cancellation:** accelerometers on the suspension, adaptive filters, anti-noise from the woofers; simulated for the car (3.5 dB quieter at the front seats in 40–200 Hz, with the limits it runs into) and applied to the driving noise you hear.
 
 **Next:** Phase 2, the self-identifying module bus. It needs an A2B evaluation kit and prototype modules, so it waits for hardware.
 

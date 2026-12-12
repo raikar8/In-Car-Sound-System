@@ -139,6 +139,8 @@ flowchart TB
         RB[robustness.py<br/>tune under moved heads, passengers]
         IM[imaging.py<br/>image direction per seat, centring]
         FD[fieldmeasure.py<br/>real sweeps: timing ref, SNR, THD,<br/>linearity, mic calibration]
+        ZN[zones.py<br/>personal sound zones:<br/>pressure-matching FIR filters]
+        AC[anc.py<br/>road-noise cancellation:<br/>accelerometers, FxLMS, limits]
         MT[manual.py<br/>tuning bench edits]
         H[hub.py<br/>orchestrates, caches, re-solves on change]
     end
@@ -173,13 +175,15 @@ flowchart TB
     C --> IM --> MT
     FD -. MeasurementSet .-> C
     BX --> RU
+    C --> ZN --> P
+    AC -. reduction at the ears .-> LC
     P --> DY --> RU --> AU --> IO
     LC --> RU & AU
     LT --> RU
     RU --> AY
     G --> AY & FM
     H & RU & AY & FM --> SV --> CW & MW
-    EV -. checks .-> P & C & M & L & AY & FM & IM & FD
+    EV -. checks .-> P & C & M & L & AY & FM & IM & FD & ZN & AC
 ```
 
 | Layer | Tested by |
@@ -195,4 +199,6 @@ flowchart TB
 | Stereo imaging | `tests/test_imaging.py`, `test_app_api.py`; scorecard: image-model, image-centre |
 | Small-speaker bass | `tests/test_bassext.py`, `test_dynamics_listening.py`; scorecard: dynamic-bass, virtual-bass |
 | Real measurement | `tests/test_fieldmeasure.py`; scorecard: field-measure |
+| Personal sound zones | `tests/test_zones.py`, `test_app_api.py`; scorecard: sound-zones |
+| Road-noise cancellation | `tests/test_anc.py`, `test_app_api.py`; scorecard: road-anc |
 | App API | `tests/test_app_api.py` |

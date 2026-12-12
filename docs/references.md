@@ -31,6 +31,8 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 | `manual.py`, `engine/processor.py` | Manual tuning layer, protection rule (filter shape, not level) | [Toole2018], [Klippel], [RBJ] |
 | `engine/dynamics.py` | Gain staging, dynamic bass EQ, look-ahead peak limiter, excursion (closed-box) and thermal protection | [Small1973], [Klippel], [Giannoulis2012], [LarsenAarts2004] |
 | `engine/bassext.py` | Virtual bass: harmonics of notes the speakers cannot play (missing fundamental) | [LarsenAarts2002], [LarsenAarts2004] |
+| `zones.py` | Personal sound zones: regularized pressure matching, contrast and robustness, FIR filters in the graph | [Cheer2013], [Elliott2012], [Druyvesteyn1997] |
+| `anc.py` | Road-noise cancellation: accelerometer references, multichannel filtered-x LMS, coherence and causality limits, stability | [Elliott2001], [Elliott2000], [Kuo1996], [Sutton1994], [Oh2002], [Morgan1980], [Bendat2010], [Widrow1985], [Oppenheim2010] |
 | `loudness.py`, `listening.py` | Level-matched comparisons, blind preference and ABX tests | [ITU-R-BS1770], [Toole2018], [ITU-R-BS1116], [Clark1982] |
 | `evals/` | Sound-engineering scorecard: reverberation, cues, crossovers, safety | [ISO3382], [Schroeder1965], [Linkwitz1976], [Woodworth1938] |
 | `hrtf.py` | Measured heads from SOFA files, diffuse-field equalization, nearest-direction lookup | [AES69], [Armstrong2018], [Algazi2001], [Moller1992], [Blauert1997] |
@@ -147,6 +149,30 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
   - Virtual bass: a nonlinear device makes harmonics of the band a small speaker cannot play, and the ear hears the missing fundamental.
 - **[LarsenAarts2004]** E. Larsen, R. M. Aarts, *Audio Bandwidth Extension: Application of Psychoacoustics, Signal Processing and Loudspeaker Design*, Wiley, 2004.
   - Low-frequency bandwidth extension and its interaction with loudspeaker excursion limits.
+- **[Cheer2013]** J. Cheer, S. J. Elliott, M. F. Simón Gálvez, "Design and implementation of a car cabin personal audio system," *J. Audio Eng. Soc.* 61(6):412–424, 2013. *(details unconfirmed: pages)*
+  - Sound zones in a real car cabin with the car's own and added speakers: acoustic contrast and pressure matching compared, and why the low band is limited.
+- **[Elliott2012]** S. J. Elliott, J. Cheer, J.-W. Choi, Y. Kim, "Robustness and regularization of personal audio systems," *IEEE Trans. Audio, Speech, Lang. Process.* 20(7):2123–2133, 2012.
+  - Regularization (array effort) as the price of robustness: unregularized zones collapse when the plant changes slightly.
+- **[Druyvesteyn1997]** W. F. Druyvesteyn, J. Garas, "Personal sound," *J. Audio Eng. Soc.* 45(9):685–701, 1997.
+  - The first personal-sound systems; nearby (headrest) sources as the natural high-frequency zone.
+- **[Elliott2001]** S. J. Elliott, *Signal Processing for Active Control*, Academic Press, 2001.
+  - Multichannel feedforward control, filtered-x LMS and its convergence (eigenvalues of the secondary-path matrix), causality, the zone of quiet, road-noise control.
+- **[Elliott2000]** S. J. Elliott, "Optimal controllers and adaptive controllers for multichannel feedforward control of stochastic disturbances," *IEEE Trans. Signal Process.* 48(4):1053–1060, 2000. *(details unconfirmed: pages)*
+  - Why plain FxLMS converges slowly with coloured plants and references, and preconditioning (whitening the references, inverting the minimum-phase part of the plant) to fix it.
+- **[Kuo1996]** S. M. Kuo, D. R. Morgan, *Active Noise Control Systems: Algorithms and DSP Implementations*, Wiley, 1996.
+  - FxLMS and its practical variants (block and frequency-domain updates, leakage, secondary-path modelling).
+- **[Sutton1994]** T. J. Sutton, S. J. Elliott, A. M. McDonald, T. J. Saunders, "Active control of road noise inside vehicles," *Noise Control Eng. J.* 42(4):137–147, 1994. *(details unconfirmed)*
+  - Road-noise control with accelerometer references on the suspension and loudspeakers in the cabin; reductions of a few dB broadband, limited by reference coherence.
+- **[Oh2002]** S.-H. Oh, H.-S. Kim, Y. Park, "Active control of road booming noise in automotive interiors," *J. Acoust. Soc. Am.* 111(1):180–188, 2002. *(details unconfirmed)*
+  - Road booming noise, reference selection by multiple coherence.
+- **[Morgan1980]** D. R. Morgan, "An analysis of multiple correlation cancellation loops with a filter in the auxiliary path," *IEEE Trans. Acoust., Speech, Signal Process.* 28(4):454–467, 1980.
+  - The origin of the filtered-x structure and the 90-degree phase-error condition for convergence.
+- **[Bendat2010]** J. S. Bendat, A. G. Piersol, *Random Data: Analysis and Measurement Procedures*, 4th ed., Wiley, 2010.
+  - Multiple coherence, and the bound it puts on how much of a signal any linear filter of the references can predict.
+- **[Widrow1985]** B. Widrow, S. D. Stearns, *Adaptive Signal Processing*, Prentice-Hall, 1985.
+  - LMS convergence, eigenvalue spread and misadjustment (the noise left in the weights grows with the step size).
+- **[Oppenheim2010]** A. V. Oppenheim, R. W. Schafer, *Discrete-Time Signal Processing*, 3rd ed., Pearson, 2010.
+  - Minimum-phase filters from a magnitude response (homomorphic / cepstral method).
 - **[Giannoulis2012]** D. Giannoulis, M. Massberg, J. D. Reiss, "Digital dynamic range compressor design: a tutorial and analysis," *J. Audio Eng. Soc.* 60(6):399–408, 2012.
   - Gain-computer, attack/release and look-ahead structure of the per-speaker limiter.
 

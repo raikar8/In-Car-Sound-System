@@ -276,7 +276,7 @@ class Engine:
         problems = check_protection(graph)
         if problems:
             raise GraphError("graph refused by module protection:\n  " + "\n  ".join(problems))
-        if self.arithmetic == "python":
+        if self.arithmetic == "python" or graph.get("zones"):       # zone graphs: FIRs on edges, Python core
             proc = GraphProcessor(graph, preset)
         else:
             from .native import NativeProcessor

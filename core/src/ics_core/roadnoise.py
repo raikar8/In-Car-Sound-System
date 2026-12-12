@@ -160,6 +160,7 @@ class RoadNoise:
         self.speed_kmh = 0.0
         self.cabin = "typical"
         self.enabled = False
+        self._anc: np.ndarray | None = None          # structure-borne part with road-noise cancellation on
 
     def set(self, *, speed_kmh: float | None = None, cabin: str | None = None, enabled: bool | None = None) -> None:
         with self._lock:
@@ -179,6 +180,24 @@ class RoadNoise:
                     db = self._cal0 + CABINS[self.cabin] + SPEED_EXPONENT[k] * np.log10(v / REF_SPEED)
                     self._target[k] = 10 ** (db / 20)
 
+    def set_anc(self, reduction_db: np.ndarray | None) -> None:
+        """Road-noise cancellation: reduction_db (2, len(BANDS)), dB per third octave at the left and
+        right ear (anc.ear_curves), applied to the structure-borne source only: the accelerometers do
+        not see airborne tyre noise or wind, so nothing cancels those. None: off."""
+        if reduction_db is None:
+            with self._lock:
+                self._anc = None
+            return
+        loop = self.loops["road"]
+        f = np.fft.rfftfreq(self.n, 1 / self.fs)
+        lf = np.log2(np.clip(f, BANDS[0], BANDS[-1]))
+        out = np.empty_like(loop)
+        for e in range(2):
+            g = 10 ** (-np.interp(lf, np.log2(BANDS), np.asarray(reduction_db[e], dtype=float)) / 20)
+            out[e] = np.fft.irfft(np.fft.rfft(loop[e]) * g, self.n)       # the loop is periodic: exact
+        with self._lock:
+            self._anc = out.astype(np.float32)
+
     @property
     def active(self) -> bool:
         return any(g > 0 for g in self._gain.values()) or any(g > 0 for g in self._target.values())
@@ -187,6 +206,7 @@ class RoadNoise:
         """Next n samples (2, n) in dBFS scale."""
         with self._lock:
             target = dict(self._target)
+            anc = self._anc
         idx = (self._pos + np.arange(n)) % self.n
         self._pos = (self._pos + n) % self.n
         out = np.zeros((2, n))
@@ -199,5 +219,6 @@ class RoadNoise:
             self._gain[k] = g1
             if g0 == 0 and g1 == 0:
                 continue
-            out += loop[:, idx] * np.linspace(g0, g1, n, endpoint=False)
+            src = anc if (k == "road" and anc is not None) else loop
+            out += src[:, idx] * np.linspace(g0, g1, n, endpoint=False)
         return out

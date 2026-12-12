@@ -36,6 +36,8 @@ Every method is cited in [`docs/references.md`](../docs/references.md); docstrin
 | `manual.py` | Tuning bench layer: your PEQ, trims, delays, polarity and crossover moves on top of a base tune |
 | `engine/` | Real-time engine: graph processor and protection check, sources, cross-fades, meters, headphone auralizer, audio device or virtual clock |
 | `engine/dynamics.py` | Gain staging (worst-path headroom), dynamic bass EQ, per-speaker look-ahead peak and excursion limiter, thermal budget |
+| `zones.py` | Personal sound zones: pressure-matching filter design, contrast at moved heads, zone graphs with FIR edges, a second programme |
+| `anc.py` | Road-noise cancellation: accelerometer references, cabin primary and secondary paths, multichannel FxLMS at 2 kHz, coherence / Wiener / causal limits, stability |
 | `engine/bassext.py` | Virtual bass: 2nd–4th harmonics of notes below the speakers' limit, only on channels nothing plays low |
 | `engine/native.py`, `../native/ics_dsp.cpp` | C++ graph core (C ABI, ctypes): float64 reference, float32, fixed 8.24 / 5.23 with and without error feedback; precision and timing reports |
 | `engine/fastfilt.py` | Low-overhead biquad filtering for the audio thread (SciPy's kernel, self-checked against `sosfilt`) |
@@ -146,7 +148,7 @@ Writes `../out/measure/measurement.md`, `.json` and `.png`: the checks (level, S
 ### Verify
 
 ```powershell
-uv run ics-core verify            # all 48 checks, about 10 minutes (3 skip without the downloaded data)
+uv run ics-core verify            # all 50 checks, about 11 minutes (3 skip without the downloaded data)
 uv run ics-core verify --quick    # skip the slow ones
 ```
 

@@ -45,6 +45,8 @@ function render() {
   renderProgram();
   renderDsp();
   renderImaging();
+  renderZones();
+  renderAnc();
 }
 
 function seg(container, items, current, onPick) {
@@ -680,32 +682,42 @@ let condTimer = null;
 const later = (cmd) => { clearTimeout(condTimer); condTimer = setTimeout(() => send(cmd), 120); };
 
 // Small log-frequency plot: lines = [{ vals, color, width, dash, label }], freqs shared or per line.
-function condPlot(lines, { lo = -12, hi = 12, ticks = [-12, -6, 0, 6, 12], unit = "dB" } = {}) {
+function condPlot(lines, { lo = -12, hi = 12, ticks = [-12, -6, 0, 6, 12], unit = "dB", fLo = 20, fHi = 20000, xticks = [50, 200, 1000, 5000] } = {}) {
   const node = svg("svg", { class: "cond-plot", role: "img" });
   requestAnimationFrame(() => {
-    const W = node.clientWidth || 300, H = node.clientHeight || 140, L = 30, R = 6, T = 20, B = 18;
+    const W = node.clientWidth || 300, L = 30, R = 6, B = 18;
+    // Legend first: it wraps onto as many rows as the width needs, and the plot starts below it.
+    const items = [];
+    let lx0 = L + 34 + (unit.length > 2 ? 22 : 0), row = 0;
+    for (const ln of lines) {
+      if (!ln.vals || !ln.label) continue;
+      const w = 22 + ln.label.length * 5.6;
+      if (lx0 + w > W - R && lx0 > L + 40) { row += 1; lx0 = L; }
+      items.push({ ln, x: lx0, y: 7 + 12 * row });
+      lx0 += w;
+    }
+    const T = 20 + 12 * row, H = (node.clientHeight || 140) + 12 * row;
+    node.style.height = `${H}px`;
     node.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const pw = W - L - R, ph = H - T - B;
-    const x = (f) => L + (Math.log10(Math.max(20, Math.min(20000, f)) / 20) / 3) * pw;
+    const x = (f) => L + (Math.log10(Math.max(fLo, Math.min(fHi, f)) / fLo) / Math.log10(fHi / fLo)) * pw;
     const y = (v) => T + ((hi - Math.max(lo, Math.min(hi, v))) / (hi - lo)) * ph;
     const axis = svg("g", { class: "axis" }, node);
     for (const t of ticks) {
       svg("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: t === 0 && lo < 0 ? "baseline" : "gridline" }, axis);
       svg("text", { x: L - 4, y: y(t) + 3, "text-anchor": "end", text: `${t > 0 && lo < 0 ? "+" : ""}${t}` }, axis);
     }
-    for (const t of [50, 200, 1000, 5000]) svg("text", { x: x(t), y: H - 4, "text-anchor": "middle", text: t >= 1000 ? `${t / 1000}k` : `${t}` }, axis);
+    for (const t of xticks) svg("text", { x: x(t), y: H - 4, "text-anchor": "middle", text: t >= 1000 ? `${t / 1000}k` : `${t}` }, axis);
     svg("text", { x: W - R, y: H - 4, "text-anchor": "end", text: "Hz" }, axis);
     svg("text", { x: 2, y: 10, text: unit }, axis);
-    let lx = L + 34 + (unit.length > 2 ? 22 : 0);
     for (const ln of lines) {
       if (!ln.vals) continue;
       const d = ln.vals.map((v, i) => `${i ? "L" : "M"}${x(ln.freqs[i]).toFixed(1)},${y(v).toFixed(1)}`).join("");
       svg("path", { d, fill: "none", stroke: ln.color, "stroke-width": ln.width || 2, "stroke-dasharray": ln.dash || null, "stroke-linejoin": "round" }, node);
-      if (ln.label) {
-        svg("line", { x1: lx, x2: lx + 12, y1: 7, y2: 7, stroke: ln.color, "stroke-width": 2, "stroke-dasharray": ln.dash || null }, node);
-        const t = svg("text", { x: lx + 15, y: 10, class: "legend", text: ln.label }, node);
-        lx += 22 + (t.getComputedTextLength ? t.getComputedTextLength() : ln.label.length * 5.5);
-      }
+    }
+    for (const it of items) {
+      svg("line", { x1: it.x, x2: it.x + 12, y1: it.y, y2: it.y, stroke: it.ln.color, "stroke-width": 2, "stroke-dasharray": it.ln.dash || null }, node);
+      svg("text", { x: it.x + 15, y: it.y + 3, class: "legend", text: it.ln.label }, node);
     }
   });
   return node;
@@ -1088,6 +1100,139 @@ function imageDial(seat, row, modes) {
   s.append(svg("text", { x: 4, y: H - 4, fill: "var(--text-secondary)", "font-size": 10, text: "L" }));
   s.append(svg("text", { x: W - 10, y: H - 4, fill: "var(--text-secondary)", "font-size": 10, text: "R" }));
   return el("figure", { class: "img-dial" }, s, el("figcaption", { text: SEAT_SHORT[seat] || seat }));
+}
+
+// ---- road-noise cancellation ------------------------------------------------------------------------
+function renderAnc() {
+  const box = clear($("ancBox"));
+  const A = S.anc;
+  if (!A) return;
+  const busy = !!S.busy;
+  const drive = S.listening && S.listening.drive;
+  const hearing = drive && drive.noise && drive.speedKmh > 0;
+
+  const c = el("div", {}, el("h3", { text: "Cancel road noise" }));
+  c.append(el("button", { type: "button", class: "toggle", "aria-pressed": String(A.on), disabled: busy ? "" : null,
+    text: A.on ? "On" : "Off", onclick: () => send({ action: "anc", on: !A.on }) }));
+  c.append(el("p", { class: "why", text: !A.on ? "Off: the road noise plays as it is."
+    : !A.ready ? (busy ? "Simulating the controller (about 30 s)…" : "Not simulated yet.")
+    : hearing ? `On at the ${SEAT_SHORT[A.seat] || A.seat}'s ears: the rumble below ~250 Hz is reduced as the simulated controller reduces it there.`
+    : "On, but there is no road noise to cancel: set a speed and turn driving noise on under Listening conditions." }));
+  if (A.laeq) {
+    c.append(el("p", { class: "cond-fact", text: `Road noise here: ${A.laeq.off} → ${A.laeq.on} dB(A), ${A.laeq.linOff} → ${A.laeq.linOn} dB unweighted` }));
+    c.append(el("p", { class: "why", text: "A-weighting discounts low frequencies, so cancellation of rumble shows far more in the unweighted level, and in how tiring a long drive is, than in dB(A)." }));
+  }
+  c.append(el("p", { class: "why", text: "Accelerometers on the suspension hear the tyre vibration a few milliseconds before its sound reaches the cabin. Adaptive filters turn that into anti-noise from the woofers and subwoofer, and microphones in the headliner tell the filters how well it works. Wind and airborne tyre noise are not seen by the accelerometers and stay." }));
+  box.append(c);
+
+  const r = el("div", {}, el("h3", { text: "How much quieter, and the limits" }));
+  const R = A.report;
+  if (!R) {
+    r.append(el("p", { class: "why", text: "Turn it on to simulate it for this car." }));
+  } else {
+    const st = R.seats[A.seat] || Object.values(R.seats)[0];
+    const fr = R.bands;
+    const earMean = st.ears[0].map((v, i) => (v == null || st.ears[1][i] == null ? null : -10 * Math.log10((10 ** (-v / 10) + 10 ** (-st.ears[1][i] / 10)) / 2)));
+    const clean = (a) => a && a.map((v) => (v == null ? 0 : v));
+    r.append(condPlot([
+      { vals: clean(st.bound), freqs: fr, color: "var(--text-secondary)", width: 1.2, dash: "1 3", label: "Coherence bound" },
+      { vals: clean(st.wienerMic), freqs: fr, color: "var(--text-secondary)", width: 1.4, dash: "5 3", label: "Non-causal ideal" },
+      { vals: clean(st.causalMic), freqs: fr, color: "var(--series-3)", width: 1.6, label: "Best causal" },
+      { vals: clean(st.mic), freqs: fr, color: "var(--series-1)", width: 2, label: "At the mic" },
+      { vals: clean(earMean), freqs: fr, color: "var(--series-2)", width: 2, label: "At the ears" },
+    ], { lo: -6, hi: 20, ticks: [-5, 0, 5, 10, 15, 20], unit: "dB quieter", fLo: 20, fHi: 500, xticks: [31.5, 63, 125, 250] }));
+    const t = el("table", { class: "mini" });
+    t.append(el("tr", {}, el("th", { text: `${R.band[0]}–${R.band[1]} Hz` }), el("th", { text: "Mic" }), el("th", { text: "Ears L / R" }),
+      el("th", { text: "Best causal" })));
+    for (const [seat, v] of Object.entries(R.seats)) {
+      t.append(el("tr", {}, el("td", { text: SEAT_SHORT[seat] || seat }), el("td", { text: `${v.micDb} dB` }),
+        el("td", { text: `${v.earsDb[0]} / ${v.earsDb[1]}` }), el("td", { text: v.causalMicDb == null ? "—" : `${v.causalMicDb} dB` })));
+    }
+    const ph = R.stabilityPhase;
+    r.append(el("div", { class: "table-scroll" }, t), el("p", { class: "why", text:
+      `${R.references} accelerometer channels (a triaxial sensor per wheel), ${R.speakers.length} speakers (${R.speakers.join(", ")}), ${R.errorMics} headliner microphones; ` +
+      `controller at ${R.fs} Hz with ${R.taps}-tap filters, adapted for ${R.curveDb.length / 2} s (residual ${R.convergedDb} dB at the microphones, all frequencies). ` +
+      `Time budget: the vibration reaches the accelerometers ${R.lead.primaryMs} ms ahead of the microphones' noise; the anti-noise needs ${R.lead.secondaryMs} ms ` +
+      `(${R.lead.latencyMs} ms of it converters and processing), a ${R.lead.marginMs} ms margin. ` +
+      `Above ~250 Hz the ears, 40 cm below the microphones, can get louder: the quiet zone around a microphone shrinks with the wavelength. ` +
+      `Stability: with the secondary path measured with only the driver aboard the margin is ${R.stability}; a phase error of 60° keeps it ${ph["60"]}, 95° turns it negative (${ph["95"]}): the 90° rule of filtered-x LMS.` }));
+  }
+  box.append(r);
+}
+
+// ---- personal sound zones ---------------------------------------------------------------------------
+function renderZones() {
+  const box = clear($("zoneBox"));
+  const Z = S.zones;
+  if (!Z) return;
+  const busy = !!S.busy;
+  const front = Z.seats.includes("driver") && Z.seats.includes("passenger");
+
+  // 1. Mode
+  const m = el("div", {}, el("h3", { text: "Zone mode" }));
+  const ms = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Zone mode" });
+  const modes = [{ value: "off", label: "Off" }, { value: "seat", label: "One seat" }];
+  if (front) modes.push({ value: "split", label: "Two programmes" }, { value: "volumes", label: "Seat volumes" });
+  seg(ms, modes, Z.mode, (v) => { if (v !== Z.mode) send({ action: "zones", mode: v }); });
+  ms.querySelectorAll("button").forEach((b) => { if (busy) b.disabled = true; });
+  m.append(ms);
+  if (Z.mode === "seat") {
+    const ss = el("div", { class: "seg small", role: "radiogroup", "aria-label": "Bright seat" });
+    seg(ss, Z.seats.map((s) => ({ value: s, label: SEAT_SHORT[s] || s })), Z.seat, (v) => send({ action: "zones", seat: v }));
+    m.append(el("p", { class: "why", text: "The seat that hears the music:" }), ss);
+  }
+  if (Z.mode === "volumes") {
+    for (const s of ["driver", "passenger"]) {
+      const r = el("input", { type: "range", min: -30, max: 0, step: 1, value: Z.levels[s], "aria-label": `${SEAT_SHORT[s]} level` });
+      r.addEventListener("change", () => send({ action: "zones", levels: { [s]: +r.value } }));
+      m.append(param(SEAT_SHORT[s], r, el("span", { class: "num", style: "white-space:nowrap", text: `${Z.levels[s]} dB` })));
+    }
+  }
+  const what = {
+    off: "Off: the normal tune plays to every seat.",
+    seat: `The ${SEAT_SHORT[Z.seat] || Z.seat} hears the programme (summed to mono); every other seat is a dark zone. Listen from another seat to hear how much quieter it is.`,
+    split: "The driver hears the programme; the passenger hears a different one (a voice). Each zone's filters keep its sound away from the other seat. Switch the listening seat between driver and passenger.",
+    volumes: "The same programme, at its own level for each front seat. Two zones are added together, one per seat.",
+  }[Z.mode];
+  m.append(el("p", { class: "why", text: what }));
+  if (Z.mode !== "off") {
+    m.append(el("p", { class: "why", text: Z.playing
+      ? `Playing. Subwoofers are silent in zone mode: below ${Z.controlHz[0]} Hz the whole cabin moves as one pressure chamber, so bass reaches every seat whatever the filters do. Zone filters add ${Z.modelDelayMs} ms of latency.`
+      : (busy ? "Designing the filters…" : "Filters not designed yet.") }));
+  }
+  box.append(m);
+
+  // 2. How well it works
+  const r = el("div", {}, el("h3", { text: "Acoustic contrast" }));
+  r.append(el("button", { type: "button", text: Z.report ? "Measure again" : "Measure the contrast",
+    disabled: busy || !Z.ready.includes(Z.seat) ? "" : null, onclick: () => send({ action: "zonesReport" }) }));
+  const R = Z.report;
+  if (!R) {
+    r.append(el("p", { class: "why", text: Z.ready.includes(Z.seat)
+      ? "Contrast is the sound energy at the bright seat over the energy at the dark seats, per third octave. Measured at the design microphones and at ears of heads moved the way passengers move."
+      : "Turn a zone on first (One seat): its filters are designed then." }));
+  } else {
+    const fr = R.bands;
+    r.append(condPlot([
+      { vals: R.tune, freqs: fr, color: "var(--text-secondary)", width: 1.5, dash: "1 3", label: "No zone" },
+      { vals: R.ownOnly, freqs: fr, color: "var(--series-2)", width: 1.5, label: "Own speakers" },
+      { vals: R.movedOwn, freqs: fr, color: "var(--series-2)", width: 1.2, dash: "4 3" },
+      { vals: R.zone, freqs: fr, color: "var(--series-1)", width: 2, label: "Zone filters" },
+      { vals: R.movedZone, freqs: fr, color: "var(--series-1)", width: 1.6, dash: "4 3" },
+    ], { lo: -10, hi: 40, ticks: [-10, 0, 10, 20, 30, 40], unit: "dB contrast" }));
+    const s = R.summary;
+    const t = el("table", { class: "mini" });
+    t.append(el("tr", {}, el("th", { text: `${s.band[0]}–${s.band[1]} Hz` }), el("th", { text: "Design mics" }), el("th", { text: "Heads moved" })));
+    t.append(el("tr", {}, el("td", { text: "Zone filters" }), el("td", { text: `${s.zone} dB` }), el("td", { text: `${s.movedZone} dB (worst ${s.movedWorst})` })));
+    t.append(el("tr", {}, el("td", { text: "Own speakers only" }), el("td", { text: `${s.ownOnly} dB` }), el("td", { text: `${s.movedOwn} dB` })));
+    t.append(el("tr", {}, el("td", { text: "No zone (the tune)" }), el("td", { text: `${s.tune} dB` }), el("td", { text: "" })));
+    r.append(el("div", { class: "table-scroll" }, t), el("p", { class: "why", text:
+      `Bright seat: ${SEAT_SHORT[R.seat] || R.seat}; its own speakers: ${R.own.join(", ")}. Dark: ${R.dark.map((d) => SEAT_SHORT[d] || d).join(", ")}. ` +
+      `Dashed: mean over heads moved (${R.conditions.join(", ")}). At the bright seat the zone plays the tune's level and balance within ${s.levelErrorDb} dB per third octave (100 Hz–8 kHz). ` +
+      `Peak array drive in the controlled band: ${R.effortDb > 0 ? "+" : ""}${R.effortDb} dB vs the tune's own drive for that seat. ` +
+      `Below ~${R.controlHz[0]} Hz nothing works (one pressure chamber); above ~${R.controlHz[1] / 1000} kHz the field changes within centimetres, so the filters fade to the seat's own speakers.` }));
+  }
+  box.append(r);
 }
 
 function renderImaging() {

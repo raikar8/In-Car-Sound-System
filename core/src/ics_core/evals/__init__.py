@@ -1657,6 +1657,117 @@ def _virtual_bass(ctx):
                                   f"{'bit-exact' if exact else 'CHANGED'}")
 
 
+@check("sound-zones", "system", "Personal sound zones: one seat hears the music, the others much less",
+       "driver zone, 100-1250 Hz: contrast ≥ 18 dB at the design mics, ≥ 12 dB with heads moved and ≥ 6 dB better "
+       "than the seat's own speakers alone; bright-seat level within 3 dB of the tune; drive ≤ +6 dB; protection "
+       "passes; the engine plays exactly the designed filters", "dB contrast, heads moved",
+       "Every speaker is driven as an array, with filters that add up at the bright seat and cancel at the dark "
+       "seats (regularized pressure matching [Cheer2013], [Elliott2012]). Judged at the ears of heads moved the way "
+       "passengers move, not only at the microphones the filters were fit to.")
+def _sound_zones(ctx):
+    from scipy.signal import lfilter
+
+    from .. import zones as Z
+    from ..engine.dynamics import LOOKAHEAD_S
+    from ..engine.processor import check_protection
+    from ..engine.runtime import Engine, TestSignal
+
+    hub = ctx.hub("sedan-full", render_irs=False)
+    z = Z.design(hub, "driver")
+    ev = Z.evaluate(hub, z)
+    moved = [k for k in ev if k != "nominal"]
+    lo, hi = 100.0, 1250.0
+    nom = Z.band_mean(ev["nominal"]["zone"], lo, hi)
+    mz = float(np.mean([Z.band_mean(ev[k]["zone"], lo, hi) for k in moved]))
+    worst = min(Z.band_mean(ev[k]["zone"], lo, hi) for k in moved)
+    mo = float(np.mean([Z.band_mean(ev[k]["own"], lo, hi) for k in moved]))
+    tune = Z.band_mean(ev["nominal"]["tune"], lo, hi)
+    n = ev["nominal"]
+    b = n["zone"]["bands"]
+    lvl = (n["zone"]["brightDb"] - n["tune"]["brightDb"])[(b >= lo) & (b <= 8000)]
+    lvl_err = float(np.max(np.abs(lvl)))
+    low = float(np.mean(n["zone"]["contrastDb"][(b >= 40) & (b <= 63)]))
+    g = Z.zone_graph(hub.state.graphs["calibrated"], Z.zone_list("seat", {"driver": z}, "driver", {}))
+    prot = not check_protection(g)
+
+    class _Rec:                                       # remembers what it played
+        def __init__(self):
+            self.src, self.x = TestSignal("pink", ("FL", "FR"), -30.0, correlated=True, seed=2), []
+
+        def read(self, k):
+            d = self.src.read(k)
+            self.x.append(d["FL"])
+            return d
+
+    e = Engine(g, "driver", block=512, volume_db=-20.0)
+    rec = _Rec()
+    e.set_source(rec)
+    ids, ys = None, []
+    for _ in range(60):
+        ids, y = e.render(512)
+        ys.append(y)
+    y = np.concatenate(ys, axis=1)[:, 512 * 20:]
+    x = np.concatenate(rec.x)
+    slot = "HEADREST_DRIVER_L"
+    ref = lfilter(z["taps"][z["slots"].index(slot)], 1.0, x)[512 * 20:]
+    lag = int(round(LOOKAHEAD_S * 48000))                 # the output limiter's look-ahead
+    out = y[[i for i, o in enumerate(g["outputs"]) if o["slot"] == slot][0]][lag:]
+    ref = ref[: len(ref) - lag]
+    k = float(out @ ref / (ref @ ref))
+    resid = 20 * np.log10(np.linalg.norm(out - k * ref) / np.linalg.norm(out) + 1e-15)
+    ok = (nom >= 18 and mz >= 12 and mz - mo >= 6 and lvl_err <= 3 and z["effortDb"] <= Z.EFFORT_MAX_DB
+          and prot and resid < -50)
+    return ok, round(mz, 1), (f"driver bright, 100-1250 Hz: {nom:.1f} dB at the design mics, {mz:.1f} dB with heads moved "
+                              f"(worst {worst:.1f}); own speakers alone {mo:.1f} dB, no zone {tune:.1f} dB; 40-63 Hz "
+                              f"{low:.1f} dB (own speakers only: no array control there); bright level within {lvl_err:.1f} dB of the tune; "
+                              f"drive {z['effortDb']:+.1f} dB; protection {'passes' if prot else 'FAILS'}; engine vs "
+                              f"filters {resid:.0f} dB re output")
+
+
+@check("road-anc", "system", "Road-noise cancellation: quieter where it can be, and honest about the limits",
+       "front seats, 40-200 Hz: ≥ 3 dB at the headliner mics and ≥ 2.5 dB at the ears; within 3.5 dB of the best causal "
+       "filter; coherence bound ≥ non-causal ideal ≥ best causal ≥ adaptive; converges with 60° of model phase error, "
+       "diverges with 120°; 10 ms more latency costs ≥ 1 dB", "dB at the front mics",
+       "Accelerometers on the suspension feed adaptive filters (filtered-x LMS) that drive the woofers with "
+       "anti-noise, judged by headliner microphones [Elliott2001], [Sutton1994]. The checks pin the physics: "
+       "coherence limits what any controller can do [Bendat2010], causality and filter length limit what a real "
+       "one can do, and the secondary-path model must be within 90° [Morgan1980].")
+def _road_anc(ctx):
+    from .. import anc as A
+
+    hub = ctx.hub("sedan-full", render_irs=False)
+    rig = A.build(hub)
+    sim = A.simulate(rig)
+    if sim["diverged"]:
+        return False, "error", "the adaptive filters diverged with the nominal model"
+    rep = A.report(rig, sim, A.causal_optimum(rig))
+    front = [s for s in ("driver", "passenger") if s in rep["seats"]]
+    mic = min(rep["seats"][s]["micDb"] for s in front)
+    ears = min(min(rep["seats"][s]["earsDb"]) for s in front)
+    gap = max(rep["seats"][s]["causalMicDb"] - rep["seats"][s]["micDb"] for s in front)
+    order = True
+    for v in rep["seats"].values():
+        b = np.array([x if x is not None else np.nan for x in v["bound"]])
+        lo, hi = rep["band"]
+        sel = (np.array(rep["bands"]) >= lo) & (np.array(rep["bands"]) <= hi)
+        bound = float(-10 * np.log10(np.nanmean(10 ** (-b[sel] / 10))))
+        order &= bound >= v["wienerMicDb"] - 0.5 and v["wienerMicDb"] >= v["causalMicDb"] - 0.5 and v["causalMicDb"] >= v["micDb"] - 0.5
+    ph = rep["stabilityPhase"]
+    wrong = A.simulate(rig, seconds=8, model=A.rotate(rig.S_model, 120))
+    bad = wrong["diverged"] or max(wrong["curveDb"]) > 10                 # the error grows instead of shrinking
+    late = A.simulate(rig, latency_extra_s=0.010)
+    late_mic = min(float(A.band_mean_db(A.BANDS, A.band_reduction(late["f"], *late["errRoad"])[[rig.seats.index(s)]], 40, 200)[0])
+                   for s in front) if not late["diverged"] else float("nan")
+    ok = (mic >= 3 and ears >= 2.5 and gap <= 3.5 and order and ph["60"] > 0 and ph["120"] < 0 and bad
+          and mic - late_mic >= 1)
+    d = rep["seats"]["driver"]
+    return ok, round(mic, 1), (f"front seats 40-200 Hz: {mic:.1f} dB at the mics, {ears:.1f} dB at the ears (driver: coherence-"
+                               f"limited ideal {d['wienerMicDb']} dB, best causal {d['causalMicDb']} dB, adaptive {d['micDb']} dB); "
+                               f"lead {rep['lead']['primaryMs']} ms vs anti-noise {rep['lead']['secondaryMs']} ms; margin "
+                               f"60°/95°/120°: {ph['60']}/{ph['95']}/{ph['120']}, 120° in time: {'error grows' if bad else 'DOES NOT grow'}; "
+                               f"+10 ms latency: {late_mic:.1f} dB")
+
+
 @check("field-measure", "system", "Real measurement chain: right answers from a sound card with unknown latency",
        "response ≤ 0.5 dB; relative arrival ≤ 1 sample; polarity; H2/H3 ≤ 1 dB of theory; AGC and clipping caught; "
        "mic calibration ≤ 0.2 dB", "dB response error",

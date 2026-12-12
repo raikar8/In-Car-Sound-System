@@ -293,7 +293,8 @@ details.read b { color: var(--text-primary); }
 .blindbox > .seg { justify-self: start; }
 
 /* Listening conditions */
-.cond-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 18px; }
+.cond-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 18px; }
+.cond-grid > div { min-width: 0; }
 .cond-grid > div h3 { margin-top: 0; display: flex; align-items: center; gap: 8px; }
 .cond-grid .param { grid-template-columns: 92px 1fr 64px; }
 .cond-plot { width: 100%; height: 140px; display: block; margin-top: 6px; }

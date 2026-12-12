@@ -32,8 +32,8 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 
+from . import anc, imaging, iso226, zones
 from . import headphones as hp
-from . import imaging, iso226
 from .analysis import SeatAnalyzer
 from .binaural import HeadModel
 from .calibrate import CalibrationConfig, TargetCurve
@@ -51,7 +51,7 @@ from .listening import BlindTest, ImageTest
 from .loudness import ear_spectra, match_offsets, seat_loudness
 from .manual import ManualTune
 from .objects import LAYOUTS, ObjectSource, get_demo
-from .roadnoise import CABINS, RoadNoise, speed_volume_offset_db
+from .roadnoise import CABINS, RoadNoise, a_weight_db, speed_volume_offset_db
 from .roadnoise import spectrum as noise_spectrum
 from .sim import _stages_response, channel_to_outputs
 
@@ -86,6 +86,13 @@ class App:
         self._centring: dict[str, Any] = {}         # {"key": ..., "tunes": {tune: [adjustment, ...]}}
         self.image_test: ImageTest | None = None
         self._before_test: tuple[str, dict[str, Any]] | None = None
+        # Personal sound zones: off, one bright seat, two programmes, or a level per front seat.
+        self.zone_cfg: dict[str, Any] = {"mode": "off", "seat": "driver", "levels": {"driver": 0.0, "passenger": -12.0}}
+        self._zone_filters: dict[str, Any] = {"key": None, "seats": {}}
+        self.zone_report: dict[str, Any] | None = None
+        # Road-noise cancellation: simulated once per install (FxLMS), applied to the road noise.
+        self.anc_on = False
+        self._anc: dict[str, Any] = {"key": None, "report": None}
         st = self.hub.state
         self.seat = "driver" if "driver" in st.vehicle.seats else sorted(st.vehicle.seats)[0]
         self.tune = "calibrated" if "calibrated" in st.graphs else "default"
@@ -176,7 +183,89 @@ class App:
         if t["trebleDb"]:
             stages.append({"type": "high-shelf", "role": "tone", "fcHz": t["trebleHz"], "gainDb": t["trebleDb"],
                            "biquads": [_bq(high_shelf(t["trebleHz"], t["trebleDb"], fs))]})
-        return dict(g, master={"filters": g["master"]["filters"] + stages}) if stages else g
+        g = dict(g, master={"filters": g["master"]["filters"] + stages}) if stages else g
+        z = self._zones_active()
+        return zones.zone_graph(g, z) if z else g
+
+    def _zones_active(self) -> list[dict[str, Any]] | None:
+        """The zone list to play, if zones are on and their filters are designed for this install."""
+        c = self.zone_cfg
+        if c["mode"] == "off" or self._zone_filters["key"] != id(self.hub.state):
+            return None
+        need = zones.seats_for(c["mode"], c["seat"])
+        if not all(s in self._zone_filters["seats"] for s in need):
+            return None
+        return zones.zone_list(c["mode"], self._zone_filters["seats"], c["seat"], c["levels"])
+
+    def _design_zones(self, seats: list[str]) -> None:
+        """Design zone filters for the seats that lack them (a few seconds), then play the zones."""
+        self.busy = "designing sound-zone filters (speaker-to-seat transfer functions for every speaker)"
+        self.rev += 1
+        try:
+            key = id(self.hub.state)
+            have = self._zone_filters["seats"] if self._zone_filters["key"] == key else {}
+            missing = [s for s in seats if s not in have]
+            if missing:
+                plant = zones.Plant(self.hub)
+                for s in missing:
+                    have[s] = zones.design(self.hub, s, plant=plant)
+            with self._lock:
+                self._zone_filters = {"key": key, "seats": have}
+                self.engine.set_source(self._make_source(self.source_desc))
+                self._levels_cache.clear()
+                self._engage()
+            self.last_error = ""
+        except Exception as exc:                                  # noqa: BLE001
+            self.last_error = f"sound zones failed: {exc}"
+        finally:
+            self.busy = None
+            self.rev += 1
+
+    def _compute_anc(self) -> None:
+        """Simulate road-noise cancellation for this install (about 30 s), then apply it."""
+        self.busy = "simulating road-noise cancellation: accelerometers, cabin paths, adaptive filters"
+        self.rev += 1
+        try:
+            rig = anc.build(self.hub)
+            sim = anc.simulate(rig)
+            if sim["diverged"]:
+                raise RuntimeError("the adaptive filters diverged")
+            rep = anc.report(rig, sim, anc.causal_optimum(rig))
+            with self._lock:
+                self._anc = {"key": id(self.hub.state), "report": rep}
+                self._apply_anc()
+            self.last_error = ""
+        except Exception as exc:                                  # noqa: BLE001
+            self.last_error = f"road-noise cancellation failed: {exc}"
+        finally:
+            self.busy = None
+            self.rev += 1
+
+    def _apply_anc(self) -> None:
+        rep = self._anc["report"] if self._anc["key"] == id(self.hub.state) else None
+        on = self.anc_on and rep is not None and self.seat in rep["seats"]
+        self.noise.set_anc(anc.ear_curves(rep, self.seat) if on else None)
+
+    def _anc_view(self) -> dict[str, Any]:
+        rep = self._anc["report"] if self._anc["key"] == id(self.hub.state) else None
+        out: dict[str, Any] = {"on": self.anc_on, "ready": rep is not None, "seat": self.seat, "report": rep}
+        d = self.drive
+        if rep is not None and d["speedKmh"] > 0 and self.seat in rep["seats"]:
+            ns = noise_spectrum(d["speedKmh"], d["cabin"])
+            red = anc.ear_curves(rep, self.seat).mean(axis=0)
+            aw = a_weight_db(ns.bands)
+            road = ns.by_source["road"] - red
+            on = 10 * np.log10(10 ** (road / 10) + 10 ** (ns.by_source["tyre"] / 10) + 10 ** (ns.by_source["wind"] / 10))
+            out["laeq"] = {"off": round(ns.laeq, 1), "on": round(float(10 * np.log10(np.sum(10 ** ((on + aw) / 10)))), 1),
+                           "linOff": round(ns.lin, 1), "linOn": round(float(10 * np.log10(np.sum(10 ** (on / 10)))), 1)}
+        return out
+
+    def _zones_view(self) -> dict[str, Any]:
+        c = self.zone_cfg
+        ready = sorted(self._zone_filters["seats"]) if self._zone_filters["key"] == id(self.hub.state) else []
+        return {**c, "levels": dict(c["levels"]), "ready": ready, "playing": self._zones_active() is not None,
+                "seats": [s for s in self.hub.state.vehicle.seats], "report": self.zone_report,
+                "controlHz": list(zones.CONTROL_HZ), "modelDelayMs": zones.MODEL_DELAY_S * 1000}
 
     def _centring_key(self) -> tuple:
         h = self.hub.head
@@ -291,15 +380,22 @@ class App:
         kind = d.get("kind", "pink")
         fs = self.engine.fs if hasattr(self, "engine") else 48000
         if kind == "silence":
-            return SilenceSource()
+            return self._zone_source(SilenceSource())
         if kind == "file":
-            return self._tune_upmix(FileSource(d["path"], fs=fs, upmix=self.upmix["mode"], cache_dir=self.media_cache))
+            return self._zone_source(self._tune_upmix(FileSource(d["path"], fs=fs, upmix=self.upmix["mode"], cache_dir=self.media_cache)))
         if kind == "scene":
-            return self._tune_upmix(SceneSource(fs, upmix=self.upmix["mode"]))
+            return self._zone_source(self._tune_upmix(SceneSource(fs, upmix=self.upmix["mode"])))
         if kind == "immersive":
-            return ObjectSource(get_demo(fs), self.layout)
-        return TestSignal(kind, tuple(d.get("channels", ("FL", "FR"))), float(d.get("levelDbfs", -20)),
-                          float(d.get("freqHz", 1000)), correlated=bool(d.get("correlated", False)))
+            return self._zone_source(ObjectSource(get_demo(fs), self.layout))
+        src = TestSignal(kind, tuple(d.get("channels", ("FL", "FR"))), float(d.get("levelDbfs", -20)),
+                         float(d.get("freqHz", 1000)), correlated=bool(d.get("correlated", False)))
+        return self._zone_source(src)
+
+    def _zone_source(self, src):
+        """In 'two programmes' zone mode the passenger's programme (a voice) rides along on its own channel."""
+        if getattr(self, "zone_cfg", {}).get("mode") == "split":
+            return zones.SecondProgramme(src, VoiceSource(self.engine.fs, "stereo", -20.0))
+        return src
 
     def _tune_upmix(self, src):
         up = getattr(src, "upmix", None)
@@ -319,7 +415,8 @@ class App:
         self.busy = {"precision": "measuring every speaker in every number format",
                      "robustness": "re-computing every seat with moved listeners and passengers",
                      "imaging": "locating the centre image at every seat",
-                     "centring": "searching delay and level offsets that centre each seat's image"}[kind]
+                     "centring": "searching delay and level offsets that centre each seat's image",
+                     "zones": "measuring zone contrast at every seat, with heads moved"}[kind]
         self.rev += 1
         try:
             if kind == "precision":
@@ -333,6 +430,11 @@ class App:
             elif kind == "imaging":
                 with self._lock:
                     self.imaging = self._imaging_report()
+            elif kind == "zones":
+                z = self._zone_filters["seats"][self.zone_cfg["seat"]]
+                rep = zones.report(self.hub, z)
+                with self._lock:
+                    self.zone_report = rep
             elif kind == "centring":
                 result = self._compute_centring()
                 with self._lock:
@@ -426,6 +528,7 @@ class App:
             if action == "seat":
                 self.seat = cmd["seat"]
                 self.renderer.set_seat(self.seat)
+                self._apply_anc()
                 if cmd.get("followPreset", True) and self.seat in self.engine.graph["presets"]:
                     self._set_preset(self.seat)
                 else:
@@ -442,6 +545,8 @@ class App:
                 self.match = bool(cmd["on"])
                 self._engage()
             elif action == "blindStart":
+                if self.zone_cfg["mode"] != "off":
+                    raise ValueError("turn sound zones off first: in zone mode every tune plays through the same zone filters")
                 tunes = [t for t in cmd.get("tunes", []) if t in self._tunes()]
                 self.blind = BlindTest(str(cmd.get("mode", "preference")), tunes, int(cmd.get("trials", 8)))
                 self.tune = self.blind.tune_for(self.blind.playing)
@@ -541,6 +646,37 @@ class App:
                 if cmd.get("on") and self.engine.arithmetic in ("python", "f64"):
                     raise ValueError("pick a reduced-precision core first: with float64 the error is zero")
                 self.engine.set_error_listen(60.0 if cmd.get("on") else None)
+            elif action == "zones":
+                self._no_blind("change sound zones")
+                c = self.zone_cfg
+                if "mode" in cmd:
+                    if cmd["mode"] not in ("off", "seat", "split", "volumes"):
+                        raise ValueError("zone mode: off, seat, split or volumes")
+                    c["mode"] = cmd["mode"]
+                if "seat" in cmd:
+                    if cmd["seat"] not in self.hub.state.vehicle.seats:
+                        raise ValueError(f"unknown seat {cmd['seat']!r}")
+                    c["seat"] = cmd["seat"]
+                    self.zone_report = None
+                for s, v in (cmd.get("levels") or {}).items():
+                    c["levels"][s] = float(np.clip(v, -30.0, 0.0))
+                if c["mode"] != "off" and self._zones_active() is None:
+                    threading.Thread(target=self._design_zones, args=(zones.seats_for(c["mode"], c["seat"]),),
+                                     daemon=True).start()
+                else:
+                    self.engine.set_source(self._make_source(self.source_desc))
+                    self._levels_cache.clear()
+                    self._engage()
+            elif action == "zonesReport":
+                ready = self._zone_filters["key"] == id(self.hub.state)
+                if not (ready and self.zone_cfg["seat"] in self._zone_filters["seats"]):
+                    raise ValueError("turn the zone on first: its filters are designed then")
+                threading.Thread(target=self._report, args=("zones",), daemon=True).start()
+            elif action == "anc":
+                self.anc_on = bool(cmd.get("on", True))
+                if self.anc_on and self._anc["key"] != id(self.hub.state):
+                    threading.Thread(target=self._compute_anc, daemon=True).start()
+                self._apply_anc()
             elif action == "smallBass":
                 for k in ("dynamic", "virtual"):
                     if k in cmd:
@@ -564,6 +700,8 @@ class App:
                 self._levels_cache.clear()
                 self._engage()
             elif action == "imageTestStart":
+                if self.zone_cfg["mode"] != "off":
+                    raise ValueError("turn sound zones off first: in zone mode every tune plays through the same zone filters")
                 self._no_blind("start an image test")
                 st_g = self.hub.state.graphs
                 tunes = [t for t in ("default", "calibrated") if t in st_g]
@@ -603,8 +741,10 @@ class App:
             elif action == "mute":
                 self.engine.muted = bool(cmd["muted"])
             elif action == "source":
-                self.source_desc = {k: v for k, v in cmd.items() if k != "action"}
-                self.engine.set_source(self._make_source(self.source_desc))
+                desc = {k: v for k, v in cmd.items() if k != "action"}
+                src = self._make_source(desc)          # a rejected source must not replace the playing one
+                self.source_desc = desc
+                self.engine.set_source(src)
                 self._engage()
             elif action == "tone":
                 def change():
@@ -866,6 +1006,8 @@ class App:
             "program": self._program_view(),
             "dsp": self._dsp_view(),
             "smallBass": self._small_bass_view(),
+            "zones": self._zones_view(),
+            "anc": self._anc_view(),
             "imaging": None if hidden else self._imaging_view(),
             "imageTest": None if not self.image_test else {**self.image_test.public(), "seat": self.image_test.seat,
                                                             "preset": self.image_test.preset},

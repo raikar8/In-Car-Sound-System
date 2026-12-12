@@ -257,3 +257,41 @@ def test_imaging_report_centring_and_image_test(api):
     api("/api/control", {"action": "imageTestStop"})
     api("/api/control", {"action": "imageCentring", "on": False})
     assert api("/api/state")["imageTest"] is None
+
+
+def test_sound_zones_modes_report_and_guards(api):
+    api("/api/control", {"action": "zones", "mode": "seat", "seat": "driver"})
+    _wait_idle(api)
+    z = api("/api/state")["zones"]
+    assert z["playing"] and z["ready"] == ["driver"] and not api("/api/state")["error"]
+    api("/api/control", {"action": "zonesReport"})
+    _wait_idle(api)
+    r = api("/api/state")["zones"]["report"]
+    assert r["summary"]["movedZone"] > r["summary"]["movedOwn"] + 6 and r["summary"]["levelErrorDb"] <= 3
+    assert len(r["bands"]) == len(r["zone"]) == len(r["tune"]) == len(r["levelDb"])
+    # Two programmes: designs the passenger zone, plays the second programme on its own channel.
+    api("/api/control", {"action": "zones", "mode": "split"})
+    _wait_idle(api)
+    z = api("/api/state")["zones"]
+    assert z["playing"] and z["ready"] == ["driver", "passenger"]
+    api("/api/control", {"action": "zones", "mode": "volumes", "levels": {"passenger": -40}})
+    assert api("/api/state")["zones"]["levels"]["passenger"] == -30          # clipped
+    with pytest.raises(urllib.error.HTTPError):                            # every tune would sound the same
+        api("/api/control", {"action": "blindStart", "tunes": ["default", "calibrated"]})
+    with pytest.raises(urllib.error.HTTPError):
+        api("/api/control", {"action": "zones", "mode": "stadium"})
+    api("/api/control", {"action": "zones", "mode": "off"})
+    assert not api("/api/state")["zones"]["playing"]
+
+
+def test_road_noise_cancellation_is_simulated_and_applied(api):
+    api("/api/control", {"action": "drive", "speedKmh": 100, "noise": True})
+    api("/api/control", {"action": "anc", "on": True})
+    _wait_idle(api)
+    a = api("/api/state")["anc"]
+    assert a["on"] and a["ready"] and not api("/api/state")["error"]
+    assert a["laeq"]["linOn"] < a["laeq"]["linOff"]
+    assert a["report"]["seats"]["driver"]["micDb"] > 2
+    api("/api/control", {"action": "anc", "on": False})
+    assert "laeq" in api("/api/state")["anc"] and not api("/api/state")["anc"]["on"]
+    api("/api/control", {"action": "drive", "speedKmh": 0, "noise": False})

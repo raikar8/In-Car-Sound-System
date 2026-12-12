@@ -328,7 +328,72 @@ uv run ics-core measure --names left,right             # plays sweeps on the def
 uv run ics-core measure --simulate                     # no sound card
 ```
 
-### 2.14 Also used (not yet in ICS Studio)
+### 2.14 Personal sound zones
+A zone plays the music to one seat and as little of it as possible to the others. No speaker can
+do that alone below a few kilohertz: a woofer radiates in every direction. But several speakers
+together can: each gets its own filter, so that their sound adds up at the "bright" seat and
+cancels at the "dark" seats. The filters come from **regularized pressure matching** [Cheer2013],
+[Elliott2012]: at each frequency, choose the speaker gains and phases q that minimise
+
+    |G_b q − p_t|²  +  κ |G_d q|²  +  β |q|²
+
+- G_b, G_d: transfer functions from every speaker to microphones around the bright and dark heads.
+- p_t: the target at the bright seat, the calibrated tune as it sounds there (so the zone keeps the
+  tune's level and balance), delayed 8 ms so the filters can be causal.
+- κ = 100: dark-seat energy counts 100 times as much as a bright-seat error.
+- β: array effort. Without it the solution drives speakers hard against each other and falls apart
+  when a head moves a few centimetres. β is the smallest value that keeps the drive within 6 dB.
+
+Physics sets the useful band. Below about 80 Hz the cabin is smaller than half a wavelength: it
+moves as one pressure chamber, every seat hears the same bass, and the subwoofer is switched off in
+zone mode. Above about 1.6 kHz the sound field changes within centimetres, so filters fit at the
+microphones stop working a little way off; there the filters fade to the seat's own nearby speakers
+(headrests), whose closeness gives a natural contrast [Druyvesteyn1997].
+
+Driver bright, sedan-full, 100–1250 Hz (**Personal sound zones** card, **Measure the contrast**):
+
+| | At the design microphones | Heads moved (forward, back, lean, taller) |
+|---|---|---|
+| No zone (the tune) | 2.9 dB | – |
+| Seat's own speakers only | 7.5 dB | 6.9 dB |
+| Zone filters | 21.4 dB | 15.8 dB (worst 13.7) |
+
+The heads-moved figure is the honest one: an unregularized design scores higher at the microphones
+and much lower there. The card also offers **Two programmes** (music for the driver, a voice for the
+passenger) and **Seat volumes** (one programme, a level per front seat).
+
+*Exercise:* turn on **One seat** for the driver, then switch the listening seat (keys 1–4). The
+passenger seat is much quieter in the mid range, but the bass is nearly the same: that is the
+pressure chamber.
+
+### 2.15 Road-noise cancellation
+Below about 300 Hz, road noise comes through the structure: the tyre shakes the suspension, the
+body panels radiate. Production cars cancel part of it: accelerometers on the suspension feel the
+vibration a few milliseconds before its sound reaches the heads, adaptive filters turn it into
+anti-noise from the woofers and subwoofer, and microphones in the headliner tell the filters how
+well it works (filtered-x LMS) [Elliott2001], [Sutton1994]. `anc.py` simulates that for the car:
+a triaxial accelerometer per wheel (12 channels), 7 low-reaching speakers, 4 headliner microphones,
+a 2 kHz controller with 64 ms filters.
+
+What limits it, from the top down, at the driver's microphone (40–200 Hz):
+
+| | Reduction | What sets it |
+|---|---|---|
+| Coherence bound / non-causal ideal | 13.3 dB | how much of the noise the accelerometers see at all [Bendat2010] |
+| Best causal filter of this length | 6.3 dB | the time budget: 9.0 ms of warning against 7.2 ms for the anti-noise to arrive |
+| The adaptive filters after 30 s | 3.5 dB (ears: 3.4 / 3.5) | convergence and gradient noise |
+
+The ears are 40 cm below the microphones. Below 200 Hz that hardly matters; above about 250 Hz the
+ears can get *louder*, because the quiet zone around a microphone shrinks with the wavelength. The
+filters must also know the secondary path (speaker to microphone) to within 90° of phase
+[Morgan1980]: the check shows convergence with a 60° error and growth with 120°.
+
+In the app, **Road-noise cancellation** applies the converged reduction at the listening seat's
+ears to the structure-borne part of the driving noise only. Wind and airborne tyre noise stay. At
+100 km/h the unweighted level drops by about 1.4 dB but the A-weighted level by only 0.1 dB:
+A-weighting discounts exactly the rumble that cancellation removes.
+
+### 2.16 Also used (not yet in ICS Studio)
 - **Waterfall / decay plots:** how long each frequency rings (modal decay).
 - **Directivity / polar maps** of each driver: how it beams at high frequencies, which decides
   aiming.

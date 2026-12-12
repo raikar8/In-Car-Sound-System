@@ -100,6 +100,20 @@ def _lin(db: float) -> float:
     return 10 ** (db / 20)
 
 
+class _EdgeChain:
+    """An edge's filters: its biquads, then any FIR stages (sound-zone graphs put FIRs on edges)."""
+
+    def __init__(self, stages: list[dict[str, Any]]) -> None:
+        self.chain = _Chain(_sos(stages))
+        self.firs = [_Fir(st["fir"]) for st in stages if st.get("fir")]
+
+    def __call__(self, x: np.ndarray) -> np.ndarray:
+        y = self.chain(x)
+        for fir in self.firs:
+            y = fir(y)
+        return y
+
+
 class GraphProcessor:
     """Runs one graph in one preset. Create a new instance to change graph or preset."""
 
@@ -121,7 +135,7 @@ class GraphProcessor:
         self._in_edges = []
         for e in graph["edges"]:
             if e["src"].startswith("v:"):
-                self._in_edges.append((self.channels.index(e["src"][2:]), e["dst"], _lin(e["gainDb"]), _Chain(_sos(e["filters"]))))
+                self._in_edges.append((self.channels.index(e["src"][2:]), e["dst"], _lin(e["gainDb"]), _EdgeChain(e["filters"])))
 
         # Redirects: one filter chain per (source, filter set), shared by all its targets.
         shared: dict[tuple[str, str], tuple[_Chain, list[tuple[str, float]]]] = {}
@@ -129,7 +143,7 @@ class GraphProcessor:
             if e["src"].startswith("g:"):
                 key = (e["src"], json.dumps(e["filters"], sort_keys=True))
                 if key not in shared:
-                    shared[key] = (_Chain(_sos(e["filters"])), [])
+                    shared[key] = (_EdgeChain(e["filters"]), [])
                 shared[key][1].append((e["dst"], _lin(e["gainDb"])))
         self._redirects: dict[str, list[tuple[_Chain, list[tuple[str, float]]]]] = {}
         for (src, _), entry in shared.items():

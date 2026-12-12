@@ -12,14 +12,37 @@ import numpy as np
 
 from .dsp import biquad_from_dict, response
 
+_KERNELS: dict[tuple, np.ndarray] = {}           # (taps, fs, freqs) -> exp(-j w n): built once per grid
+_FIR_CACHE: dict[tuple, tuple[list, np.ndarray]] = {}
+
+
+def _fir_response(taps: list[float], freqs: np.ndarray, fs: float) -> np.ndarray:
+    """Exact DTFT of an FIR at arbitrary frequencies. Long FIRs (sound zones: 38 x 2048 taps) are
+    evaluated many times on the same grid (protection check, headroom, level match), so the kernel
+    and each filter's response are cached; a cached response is only reused for the very same list."""
+    fkey = (len(taps), float(fs), len(freqs), float(freqs[0]) if len(freqs) else 0.0, float(freqs[-1]) if len(freqs) else 0.0,
+            hash(np.asarray(freqs, dtype=float).tobytes()))
+    hit = _FIR_CACHE.get((id(taps),) + fkey)
+    if hit is not None and hit[0] is taps:
+        return hit[1]
+    K = _KERNELS.get(fkey)
+    if K is None:
+        if len(_KERNELS) > 6:
+            _KERNELS.clear()
+        K = _KERNELS[fkey] = np.exp(-2j * np.pi * np.outer(np.asarray(freqs, dtype=float), np.arange(len(taps))) / fs)
+    h = K @ np.asarray(taps, dtype=float)
+    if len(_FIR_CACHE) > 512:
+        _FIR_CACHE.clear()
+    _FIR_CACHE[(id(taps),) + fkey] = (taps, h)
+    return h
+
 
 def _stages_response(stages: list[dict[str, Any]], freqs: np.ndarray, fs: float) -> np.ndarray:
     h = np.ones(len(freqs), dtype=complex)
     for stage in stages:
         h *= response([biquad_from_dict(b) for b in stage["biquads"]], freqs, fs)
-        if stage.get("fir"):                       # linear-phase crossover or latency match (linphase.py)
-            n = np.arange(len(stage["fir"]))
-            h *= np.exp(-2j * np.pi * np.outer(np.asarray(freqs, dtype=float), n) / fs) @ np.asarray(stage["fir"], dtype=float)
+        if stage.get("fir"):                       # linear-phase crossover, latency match, sound-zone filter
+            h *= _fir_response(stage["fir"], np.asarray(freqs, dtype=float), fs)
     return h
 
 
