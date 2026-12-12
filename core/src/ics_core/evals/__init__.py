@@ -18,6 +18,7 @@ References: [ISO3382], [Schroeder1965], [Linkwitz1976], [Woodworth1938], [Litovs
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import math
 import time
@@ -724,7 +725,7 @@ def _excursion_true(eng, oid: str, y: np.ndarray) -> tuple[float, float]:
     return float(np.max(np.abs(x[eng.fs // 10:]))), p["xmaxMm"]
 
 
-@check("excursion", "engine", "Woofers and subwoofers stay within Xmax", "true excursion ≤ Xmax; no reduction at −20 dBFS",
+@check("excursion", "engine", "Woofers and subwoofers stay within Xmax", "true excursion ≤ Xmax, also at hard bass onsets; no reduction at −20 dBFS",
        "% of Xmax", "Past Xmax a cone's motor and suspension go non-linear: distortion rises steeply, then the "
        "driver is damaged. Bass boosts make this the first limit a car system hits [Klippel].", slow=True)
 def _excursion(ctx):
@@ -747,8 +748,42 @@ def _excursion(ctx):
     eng.set_source(TestSignal("sine", ("FL", "FR"), level_dbfs=-20, freq_hz=30))
     render_offline(eng, 1.0)
     quiet = max(p.gain_reduction_db for p in eng.protection().values())
-    ok = worst <= 1.0 and quiet < 0.01
-    return ok, round(worst * 100, 1), "full-scale sines on FL+FR, boosted tune: " + ", ".join(notes) + f"; at −20 dBFS max GR {quiet:.2f} dB"
+    onset, where = _excursion_onsets(eng.graph)
+    ok = worst <= 1.0 and quiet < 0.01 and onset <= 1.0
+    return ok, round(max(worst, onset) * 100, 1), ("full-scale sines on FL+FR, boosted tune: " + ", ".join(notes)
+                                                   + f"; at −20 dBFS max GR {quiet:.2f} dB; hard bass onsets straight into the "
+                                                   f"limiter: worst {onset * 100:.1f}% ({where})")
+
+
+def _excursion_onsets(graph: dict[str, Any]) -> tuple[float, str]:
+    """The cone lags its drive, so a limiter that is still turning down while a bass note builds up lets
+    the excursion overshoot at the note's onset. Hard-gated bass bursts (no fade-in), at full scale and
+    6 dB over, with 64-sample blocks, go straight into each protected driver's limiter, with and without
+    the dynamic bass EQ; the true excursion of what comes out must stay within Xmax."""
+    from scipy.signal import sosfilt
+
+    from ..engine.dynamics import OutputDynamics, excursion_sos
+    fs, B = 48000, 64
+    prots = {}
+    for o in graph["outputs"]:
+        p = o["module"].get("protection") or {}
+        if p.get("xmaxMm") and p.get("excursionMmAtFullScale") and o["module"]["kind"] != "tweeter":
+            prots.setdefault((p["fsHz"], p["qtc"], p["xmaxMm"], p["excursionMmAtFullScale"]), (o["module"], o["slot"]))
+    t = np.arange(int(1.0 * fs)) / fs
+    gate = ((t >= 0.15) & (t < 0.45)) | ((t >= 0.6) & (t < 0.9))
+    worst, where = 0.0, ""
+    for (fs_hz, qtc, xmax, xfs), (module, slot) in prots.items():
+        sos = excursion_sos(fs_hz, qtc, fs)
+        for f, level, dyn in itertools.product((30, 40, 55, 70), (1.0, 2.0), (True, False)):
+            x = level * gate * np.sin(2 * np.pi * f * t + 0.7) + 0.1 * np.sin(2 * np.pi * 1000 * t)
+            od = OutputDynamics(fs, B)
+            od.dynamic_bass = dyn
+            od.configure([{"id": "o:X", "module": module}])
+            y = np.concatenate([od.process(x[None, i:i + B])[0] for i in range(0, len(x) - B + 1, B)])
+            r = float(np.max(np.abs(sosfilt(sos, y)))) * xfs / xmax
+            if r > worst:
+                worst, where = r, f"{slot}, {f} Hz at {20 * math.log10(level):+.0f} dBFS, {'with' if dyn else 'without'} dynamic bass EQ"
+    return worst, where
 
 
 @check("thermal", "engine", "Drivers stay within their power rating", "long-term power ≤ 1.05× rating; short-term ≤ 2×",

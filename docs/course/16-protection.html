@@ -60,14 +60,14 @@
 <div class="idea"><b>Key idea.</b> Headroom is a budget: every boost spends it, every cut saves it. Compute the worst path through the whole tune once, and set one pre-gain from it.</div>
 
 <h2 id="limiter">The look-ahead limiter</h2>
-<p>A limiter turns the signal down when it would exceed a ceiling. A simple one reacts after the peak has arrived, so either it is too late (the peak gets through) or it reacts instantly (a step in gain: a click). A <strong>look-ahead</strong> limiter delays the audio by \(L\) samples (2 ms, 96 samples) and computes the gain from the undelayed signal, so the gain can ramp down smoothly and be exactly right when the peak comes out [Giannoulis2012]. The project's gain computer:</p>
+<p>A limiter turns the signal down when it would exceed a ceiling. A simple one reacts after the peak has arrived, so either it is too late (the peak gets through) or it reacts instantly (a step in gain: a click). A <strong>look-ahead</strong> limiter delays the audio by \(L\) samples (6 ms, 288 samples) and computes the gain from the undelayed signal, so the gain can ramp down smoothly and be right before the peak comes out [Giannoulis2012]. The project's gain computer:</p>
 <ol>
 <li>The required gain for each input sample: \(g_{\text{req}}[t] = \min\left(1,\ \frac{c}{|y[t]|},\ \frac{x_{\text{lim}}}{|x[t]|}\right)\), with the ceiling \(c\) = −1.5 dBFS and \(x\) the predicted excursion (next section).</li>
 <li>A running minimum over the look-ahead window: \(H[j] = \min_{j-L\le k\le j} g_{\text{req}}[k]\).</li>
-<li>A moving average of the minimum: \(G_{\text{att}}[t] = \frac1L\sum_{j=t-L+1}^{t}H[j]\). Every \(H[j]\) in this average includes sample \(t-L\), so \(G_{\text{att}}[t] \le g_{\text{req}}[t-L]\): the delayed sample is always turned down enough, and the gain reaches that value along a smooth ramp.</li>
+<li>A moving average of the minimum over the last \(R\) = 96 samples (2 ms): \(G_{\text{att}}[t] = \frac1R\sum_{j=t-R+1}^{t}H[j]\). Every \(H[j]\) in this average includes sample \(t-L\) (because \(R \le L\)), so \(G_{\text{att}}[t] \le g_{\text{req}}[t-L]\): the delayed sample is always turned down enough. The gain ramps down over \(R\) samples and then holds the full reduction for the remaining \(L - R\) = 4 ms before the peak arrives; the next subsection explains why that hold matters.</li>
 <li>Release: the reduction \(r = 1 - G\) decays with a one-pole filter (150 ms), but rises instantly.</li>
 </ol>
-<p>Every output is delayed by the same 2 ms, so the timing between speakers is untouched. Below the ceiling, nothing changes at all: the <code>peak-limiter</code> check confirms quiet signals come out bit-exact, only delayed by 96 samples.</p>
+<p>Every output is delayed by the same 6 ms, so the timing between speakers is untouched. Below the ceiling, nothing changes at all: the <code>peak-limiter</code> check confirms quiet signals come out bit-exact, only delayed by 288 samples.</p>
 
 <h2 id="excursion">Predicting excursion</h2>
 <p>A loudspeaker in a closed box is, mechanically, a mass on a spring (Lecture 5). Driven by a voltage, its displacement is a second-order low-pass at the box resonance \(f_c\) with quality factor \(Q_{tc}\):</p>
@@ -76,9 +76,11 @@
 
 <h2 id="dynbass">The dynamic bass EQ</h2>
 <p>A limiter alone has a flaw: when a bass note is too big, it turns the <em>whole</em> signal down, including the voice and the guitar, which are not the problem. Each bass hit makes everything duck and recover: <strong>pumping</strong>. Try it in the lab: choose "limiter alone" and watch the voice level swing by several dB.</p>
-<p>The cure is to cut only what causes the excursion. The dynamic bass EQ predicts each block's excursion before the limiter and, when it would pass 80% of \(X_{\max}\), applies a low shelf at \(1.5 f_c\) cut by just enough (in 0.25 dB steps, at most 18 dB), fading in over 64 samples and recovering over 0.3 s. Because only frequencies below about 80 Hz are cut, the cut can be fast without clicking. The limiter, now set at 90%, only catches the occasional fast transient. Speaker amplifiers with excursion control work in this way [Klippel2006], [LarsenAarts2004]. In the project's <code>dynamic-bass</code> check on a 100 mm coaxial speaker, the voice swings by 0.82 dB with it and 5.74 dB with the limiter alone, while excursion stays within \(X_{\max}\) either way.</p>
-<h3>Why the targets are below 100%</h3>
-<p>Look closely at the lab's excursion plot at the start of each note: the first cycle overshoots the steady level. The limiter predicts the excursion of the signal <em>before</em> it is turned down, and assumes that turning the drive down turns the excursion down at once. But the cone is a resonant system: its excursion now depends on the drive of the last several milliseconds, and at 45 Hz the excursion lags the drive by about 4 ms, longer than the 2 ms look-ahead. During the first cycle, the drive that builds the peak was applied before the gain had come down. That is what the margins (75% alone, 90% with the dynamic bass EQ) are for. They are not always enough: fed directly with a note at 0 dBFS and 30 Hz, both the lab and the project's own limiter reach about 6.0 mm, 10% over Xmax, for one cycle. In a real tune the woofer never receives that: its high-pass at no less than its <code>hpMin</code> (40 Hz) removes most of it. A stricter design would predict the excursion of the limited signal itself, or look further ahead at low frequencies.</p>
+<p>The cure is to cut only what causes the excursion. The dynamic bass EQ predicts each block's excursion before the limiter and, when it would pass 80% of \(X_{\max}\), applies a low shelf at \(1.5 f_c\) cut by just enough (in 0.25 dB steps, at most 18 dB), fading in over 64 samples and recovering over 0.3 s. Because only frequencies below about 80 Hz are cut, the cut can be fast without clicking. The limiter, now set at 90%, only catches the occasional fast transient. Speaker amplifiers with excursion control work in this way [Klippel2006], [LarsenAarts2004]. In the project's <code>dynamic-bass</code> check on a 100 mm coaxial speaker, the voice swings by 0.86 dB with it and 5.83 dB with the limiter alone, while excursion stays within \(X_{\max}\) either way.</p>
+<h3>The cone lags the gain</h3>
+<p>The limiter predicts the excursion of the signal <em>before</em> it is turned down, and assumes that turning the drive down turns the excursion down at once. But the cone is a resonant system: its excursion now depends on the drive of the last several milliseconds. The impulse response of a 55 Hz closed box peaks about 4.5 ms after the impulse, so at the start of a loud bass note most of the excursion that is about to occur was set by drive applied 2 to 8 ms earlier.</p>
+<p>An earlier version of the project used a 2 ms look-ahead and a ramp that ended exactly at the peak. During the build-up of a note the gain was therefore still falling, the earlier and louder drive had already set the cone moving, and the first cycle overshot. Fed with hard-gated bass bursts, that limiter let the cone reach 113–114% of \(X_{\max}\) for one cycle. Stopping a moving cone within 2 ms would need a large opposing drive, which is a click, so the only clean cure is to have the reduction in place <em>before</em> the build-up. The look-ahead is now 6 ms: the gain still ramps over 2 ms, then holds for 4 ms before the peak. Over a test matrix of hard-gated bursts from 20 to 100 Hz, at full scale and 6 dB over, with 64- and 512-sample blocks, the worst case is now 95% of \(X_{\max}\) with the dynamic bass EQ and 82% with the limiter alone, and the <code>excursion</code> check includes this onset test.</p>
+<p>The cost is 4 ms more latency on every output, which matters for lip sync and for active noise control only in principle: the noise canceller runs on its own fast path (Lecture 22). The margins (90% with the dynamic bass EQ, 75% for the limiter alone) remain, because the model is linear and the limiter alone rings the cone a little with its own gain changes. Watch the start of each note in the lab: with the hold in place, the first cycle no longer overshoots the steady level.</p>
 
 <h2 id="thermal">Heat</h2>
 <p>The voice coil heats quickly, because it is small; the magnet and frame heat slowly, because they are large, and the coil sheds heat into them. A first-order model of each is a thermal resistance \(R\) and capacity \(C\):</p>
@@ -138,7 +140,7 @@
 
 <h2 id="deep">Going deeper</h2>
 <h3>Why a moving average of a running minimum</h3>
-<p>We want a gain \(G[t]\) that (a) never exceeds the requirement of the sample being output, \(G[t] \le g_{\text{req}}[t-L]\), and (b) changes smoothly. The running minimum \(H\) satisfies (a) at every \(j\) in \([t-L, t]\), and a moving average of values that all satisfy (a) also satisfies it. The average turns the minimum's steps into linear ramps of length \(L\): a drop of \(\Delta g\) is spread over 2 ms, a gain change too slow to click and fast enough for transients. Any smoother kernel (Hann, Gaussian) of length \(L\) with positive weights works as well.</p>
+<p>We want a gain \(G[t]\) that (a) never exceeds the requirement of the sample being output, \(G[t] \le g_{\text{req}}[t-L]\), and (b) changes smoothly. The running minimum \(H\) satisfies (a) at every \(j\) in \([t-L, t]\), and a moving average over any \(R \le L\) of those values also satisfies it. The average turns the minimum's steps into linear ramps of length \(R\): a drop of \(\Delta g\) is spread over 2 ms, a gain change too slow to click and fast enough for transients. With \(R < L\) the ramp finishes \(L - R\) samples before the peak, which is the hold that keeps the cone from overshooting. Any smoother kernel (Hann, Gaussian) of length \(R\) with positive weights works as well.</p>
 <h3>Excursion and frequency at constant SPL</h3>
 <p>For a piston radiating into half space, the far-field pressure is proportional to cone acceleration: \(p \propto \omega^2 X\). So the excursion needed for a given SPL grows as \(1/f^2\): each octave lower needs 4 times the excursion. In a car, cabin gain (Lecture 7) helps below about 60 Hz, adding up to 12 dB per octave of pressure for the same excursion, one of the reasons small subwoofers work in cars.</p>
 <h3>Why the thermal gain is a square root</h3>
@@ -163,7 +165,7 @@
 <h2 id="summary">Summary</h2>
 <ul>
 <li>Gain staging: one input pre-gain set from the worst path through the tune (single channel or FL + FR in phase), −24…+12 dB.</li>
-<li>Look-ahead limiter: 2 ms delay, running minimum then moving average, 150 ms release; ceiling −1.5 dBFS; bit-exact below it.</li>
+<li>Look-ahead limiter: 6 ms delay, running minimum then a 2 ms moving average (a ramp, then a hold before the peak), 150 ms release; ceiling −1.5 dBFS; bit-exact below it.</li>
 <li>Excursion predicted with a closed-box second-order model; capped at 90% of Xmax.</li>
 <li>Dynamic bass EQ: low shelf at 1.5 f_c cutting only the bass when excursion would pass 80%: no pumping.</li>
 <li>Thermal: coil (2× rating) and magnet (1×) first-order models; gain √(D/P), never overshooting.</li>
@@ -188,7 +190,7 @@
     for (let i = 0; i < x.length; i++) { const v = x[i], o = c.b[0] * v + s1; s1 = c.b[1] * v - c.a[1] * o + s2; s2 = c.b[2] * v - c.a[2] * o; y[i] = o; } st.s1 = s1; st.s2 = s2; return y; };
   const S0 = () => ({ s1: 0, s2: 0 });
   // ---------- woofer lab ----------
-  const XMAX = 5.5, XFS = 9.0, FC = 55, QTC = 0.9, L = 96, BLK = 256, N = 96000;
+  const XMAX = 5.5, XFS = 9.0, FC = 55, QTC = 0.9, L = 288, R = 96, BLK = 256, N = 96000;
   const exc = C.rbj("lowpass", FC, fs, QTC);
   const ceil = 10 ** (-1.5 / 20), rel = Math.exp(-1 / (0.15 * fs)), dbRel = Math.exp(-BLK / (0.3 * fs));
   function signal(fb, lev) { const x = new Float64Array(N), A = 10 ** (lev / 20), V = 0.1;
@@ -217,8 +219,8 @@
     const xl = (mode === "dyn" ? 0.9 : 0.75) * XMAX / XFS, xe = bq(exc, y, S0()), greq = new Float64Array(N);
     for (let i = 0; i < N; i++) greq[i] = Math.min(1, ceil / Math.max(Math.abs(y[i]), 1e-12), xl / Math.max(Math.abs(xe[i]), 1e-12));
     const H = new Float64Array(N); for (let j = 0; j < N; j++) { let m = 1; for (let k = Math.max(0, j - L); k <= j; k++) if (greq[k] < m) m = greq[k]; H[j] = m; }
-    const out = new Float64Array(N); let sum = L, rr = 0, gmin = 1;
-    for (let t = 0; t < N; t++) { sum += H[t] - (t >= L ? H[t - L] : 1); const ga = Math.min(1, sum / L); rr = Math.max(1 - ga, rel * rr); const gg = 1 - rr; gmin = Math.min(gmin, gg); out[t] = (t >= L ? y[t - L] : 0) * gg; }
+    const out = new Float64Array(N); let sum = R, rr = 0, gmin = 1;
+    for (let t = 0; t < N; t++) { sum += H[t] - (t >= R ? H[t - R] : 1); const ga = Math.min(1, sum / R); rr = Math.max(1 - ga, rel * rr); const gg = 1 - rr; gmin = Math.min(gmin, gg); out[t] = (t >= L ? y[t - L] : 0) * gg; }
     return { y: out, maxCut, gmin };
   }
   function hero() {

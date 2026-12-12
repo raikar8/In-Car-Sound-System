@@ -71,7 +71,7 @@ Two protections work at different time scales:
   scale.
 - **Dynamic, per speaker, while playing** (`engine/dynamics.py`):
   - **Thermal budget** (seconds to minutes): heat in the voice coil and magnet, from a first-order model.
-  - **Look-ahead limiter** (2 ms): keeps sample peaks under −1.5 dBFS and predicted cone excursion under 90% of Xmax.
+  - **Look-ahead limiter** (6 ms: a 2 ms ramp, then a hold before the peak, because a cone lags its drive): keeps sample peaks under −1.5 dBFS and cone excursion under 90% of Xmax, also at the onset of a bass note.
 
 **Programme** (`engine/upmix.py`, `objects.py`, `media.py`): stereo is upmixed, multichannel
 files map straight to the bed, and object programmes are rendered to a chosen layout; see

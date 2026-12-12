@@ -17,14 +17,23 @@ Three layers, from slowest to fastest:
    over ~0.3 s. Without it the excursion limiter below turns the whole speaker down on every bass
    hit, voice included ("pumping"); with it the limiter only catches fast transients. Speaker
    amplifiers with excursion control work this way [Klippel], [LarsenAarts2004].
-3. Excursion and peak limiting (milliseconds): a 2 ms look-ahead limiter per output keeps the
+3. Excursion and peak limiting (milliseconds): a 6 ms look-ahead limiter per output keeps the
    sample peak below -1.5 dBFS and the predicted cone excursion below 90% of xmax. Excursion is
    predicted with a linear closed-box model: displacement is the drive signal through a 2nd-order
    low-pass at the box resonance [Small1973], [Klippel]. Limiter structure after [Giannoulis2012].
 
-The look-ahead limiter uses the "minimum, then moving average" gain computer: the gain reaches
-the required reduction exactly when the delayed peak arrives, without a step (no click), and
-releases with a one-pole filter. Every output is delayed by the same 2 ms, so timing between
+The look-ahead limiter uses the "minimum, then moving average" gain computer: the gain ramps down
+over 2 ms without a step (no click), then holds the full reduction for the rest of the look-ahead
+before the peak arrives, and releases with a one-pole filter.
+
+Why 6 ms and not 2: a cone lags behind its drive. Its excursion at any moment comes mostly from the
+drive of the previous few milliseconds (the impulse response of a 55 Hz closed box peaks after
+~4.5 ms). If the gain is still falling while a bass note builds up, that earlier, louder drive has
+already set the cone moving, and the excursion overshoots the limit at the note's onset: with a 2 ms
+ramp ending at the peak, hard-gated full-scale bass reached 113-114% of xmax. Stopping the cone
+within 2 ms would need a large opposing drive (a click), so the reduction must instead be in place
+before the build-up: holding it for 4 ms before the peak keeps the same test within 95% (with the
+dynamic bass EQ) and 82% (limiter alone). Every output is delayed by the same 6 ms, so timing between
 speakers is unchanged.
 """
 
@@ -39,11 +48,12 @@ from scipy.signal import bilinear, tf2sos
 
 from .fastfilt import sosfilt_rows
 
-LOOKAHEAD_S = 0.002
+LOOKAHEAD_S = 0.006               # delay of every output; covers the cone's lag (see the module notes)
+ATTACK_S = 0.002                  # the gain ramps down over this, then holds until the peak
 PEAK_CEILING_DBFS = -1.5
 EXCURSION_TARGET = 0.90           # of xmax: the margin covers the cone lagging fast gain changes
 EXCURSION_TARGET_ALONE = 0.75     # of xmax, when the limiter works without the dynamic bass EQ: its own gain
-                                  # changes ring the cone near resonance, up to ~25% over target
+                                  # changes ring the cone near resonance, up to ~10% over target
 RELEASE_S = 0.15
 THERMAL_SHORT_X = 2.0              # short-term (coil) power may reach 2x the rating
 THERMAL_FLOOR = 0.1                # never turn a driver down more than 20 dB for heat
@@ -152,6 +162,7 @@ class OutputDynamics:
 
     def __post_init__(self) -> None:
         self.L = max(1, int(round(LOOKAHEAD_S * self.fs)))
+        self.R = max(1, min(self.L, int(round(ATTACK_S * self.fs))))
         self._ceiling = 10 ** (PEAK_CEILING_DBFS / 20)
         self._rel = math.exp(-1 / (RELEASE_S * self.fs))
         self._a_p = math.exp(-self.block / (THERMAL_SMOOTH_S * self.fs))
@@ -167,7 +178,7 @@ class OutputDynamics:
 
     def _alloc(self, n: int) -> None:
         self._hist = np.zeros((n, self.L))           # input history (the look-ahead delay line)
-        self._greq_hist = np.ones((n, 2 * self.L))   # required gain history for the window filters
+        self._greq_hist = np.ones((n, self.L + self.R))   # required gain history for the window filters
         self._xzi = np.zeros((n, 1, 2))              # excursion filter state (one biquad per output)
         self._p_coil, self._p_mag, self._p_avg = np.zeros(n), np.zeros(n), np.zeros(n)
         self._g_th, self._x_peak, self._gr = np.ones(n), np.zeros(n), np.zeros(n)
@@ -273,18 +284,21 @@ class OutputDynamics:
 
         buf = np.concatenate([self._hist, y], axis=1)          # buf[:, i] is input time T0 - L + i
         self._hist = buf[:, -L:].copy()
-        gh = np.concatenate([self._greq_hist, greq], axis=1)    # gh[:, i] is input time T0 - 2L + i
-        self._greq_hist = gh[:, -2 * L:].copy()
+        R = self.R
+        gh = np.concatenate([self._greq_hist, greq], axis=1)    # gh[:, i] is input time T0 - L - R + i
+        self._greq_hist = gh[:, -(L + R):].copy()
         if (gh >= 1.0).all() and (self._rel_zi <= 1e-7).all():
             self._rel_zi[:] = 0.0
             self._gr = -20 * np.log10(g_th)
             return buf[:, :n]
 
-        # 3. Attack: H[j] = min(greq[j-L .. j]); G_att[t] = mean(H[t-L+1 .. t]).
-        win = np.lib.stride_tricks.sliding_window_view(gh, L + 1, axis=1).min(axis=2)   # ends at T0-L .. T0+n-1
-        h = win[:, 1:]                                                                   # j = T0-L+1 .. T0+n-1
+        # 3. Attack: H[j] = min(greq[j-L .. j]); the output sample of input time t gets
+        #    G_att = mean(H[t+L-R+1 .. t+L]). Every H in that window covers t, so G_att <= greq[t]; the
+        #    gain ramps down over R samples and then holds for L - R before the peak arrives.
+        win = np.lib.stride_tricks.sliding_window_view(gh, L + 1, axis=1).min(axis=2)   # ends at T0-R .. T0+n-1
+        h = win[:, 1:]                                                                   # j = T0-R+1 .. T0+n-1
         c = np.concatenate([np.zeros((n_out, 1)), np.cumsum(h, axis=1)], axis=1)
-        g_att = (c[:, L:L + n] - c[:, :n]) / L
+        g_att = (c[:, R:R + n] - c[:, :n]) / R
         # 4. Release: reduction r decays exponentially, attacks instantly:
         #    r_rel[t] = max(r[t], rel * r_rel[t-1]), vectorised with a cumulative maximum.
         r = 1.0 - g_att

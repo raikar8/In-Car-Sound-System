@@ -12,8 +12,8 @@ Bench safety, in this order:
 - Volume changes ramp per block. Mute ramps to silence.
 - Gain staging: the input is scaled by the graph's worst-case gain, so EQ boosts and bass sums
   cannot overload the DSP, and a cut-only tune is not needlessly quiet (engine/dynamics.py).
-- Per output: a 2 ms look-ahead limiter (sample peak -1.5 dBFS and predicted cone excursion
-  below 95% of xmax) and a thermal limiter (power vs the driver's rating over its coil and
+- Per output: a 6 ms look-ahead limiter (sample peak -1.5 dBFS and predicted cone excursion
+  below 90% of xmax) and a thermal limiter (power vs the driver's rating over its coil and
   magnet time constants). A soft clipper at -1 dBFS stays as the last backstop; its
   activations are counted as clips.
 - Start-up begins muted and fades in.

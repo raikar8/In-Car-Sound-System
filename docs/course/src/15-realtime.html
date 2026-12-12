@@ -1,4 +1,4 @@
-<!--{"search": "Lecture on the real-time audio engine: processing in blocks, latency and the 10 ms budget, double buffering, CPU load and per-block overhead, the audio thread and why it must never wait, floating point and fixed point arithmetic on DSP chips (8.24, 5.23, float32), round-off noise amplified by low-frequency poles, direct form I and II, error feedback noise shaping, limit cycles, coefficient quantization, dither, and click-free volume ramps, equal-power cross-fades and live graph swaps. Labs simulate a low-frequency filter in several arithmetics, a latency and CPU budget, and clicks from abrupt changes.", "toc": [["blocks", "Blocks and latency"], ["cpu", "The CPU budget"], ["thread", "The audio thread"], ["numbers", "Numbers in a DSP chip"], ["noise", "Round-off noise and the poles"], ["ef", "Error feedback"], ["dither", "Dither at the output"], ["clicks", "Click-free changes"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["summary", "Summary"], ["read", "Reading"]]}-->
+<!--{"search": "Lecture on the real-time audio engine: processing in blocks, latency and the 15 ms budget, double buffering, CPU load and per-block overhead, the audio thread and why it must never wait, floating point and fixed point arithmetic on DSP chips (8.24, 5.23, float32), round-off noise amplified by low-frequency poles, direct form I and II, error feedback noise shaping, limit cycles, coefficient quantization, dither, and click-free volume ramps, equal-power cross-fades and live graph swaps. Labs simulate a low-frequency filter in several arithmetics, a latency and CPU budget, and clicks from abrupt changes.", "toc": [["blocks", "Blocks and latency"], ["cpu", "The CPU budget"], ["thread", "The audio thread"], ["numbers", "Numbers in a DSP chip"], ["noise", "Round-off noise and the poles"], ["ef", "Error feedback"], ["dither", "Dither at the output"], ["clicks", "Click-free changes"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["summary", "Summary"], ["read", "Reading"]]}-->
 <section class="band">
   <div class="wrap hero">
     <div>
@@ -38,11 +38,11 @@
 \[ t_{\text{block}} = \frac{2N}{f_s} \]
 <p>which at 48 kHz is 1.33 ms for 32 samples, 2.67 ms for 64, and 21.3 ms for the Python reference engine's 512. On top of the buffering, some algorithms need to see the future, and the only way to see the future is to wait for it:</p>
 <ul>
-<li>the look-ahead limiter, 2 ms (Lecture 16);</li>
+<li>the look-ahead limiter, 6 ms (Lecture 16: the extra time lets the gain settle before a bass note builds up, because the cone lags its drive);</li>
 <li>linear-phase crossovers, \((N_{\text{taps}} - 1)/2\) samples: 2.65 ms for 255 taps (Lecture 14);</li>
 <li>the spatial upmixer, \(N_{\text{FFT}} - \text{hop} = 512 - 256 = 256\) samples, 5.33 ms (Lecture 17).</li>
 </ul>
-<p>Why care, when music has no picture to sync to? Because a car's audio path also carries things that must be immediate: a parking sensor chime, the navigation voice, a phone call where your own voice comes back through the speakers, the in-car communication system that lets the driver speak to the rear seats, and active noise control (Lecture 22), which must produce its anti-noise before the noise arrives. The project's architecture gives the main path a 10 ms budget.</p>
+<p>Why care, when music has no picture to sync to? Because a car's audio path also carries things that must be immediate: a parking sensor chime, the navigation voice, a phone call where your own voice comes back through the speakers, the in-car communication system that lets the driver speak to the rear seats, and active noise control (Lecture 22), which must produce its anti-noise before the noise arrives. The project's architecture gives the main path a 15 ms budget. (It was 10 ms until the limiter's look-ahead grew from 2 to 6 ms to stop the cone overshooting at bass onsets: a deliberate trade of 4 ms for a guarantee on Xmax.)</p>
 <div class="lab" id="lat">
   <h4>Lab: the latency and CPU budget</h4>
   <div id="latBar" style="display:flex;height:34px;border-radius:6px;overflow:hidden;margin:6px 0 4px;background:var(--bg2,#0c1530)"></div>
@@ -161,8 +161,8 @@
 
 <h2 id="ex">Exercises</h2>
 <ol class="ex">
-<li>A product runs 32-sample blocks at 48 kHz with double buffering, a 2 ms look-ahead limiter and linear-phase crossovers. What is the latency? Does the spatial upmixer still fit in 10 ms?
-<details><summary>Answer</summary>2 × 32/48 000 = 1.33 ms + 2 + 2.65 = 5.98 ms. Adding the upmixer's 5.33 ms gives 11.3 ms: over budget. Use either the linear-phase crossovers or the spatial upmixer, or a shorter upmix frame.</details></li>
+<li>A product runs 32-sample blocks at 48 kHz with double buffering, a 6 ms look-ahead limiter and linear-phase crossovers. What is the latency? Does the spatial upmixer still fit in 15 ms?
+<details><summary>Answer</summary>2 × 32/48 000 = 1.33 ms + 6 + 2.65 = 9.98 ms. Adding the upmixer's 5.33 ms gives 15.3 ms: over budget. Use either the linear-phase crossovers or the spatial upmixer, or a shorter upmix frame.</details></li>
 <li>How many dB of headroom above full scale does 5.23 fixed point offer, and what is its SNR for a full-scale sine?
 <details><summary>Answer</summary>20 log₁₀ 16 = 24.1 dB. 6.02 × 23 + 1.76 = 140.2 dB.</details></li>
 <li>Compute \(1 + a_1 + a_2\) for an RBJ high-pass biquad at 22 Hz, Q = 0.707, 48 kHz, and the round-off gain at DC.
@@ -177,7 +177,7 @@
 
 <h2 id="summary">Summary</h2>
 <ul>
-<li>Latency = 2N/f_s for buffering, plus look-ahead (limiter 2 ms), linear-phase FIRs (2.65 ms) and upmix frames (5.33 ms), within a 10 ms budget.</li>
+<li>Latency = 2N/f_s for buffering, plus look-ahead (limiter 6 ms), linear-phase FIRs (2.65 ms) and upmix frames (5.33 ms), within a 15 ms budget.</li>
 <li>Load = f_s(t₀/N + t₁): fixed per-block costs dominate small blocks. The project's C++ core does the 20-speaker graph at 13% load in 32-sample blocks.</li>
 <li>The audio thread never waits and never fails loudly; changes are prepared elsewhere and swapped.</li>
 <li>Low-frequency poles amplify rounding noise by about 1/ω₀²: ~100 dB for a 22 Hz filter. Direct form I with a wide accumulator and second-order error feedback fixes it; limit cycles vanish too.</li>
@@ -246,18 +246,18 @@
   const T0 = 88.2 - 32 * (121.1 - 88.2) / 32, T1 = (121.1 - 88.2) / 32;
   C.lab("lat", () => {
     const N = C.val("lbn"), lin = document.getElementById("llin").checked, up = document.getElementById("lup").checked;
-    const parts = [["buffering (2 blocks)", 2 * N / fs * 1000, C.col.blue], ["look-ahead limiter", 2, C.col.teal]];
+    const parts = [["buffering (2 blocks)", 2 * N / fs * 1000, C.col.blue], ["look-ahead limiter", 6, C.col.teal]];
     if (lin) parts.push(["linear-phase crossovers", 254 / 2 / fs * 1000, C.col.yellow]);
     if (up) parts.push(["spatial upmix", 256 / fs * 1000, C.col.red]);
-    const tot = parts.reduce((a, p) => a + p[1], 0), scale = Math.max(tot, 12);
+    const tot = parts.reduce((a, p) => a + p[1], 0), scale = Math.max(tot, 17);
     const bar = document.getElementById("latBar"); bar.innerHTML = "";
     for (const p of parts) { const d = document.createElement("div"); d.style.cssText = `width:${p[1] / scale * 100}%;background:${p[2]};border-right:2px solid #0a1128`; d.title = `${p[0]}: ${C.fmt(p[1], 2)} ms`; bar.appendChild(d); }
-    bar.style.position = "relative"; { const d = document.createElement("div"); d.style.cssText = `position:absolute;top:0;bottom:0;left:${10 / scale * 100}%;border-left:2px dashed #fff`; d.title = "10 ms budget"; bar.appendChild(d); }
-    document.getElementById("latLeg").innerHTML = parts.map(p => `<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${p[2]};margin-right:4px"></span>${p[0]} ${C.fmt(p[1], 2)} ms</span>`).join("") + `<span>dashed line: 10 ms budget</span>`;
+    bar.style.position = "relative"; { const d = document.createElement("div"); d.style.cssText = `position:absolute;top:0;bottom:0;left:${15 / scale * 100}%;border-left:2px dashed #fff`; d.title = "15 ms budget"; bar.appendChild(d); }
+    document.getElementById("latLeg").innerHTML = parts.map(p => `<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${p[2]};margin-right:4px"></span>${p[0]} ${C.fmt(p[1], 2)} ms</span>`).join("") + `<span>dashed line: 15 ms budget</span>`;
     const ns = [], ld = []; for (let n = 8; n <= 1024; n *= 1.05) { ns.push(n); ld.push((T0 + T1 * n) / (n / fs * 1e6) * 100); }
     const lN = (T0 + T1 * N) / (N / fs * 1e6) * 100;
     C.plot(document.getElementById("cpuSvg"), [{ x: ns, y: ld, color: C.col.teal, label: "C++ core, 20 outputs, 8.24 + error feedback" }, { x: [N], y: [lN], type: "dots", color: C.col.yellow }], { xmin: 8, xmax: 1024, xlog: true, ymin: 0, ymax: 50, xticks: [8, 16, 32, 64, 128, 256, 512, 1024], xlabel: "block size (samples)", ylabel: "load (% of real time)", h: 190 });
-    document.getElementById("latRead").innerHTML = `<span><b>${C.fmt(tot, 2)} ms</b>total latency ${tot > 10 ? "(over budget)" : ""}</span><span><b>${C.fmt(lN, 1)} %</b>processor load</span><span><b>${C.fmt(N / fs * 1e6, 0)} µs</b>time per block</span>`;
+    document.getElementById("latRead").innerHTML = `<span><b>${C.fmt(tot, 2)} ms</b>total latency ${tot > 15 ? "(over budget)" : ""}</span><span><b>${C.fmt(lN, 1)} %</b>processor load</span><span><b>${C.fmt(N / fs * 1e6, 0)} µs</b>time per block</span>`;
   });
 
   // ---------- click lab ----------

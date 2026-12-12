@@ -34,7 +34,7 @@ On the example sedan, the calibrated tune halves the deviation from the target c
 
 **Phase 1.5 (product DSP basics)** is complete.
 - **Gain staging:** the input is scaled so the loudest path through any tune just reaches full scale.
-- **Driver protection, per speaker:** a 2 ms look-ahead peak limiter, an excursion limiter that keeps woofer cone travel under Xmax (closed-box model), and a thermal budget for voice coil and magnet.
+- **Driver protection, per speaker:** a 6 ms look-ahead peak limiter, an excursion limiter that keeps woofer cone travel under Xmax (closed-box model), and a thermal budget for voice coil and magnet.
 - **Fair listening:** A/B/C are level-matched at the listener's ears (K-weighted, ITU-R BS.1770), and the app runs blind preference and ABX tests with exact statistics.
 
 **Listening conditions** are complete:

@@ -126,7 +126,7 @@
 <li><strong>A guaranteed output.</strong> Each alert goes to the speakers nearest its target (the driver, or front left or right for a directional warning) that can play its band (400 Hz–4 kHz), chosen from the speakers present and healthy. Remove a module and the alert moves to the next best one; if none covers the band, the one reaching highest is used: some sound beats none. The <code>alert-path</code> check tries 128 configurations.</li>
 <li><strong>Injected late.</strong> After routing, crossovers, EQ, volume and mute, but before the speaker limiters: it plays with the music muted or at zero volume, and it cannot damage a driver. With the music muted at −60 dB, the chime still peaks at −31 dBFS.</li>
 <li><strong>Priorities</strong> [ISO15006]: time-critical warnings come first. A navigation prompt that collides with one is held and replayed from the start afterwards (dropped as stale after 10 s); other lower-priority sounds continue 20 dB down.</li>
-<li><strong>Ducking:</strong> the music dips by the alert's depth within 30 ms and recovers over 0.5 s. The check measures the warning at 90% level 5.6 ms after its trigger, and the music back within 0.6 s.</li>
+<li><strong>Ducking:</strong> the music dips by the alert's depth within 30 ms and recovers over 0.5 s. The check measures the warning at 90% level 9.6 ms after its trigger (including the output limiter's 6 ms look-ahead), and the music back within 0.6 s.</li>
 </ul>
 <p>The sounds follow ISO 15006: energy between 200 Hz and 8 kHz, the main tone between 400 Hz and 2 kHz (where age-related hearing loss matters least), and a component near 3 kHz to help locate the source. Urgency is coded by pitch, repetition rate and loudness [Edworthy1991].</p>
 

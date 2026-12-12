@@ -30,7 +30,7 @@ how much ambience moves out of the front speakers. Each component is redistribut
 power, so the total is kept: Centre = 0 and Surround = 0 gives back L and R exactly (delayed).
 
 STFT: 512-point sqrt-Hann window, hop 256, weighted overlap-add (perfect reconstruction).
-Latency 256 samples = 5.3 ms, inside the architecture's 10 ms main-path budget.
+Latency 256 samples = 5.3 ms, inside the architecture's 15 ms main-path budget (with the 6 ms output limiter).
 """
 
 from __future__ import annotations

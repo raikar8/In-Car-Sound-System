@@ -94,7 +94,7 @@ give. ICS Studio does what a product DSP does:
   reaches full scale. A cut-only tune gets unused headroom back; a boosted one is turned down.
   Balance between speakers is unchanged. *Rule of thumb:* if the input is turned down more than
   about 6 dB, the tune's boosts are too big.
-- **Peak limiter.** It looks 2 ms ahead and turns a speaker down smoothly before a peak would clip
+- **Peak limiter.** It looks 6 ms ahead and turns a speaker down smoothly before a peak would clip
   the amplifier, which is far less audible than clipping. Below the ceiling it is a plain delay.
 - **Excursion limiter.** A cone can only travel ±Xmax before its motor and suspension go
   non-linear [Klippel]. Each woofer's travel is predicted from its box model (a 2nd-order

@@ -42,7 +42,7 @@ Everything else in this document follows from that split.
 
 | Attribute | Target | Why |
 |---|---|---|
-| Source-to-speaker latency | **< 10 ms** (main path) | Lip-sync with video, responsive chimes; rules out long linear-phase FIR |
+| Source-to-speaker latency | **< 15 ms** (main path) | Lip-sync with video, responsive chimes; rules out long linear-phase FIR. Was 10 ms; raised when the output limiter's look-ahead grew from 2 to 6 ms so cone excursion stays within Xmax at bass onsets (64-sample blocks 2.7 ms + limiter 6 ms + upmix 5.3 ms = 14 ms) |
 | Sample rate / precision | 48 kHz, 32-bit float internally | Automotive standard rate; headroom for many cascaded biquads |
 | Output channels | Up to **32** physical outputs (typical 12–24) | Flagship systems use 20–36 speakers |
 | Topology change applied | < 500 ms, click-free (20–50 ms mute/crossfade ramps) | Hot-plug must not pop or blow drivers |
@@ -488,7 +488,7 @@ stateDiagram-v2
 | T1 | Where amplification and driver correction live | **Smart active modules** | Passive modules, all amps in the hub | Portable factory tuning; protection can't be bypassed; scales channel count. Cost: higher module price, 12 V wiring to each module. |
 | T2 | Module link | **A2B** (audio + control + discovery, one twisted pair) | Analog wire + separate ID bus; automotive Ethernet (10BASE-T1S / AVB) | Discovery and deterministic latency built in; proven in cars. Cost: single-vendor (Analog Devices) dependence. Ethernet becomes attractive at OEM scale (§10). |
 | T3 | Location sensing | **Slot-coded harness + acoustic verify** | User entry only; pure acoustic localization | Deterministic and cheap; acoustic check catches wiring errors. Cost: custom harness connectors. |
-| T4 | EQ filter type | **Min-phase IIR biquads** | Linear-phase / mixed-phase FIR | Fits the < 10 ms latency budget and alert paths; no pre-ringing. Cost: no phase correction beyond crossovers and delays. |
+| T4 | EQ filter type | **Min-phase IIR biquads** | Linear-phase / mixed-phase FIR | Fits the < 15 ms latency budget and alert paths; no pre-ringing. Cost: no phase correction beyond crossovers and delays. |
 | T5 | Logic placement | **Control/audio plane split** | Everything in DSP firmware | Topology and calibration become normal, testable software. Cost: an extra processor and an interface to keep in sync. |
 | T6 | Tuning strategy | **Measured → curated library → safe default** | Auto-EQ only | Research: automation gives the base, golden ears give the finish. Cost: someone has to build and curate the library. |
 | T7 | Spatial model | **Fixed virtual bed + fold-down** | Render directly to whatever speakers exist | Decouples the renderer from topology; fold-down rules are simple and testable. Cost: some spatial precision lost vs. object rendering. |

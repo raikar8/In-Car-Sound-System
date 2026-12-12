@@ -105,7 +105,7 @@
 <ul>
 <li><strong>Robustness.</strong> A detailed inverse is right for the microphone positions and wrong a few centimetres away. Eight smooth filters cannot over-fit.</li>
 <li><strong>Minimum phase is enough.</strong> The corrected features (modes, resonances) are minimum phase; a minimum-phase EQ fixes their magnitude and their ringing together. Linear-phase EQ would add latency and pre-ringing for no benefit on these features.</li>
-<li><strong>Latency and cost.</strong> A biquad costs 5 multiply-adds and no delay; a 4096-tap FIR costs hundreds of times more and, if linear-phase, 43 ms of latency, far over the 10 ms budget.</li>
+<li><strong>Latency and cost.</strong> A biquad costs 5 multiply-adds and no delay; a 4096-tap FIR costs hundreds of times more and, if linear-phase, 43 ms of latency, far over the 15 ms budget.</li>
 <li><strong>Explainability.</strong> "−6 dB at 62 Hz, Q 4" is something a tuner can read, adjust and trust.</li>
 </ul>
 <p>Linear phase does have one good use in the project: high crossovers (Lecture 14, <code>linphase.py</code>), where the latency is small and the phase rotation is fast.</p>
