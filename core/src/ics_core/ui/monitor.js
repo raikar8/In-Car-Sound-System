@@ -559,7 +559,7 @@ function renderProtection() {
     (h.trimDb ? ` · level match ${h.trimDb.toFixed(1)} dB` : "");
   const table = clear($("protTable"));
   const prot = live?.protection || {};
-  table.append(el("thead", {}, el("tr", {}, ...["Speaker", "Limit", "Excursion", "Thermal"].map((t) => el("th", { text: t })))));
+  table.append(el("thead", {}, el("tr", {}, ...["Speaker", "Bass cut", "Limit", "Excursion", "Thermal"].map((t) => el("th", { text: t })))));
   const body = el("tbody");
   const bar = (frac, color) => el("span", { class: "bar" }, el("i", { style: `width:${Math.min(100, frac * 100).toFixed(1)}%;background:${color}` }));
   for (const slot of Object.keys(prot).sort()) {
@@ -569,6 +569,8 @@ function renderProtection() {
     const lim = Math.max(0, p.gr - (p.thermalDb || 0));
     body.append(el("tr", {},
       el("td", { text: slot }),
+      el("td", { title: "Dynamic bass EQ: how much the low shelf cuts the bass right now (only the bass, not the voice)" },
+        el("span", { class: "num", text: p.bassCut > 0.05 ? `−${p.bassCut.toFixed(1)} dB` : "—" })),
       el("td", {}, el("span", { class: "num", style: lim > 0.5 ? "color:var(--warning)" : "", text: lim > 0.05 ? `−${lim.toFixed(1)} dB` : "—" })),
       el("td", { title: xf === null ? "Tweeters have no excursion model; their high-pass protects them" : `${p.x.toFixed(1)} of ${p.xmax} mm Xmax` },
         xf === null ? el("span", { class: "num", text: "n/a" }) :
@@ -582,11 +584,11 @@ function renderProtection() {
 
 function renderVeil() {
   let veil = $("blindVeil");
-  const on = S.blind && !S.blind.done;
+  const on = (S.blind && !S.blind.done) || (S.imageTest && !S.imageTest.done);
   if (!on) { veil?.remove(); return; }
   if (!veil) {
     veil = el("div", { id: "blindVeil", class: "blind-veil", role: "dialog", "aria-modal": "true", "aria-labelledby": "veilTitle" },
-      el("div", {}, el("h2", { id: "veilTitle", text: "Blind test running" }),
+      el("div", {}, el("h2", { id: "veilTitle", text: "Listening test running" }),
         el("p", { text: "The monitor is hidden so the graphs cannot tell you which tune is playing. Listen and answer in the Control window; the monitor comes back when the test ends." })));
     document.body.append(veil);
   }

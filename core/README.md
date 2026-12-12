@@ -28,12 +28,15 @@ Every method is cited in [`docs/references.md`](../docs/references.md); docstrin
 | `calibrate.py` | Calibration solver: installation checks, cabin EQ, levels and delays per preset, several subwoofers optimized together, sub alignment, crossover alignment, verification |
 | `linphase.py` | Linear-phase (FIR) crossovers at 1 kHz and above, with latency matching on every output |
 | `robustness.py` | The tune re-checked with moved listeners and added passengers |
+| `imaging.py` | Stereo imaging: image direction per seat from interaural time and level cues, time–intensity trading, per-seat centring |
+| `fieldmeasure.py` | Real measurements through a sound card: acoustic or loopback timing reference, noise/SNR, harmonic distortion, linearity, repeatability, mic calibration files; a simulated sound card for checking |
 | `report.py` | Calibration report figure (optional `plot` extra: matplotlib) |
 | `locate.py` | Finds a module mounted in a free slot from its arrival times (multilateration) and assigns its channel group |
 | `hub.py` | Orchestrates registry, measurement, calibration and binaural responses; re-solves on attach/detach; disk cache |
 | `manual.py` | Tuning bench layer: your PEQ, trims, delays, polarity and crossover moves on top of a base tune |
 | `engine/` | Real-time engine: graph processor and protection check, sources, cross-fades, meters, headphone auralizer, audio device or virtual clock |
-| `engine/dynamics.py` | Gain staging (worst-path headroom), per-speaker look-ahead peak and excursion limiter, thermal budget |
+| `engine/dynamics.py` | Gain staging (worst-path headroom), dynamic bass EQ, per-speaker look-ahead peak and excursion limiter, thermal budget |
+| `engine/bassext.py` | Virtual bass: 2nd–4th harmonics of notes below the speakers' limit, only on channels nothing plays low |
 | `engine/native.py`, `../native/ics_dsp.cpp` | C++ graph core (C ABI, ctypes): float64 reference, float32, fixed 8.24 / 5.23 with and without error feedback; precision and timing reports |
 | `engine/fastfilt.py` | Low-overhead biquad filtering for the audio thread (SciPy's kernel, self-checked against `sosfilt`) |
 | `loudness.py` | K-weighted (BS.1770) loudness at a seat's ears, for level-matched comparisons |
@@ -52,7 +55,7 @@ Every method is cited in [`docs/references.md`](../docs/references.md); docstrin
 | `fieldmap.py` | Spatial pressure map of the cabin per band |
 | `evals/` | Verification scorecard behind `ics-core verify` |
 | `app.py`, `ui/` | ICS Studio: local HTTP/SSE server, Control and Monitor windows |
-| `cli.py` | `ics-core solve`, `calibrate`, `app`, `verify`, `demo`, `native` |
+| `cli.py` | `ics-core solve`, `calibrate`, `app`, `verify`, `demo`, `native`, `measure` |
 
 ## Setup
 
@@ -60,7 +63,7 @@ Requires [uv](https://docs.astral.sh/uv/).
 
 ```powershell
 cd core
-uv sync
+uv sync --all-extras    # keeps the audio library (sounddevice) and plotting; plain `uv sync` removes them
 ```
 
 ## Run
@@ -129,10 +132,21 @@ uv run ics-core native            # build it, then report precision and timing p
 
 It is built automatically on first use: with MSVC Build Tools on Windows (found through `vswhere`), or `c++` (g++ or clang) elsewhere. Without a compiler the app runs on the Python reference, and the native checks are skipped.
 
+### Measure real speakers
+
+```powershell
+uv run ics-core measure --list-devices                # plays nothing
+uv run ics-core measure --names left,right            # sweeps on the default output, default microphone
+uv run ics-core measure --mic-cal umik.txt --level -6 # with a measurement microphone's calibration file
+uv run ics-core measure --simulate                    # a simulated sound card, speakers and microphone
+```
+
+Writes `../out/measure/measurement.md`, `.json` and `.png`: the checks (level, SNR, repeatability, polarity, linearity), arrival times against the timing reference, response, noise floor and distortion. Turn off Windows' microphone enhancements (or use a USB measurement microphone) or the linearity and repeatability checks fail, correctly.
+
 ### Verify
 
 ```powershell
-uv run ics-core verify            # all 43 checks, about 9 minutes (3 skip without the downloaded data)
+uv run ics-core verify            # all 48 checks, about 10 minutes (3 skip without the downloaded data)
 uv run ics-core verify --quick    # skip the slow ones
 ```
 

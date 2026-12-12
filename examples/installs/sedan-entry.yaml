@@ -1,0 +1,8 @@
+# Virtual installation: an entry-level system. Four 100 mm coaxials in the doors, no subwoofer.
+# The case small-speaker bass processing is for: nothing plays below ~95 Hz.
+vehicle: ../vehicles/generic-sedan.yaml
+modules:
+  FL_DOOR_LOW: ../modules/coax-100.json
+  FR_DOOR_LOW: ../modules/coax-100.json
+  RL_DOOR: ../modules/coax-100.json
+  RR_DOOR: ../modules/coax-100.json

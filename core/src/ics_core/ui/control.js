@@ -44,6 +44,7 @@ function render() {
   renderConditions();
   renderProgram();
   renderDsp();
+  renderImaging();
 }
 
 function seg(container, items, current, onPick) {
@@ -352,7 +353,7 @@ function renderTuning() {
   const out = S.outputs.find((o) => o.slot === slot);
   if (!out) { panel.append(el("p", { class: "hint", text: "No speakers are playing." })); return; }
   const edit = S.manual.outputs[slot] || { filters: [], trimDb: 0, delayMs: 0, invert: false, crossoverHz: {} };
-  if (S.settings.tune === "hidden") panel.append(el("p", { class: "banner", text: "Blind test running: editing is paused until it ends." }));
+  if (S.settings.tune === "hidden") panel.append(el("p", { class: "banner", text: "Listening test running: editing is paused until it ends." }));
   else if (S.settings.tune !== "manual") panel.append(el("p", { class: "banner", text: "You are listening to " + S.settings.tune + ". Any edit switches you to C · Your tune." }));
 
   // Level, delay, polarity.
@@ -809,7 +810,7 @@ function renderDsp() {
   sel.addEventListener("change", () => send({ action: "dspCore", core: sel.value }));
   core.append(param("Arithmetic", sel, el("span")));
   if (D.nativeReason) core.append(el("p", { class: "why", text: `The C++ core is not available: ${D.nativeReason}` }));
-  const lis = el("button", { type: "button", class: D.errorListen ? "on" : "", "aria-pressed": String(D.errorListen),
+  const lis = el("button", { type: "button", class: "toggle", "aria-pressed": String(D.errorListen),
     text: D.errorListen ? "Stop listening to the error" : "Listen to the error (+60 dB)",
     disabled: D.core === "python" || D.core === "f64" ? "" : null,
     onclick: () => send({ action: "errorListen", on: !D.errorListen }) });
@@ -853,6 +854,29 @@ function renderDsp() {
     xo.append(el("p", { class: "why", text: "With two or more subwoofers the calibration tunes them together for even bass at every seat. Plug a second sub-250 into a free slot (or load examples/installs/sedan-multisub.yaml) to see it." }));
   }
   box.append(xo);
+
+  // Bass from small speakers
+  const B = S.smallBass;
+  if (B) {
+    const sb = el("div", {}, el("h3", { text: "Bass from small speakers" }));
+    sb.append(el("button", { type: "button", class: "toggle", "aria-pressed": String(B.dynamic),
+      text: B.dynamic ? "Dynamic bass EQ on" : "Dynamic bass EQ off", onclick: () => send({ action: "smallBass", dynamic: !B.dynamic }) }));
+    sb.append(el("p", { class: "why", text: B.dynamic
+      ? `When a bass note would push a cone past 80% of its excursion limit, a low shelf cuts only the bass, then recovers in about 0.3 s. The voice keeps its level. The Monitor shows the cut per speaker. ${B.excursionModels.length} speakers have an excursion model.`
+      : "Off: the excursion limiter works alone, so a loud bass note turns the whole speaker down, voice included (pumping), and it keeps a wider margin (75% of xmax)." }));
+    const vch = Object.entries(B.virtualChannels);
+    sb.append(el("button", { type: "button", class: "toggle", "aria-pressed": String(B.virtual),
+      text: B.virtual ? "Virtual bass on (where needed)" : "Virtual bass off", onclick: () => send({ action: "smallBass", virtual: !B.virtual }) }));
+    const lvl = el("input", { type: "range", min: -12, max: 3, step: 0.5, value: B.levelDb, "aria-label": "Virtual bass level" });
+    lvl.addEventListener("change", () => send({ action: "smallBass", levelDb: +lvl.value }));
+    sb.append(param("Harmonics", lvl, el("span", { class: "num", style: "white-space:nowrap", text: `${B.levelDb > 0 ? "+" : ""}${B.levelDb} dB` })));
+    const fmin = vch.length ? Math.round(Math.min(...vch.map(([, f]) => f))) : 0;
+    const allCh = B.lowestHz !== null && B.lowestHz > B.coveredHz;     // every channel lacks low speakers
+    sb.append(el("p", { class: "why", text: vch.length
+      ? `${allCh ? "No speaker in this car" : `Nothing on ${vch.map(([c]) => c).join(", ")}`} plays below ${fmin} Hz, so for notes lower than that the 2nd–4th harmonics are added: the ear hears the missing fundamental (you hear the pitch, but won't feel it). Channels a subwoofer or woofer covers are never touched.`
+      : `Every channel reaches ${B.coveredHz} Hz or lower here (a subwoofer or woofers cover the bass), so virtual bass has nothing to do and the sound is untouched. Load examples/installs/sedan-entry.yaml (four 100 mm coaxials, no sub) to hear it.` }));
+    box.append(sb);
+  }
 
   // Robustness
   const rb = el("div", {}, el("h3", { text: "Does the tune hold up?" }));
@@ -1002,4 +1026,176 @@ function liveProgram(f) {
       svg("text", { x: x * 0.92, y: -y * 0.92 - 0.12 - 0.06 * z, "text-anchor": "middle", class: "obj-label", text: o.name.split(" (")[0] }, g);
     });
   }
+}
+
+// ---- stereo imaging -------------------------------------------------------------------------------
+const MODE_STYLE = {
+  stereo: { label: "Stereo (front pair)", color: "var(--series-1)", shape: "circle" },
+  matrix: { label: "Passive matrix", color: "var(--series-2)", shape: "square" },
+  spatial: { label: "Spatial upmix (centre speaker)", color: "var(--series-3)", shape: "diamond" },
+};
+const SEAT_SHORT = { driver: "Driver", passenger: "Passenger", rearLeft: "Rear left", rearRight: "Rear right" };
+const fmtAz = (a) => (a == null ? "–" : Math.abs(a) < 0.5 ? "0°" : `${Math.abs(a).toFixed(0)}° ${a < 0 ? "L" : "R"}`);
+
+function dialPoint(cx, cy, r, deg) {
+  const a = (deg * Math.PI) / 180;
+  return [cx + r * Math.sin(a), cy - r * Math.cos(a)];
+}
+
+function marker(shape, x, y, size, color, title) {
+  let m;
+  if (shape === "square") m = svg("rect", { x: x - size, y: y - size, width: 2 * size, height: 2 * size, rx: 1.5 });
+  else if (shape === "diamond") m = svg("path", { d: `M${x},${y - size * 1.3}L${x + size * 1.3},${y}L${x},${y + size * 1.3}L${x - size * 1.3},${y}Z` });
+  else m = svg("circle", { cx: x, cy: y, r: size });
+  m.setAttribute("fill", color);
+  m.setAttribute("stroke", "var(--surface-1)");
+  m.setAttribute("stroke-width", "2");
+  m.append(svg("title", { text: title }));
+  return m;
+}
+
+function imageDial(seat, row, modes) {
+  const W = 220, H = 128, cx = 110, cy = 112, R = 92;
+  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: 190, height: Math.round((190 * H) / W), role: "img",
+    "aria-label": `${SEAT_SHORT[seat] || seat}: ` + modes.map((m) => `${MODE_STYLE[m].label} ${fmtAz(row.modes[m].azimuthDeg)}`).join(", ") });
+  const [x0, y0] = dialPoint(cx, cy, R, -90), [x1, y1] = dialPoint(cx, cy, R, 90);
+  s.append(svg("path", { d: `M${x0},${y0}A${R},${R} 0 0 1 ${x1},${y1}`, fill: "none", stroke: "var(--axis)", "stroke-width": 1 }));
+  for (const t of [-60, -30, 30, 60]) {
+    const [a, b] = dialPoint(cx, cy, R - 4, t), [c, d] = dialPoint(cx, cy, R + 3, t);
+    s.append(svg("line", { x1: a, y1: b, x2: c, y2: d, stroke: "var(--axis)" }));
+  }
+  const [fx, fy] = dialPoint(cx, cy, R + 4, 0);
+  s.append(svg("line", { x1: cx, y1: cy, x2: fx, y2: fy, stroke: "var(--grid)", "stroke-dasharray": "3 3" }));
+  for (const [slot, lat] of Object.entries(row.speakers)) {
+    const [x, y] = dialPoint(cx, cy, R, lat);
+    const d = svg("circle", { cx: x, cy: y, r: 2.5, fill: "var(--text-secondary)", opacity: 0.55 });
+    d.append(svg("title", { text: `${slot}: ${fmtAz(lat)} (lateral angle)` }));
+    s.append(d);
+  }
+  if (row.stageCentreDeg != null) {
+    const [a, b] = dialPoint(cx, cy, R + 10, row.stageCentreDeg), [c, d] = dialPoint(cx, cy, R - 2, row.stageCentreDeg);
+    const st = svg("line", { x1: a, y1: b, x2: c, y2: d, stroke: "var(--text-primary)", "stroke-width": 2 });
+    st.append(svg("title", { text: `Stage centre (middle of the dash): ${fmtAz(row.stageCentreDeg)}` }));
+    s.append(st);
+  }
+  modes.forEach((m, i) => {
+    const az = row.modes[m].azimuthDeg;
+    const [x, y] = dialPoint(cx, cy, R - 20 - i * 15, az);
+    s.append(svg("line", { x1: cx, y1: cy, x2: x, y2: y, stroke: MODE_STYLE[m].color, "stroke-width": 1, opacity: 0.5 }));
+    s.append(marker(MODE_STYLE[m].shape, x, y, 5, MODE_STYLE[m].color,
+      `${MODE_STYLE[m].label}: ${fmtAz(az)} · spread ±${row.modes[m].spreadDeg}° · IACC ${row.modes[m].iacc}`));
+  });
+  s.append(svg("text", { x: 4, y: H - 4, fill: "var(--text-secondary)", "font-size": 10, text: "L" }));
+  s.append(svg("text", { x: W - 10, y: H - 4, fill: "var(--text-secondary)", "font-size": 10, text: "R" }));
+  return el("figure", { class: "img-dial" }, s, el("figcaption", { text: SEAT_SHORT[seat] || seat }));
+}
+
+function renderImaging() {
+  const box = clear($("imgBox"));
+  const I = S.imaging;
+  const T = S.imageTest;
+  const busy = !!S.busy;
+
+  // 1. Prediction
+  const pred = el("div", {}, el("h3", { text: "Where is the voice?" }));
+  if (!I) {
+    pred.append(el("p", { class: "why", text: "Hidden during the image test, so the prediction cannot steer your answer." }));
+  } else {
+    pred.append(el("button", { type: "button", text: I.report ? "Locate again" : "Locate the centre image at every seat",
+      disabled: busy ? "" : null, onclick: () => send({ action: "imaging" }) }));
+    if (I.stale) pred.append(el("p", { class: "why", text: "The tune, preset or head changed since the last prediction: locate again." }));
+    const R = I.report;
+    if (R && R.available) {
+      const legend = el("div", { class: "legend" }, ...R.modes.map((m) => el("span", {},
+        el("i", { class: `lg-${MODE_STYLE[m].shape}`, style: `background:${MODE_STYLE[m].color}` }), MODE_STYLE[m].label)),
+        el("span", {}, el("i", { class: "lg-tick" }), "Stage centre"), el("span", {}, el("i", { class: "lg-dot" }), "Speakers"));
+      pred.append(legend, el("div", { class: "img-dials" }, ...Object.entries(R.seats).map(([seat, row]) => imageDial(seat, row, R.modes))));
+      const t = el("table", { class: "mini" });
+      t.append(el("tr", {}, el("th", { text: "Seat" }), ...R.modes.map((m) => el("th", { text: MODE_STYLE[m].label.split(" (")[0] })),
+        el("th", { text: "Stage centre" })));
+      for (const [seat, row] of Object.entries(R.seats)) {
+        t.append(el("tr", {}, el("td", { text: SEAT_SHORT[seat] || seat }),
+          ...R.modes.map((m) => el("td", { text: fmtAz(row.modes[m].azimuthDeg) })), el("td", { text: fmtAz(row.stageCentreDeg) })));
+      }
+      pred.append(el("div", { class: "table-scroll" }, t), el("p", { class: "why", text:
+        `Preset ${R.preset}, head: ${R.head}. 0° is straight ahead of each listener; the stage centre is the middle of the dash, where sound-quality tuning puts the singer. ` +
+        "Predicted with a binaural model: interaural time and level differences of the first 1.5 ms after each speaker's direct sound, checked against published stereo localization data." }));
+    } else if (R) {
+      pred.append(el("p", { class: "why", text: R.reason }));
+    }
+  }
+  box.append(pred);
+
+  // 2. Centring
+  const cen = el("div", {}, el("h3", { text: "Centre the image for one seat" }));
+  if (I) {
+    const c = I.centring;
+    cen.append(el("button", { type: "button", class: "toggle", "aria-pressed": String(c.on), disabled: busy ? "" : null,
+      text: c.on ? "Image centring on" : "Centre the image (single-seat presets)", onclick: () => send({ action: "imageCentring", on: !c.on }) }));
+    for (const [tune, list] of Object.entries(c.adjustments || {})) {
+      for (const a of list) {
+        const moves = [];
+        if (a.delayMs) moves.push(`${a.delayMs > 0 ? "left" : "right"} group +${Math.abs(a.delayMs)} ms`);
+        if (a.levelDb) moves.push(`right group ${a.levelDb > 0 ? "+" : "−"}${Math.abs(a.levelDb)} dB vs left`);
+        cen.append(el("p", { class: "cond-fact" }, el("b", { text: `${TUNE_LABEL[tune] || tune}, preset ${a.preset}: ` }),
+          moves.length ? `${moves.join(", ")} → image ${fmtAz(a.beforeDeg)} → ${fmtAz(a.afterDeg)}` : `already centred (${fmtAz(a.beforeDeg)})`));
+      }
+    }
+    cen.append(el("p", { class: "why", text: "A tuner's last step: small delay and level offsets between the left and right speakers until the voice sits straight ahead. " +
+      "Offsets that put the image next to a jump (where a small head movement would snap it to one door) are refused. " +
+      "Presets shared by several seats cannot be fixed this way: what helps the driver hurts the passenger. There the centre speaker and the spatial upmix do the job." }));
+  }
+  box.append(cen);
+
+  // 3. Listening test
+  const lt = el("div", {}, el("h3", { text: "Your ears: where do you hear it?" }));
+  if (!T) {
+    lt.append(el("button", { type: "button", class: "primary", text: "Start the image test", disabled: busy || (S.blind && !S.blind.done) ? "" : null,
+      onclick: () => send({ action: "imageTestStart", repeats: 2 }) }));
+    lt.append(el("p", { class: "why", text: `A centred voice plays from your seat (${SEAT_SHORT[S.settings.seat] || S.settings.seat}, preset ${S.settings.preset}) with a hidden mix of tunes and playback modes, each twice. ` +
+      "Click where you hear it on the half circle. Your answers are then compared with the prediction. Your head is not the dummy head the prediction uses, so differences are expected and are worth knowing. Headphones without head tracking blur front and back: answer on the front half." }));
+  } else if (!T.done) {
+    const pct = Math.round((T.answered / T.trials) * 100);
+    lt.append(el("div", { class: "progress", role: "progressbar", "aria-valuenow": pct, "aria-valuemin": 0, "aria-valuemax": 100 }, el("i", { style: `width:${pct}%` })),
+      el("p", { class: "cond-fact", text: `Trial ${T.trial} of ${T.trials}: where is the voice?` }));
+    const W = 300, H = 166, cx = 150, cy = 156, R = 136;
+    const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "img-answer", role: "img", "aria-label": "Answer: click the direction you hear" });
+    const [x0, y0] = dialPoint(cx, cy, R, -90), [x1, y1] = dialPoint(cx, cy, R, 90);
+    s.append(svg("path", { d: `M${x0},${y0}A${R},${R} 0 0 1 ${x1},${y1}Z`, fill: "var(--surface-2)", stroke: "var(--axis)" }));
+    for (const t of [-90, -60, -30, 0, 30, 60, 90]) {
+      const [a, b] = dialPoint(cx, cy, R, t), [c, d] = dialPoint(cx, cy, R - 8, t);
+      s.append(svg("line", { x1: a, y1: b, x2: c, y2: d, stroke: "var(--axis)" }));
+      const [tx, ty] = dialPoint(cx, cy, R - 20, t);
+      s.append(svg("text", { x: tx, y: ty + 4, "text-anchor": "middle", fill: "var(--text-secondary)", "font-size": 10, text: t === 0 ? "ahead" : `${Math.abs(t)}${t < 0 ? "L" : "R"}` }));
+    }
+    s.append(svg("circle", { cx, cy: cy - 2, r: 5, fill: "var(--text-secondary)" }));
+    s.addEventListener("click", (ev) => {
+      const rc = s.getBoundingClientRect();
+      const x = ((ev.clientX - rc.left) / rc.width) * W - cx, y = cy - ((ev.clientY - rc.top) / rc.height) * H;
+      const az = Math.max(-90, Math.min(90, (Math.atan2(x, Math.max(y, 0)) * 180) / Math.PI));
+      send({ action: "imageAnswer", azimuthDeg: Math.round(az) });
+    });
+    const typed = el("input", { type: "number", min: -90, max: 90, step: 1, value: 0, style: "width:64px", "aria-label": "Direction in degrees, negative is left" });
+    lt.append(s, el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" },
+      el("label", { style: "display:flex;gap:6px;align-items:center" }, "or type degrees (−90 left … +90 right)", typed),
+      el("button", { type: "button", text: "Answer", onclick: () => send({ action: "imageAnswer", azimuthDeg: +typed.value || 0 }) }),
+      el("button", { type: "button", text: "Stop", onclick: () => send({ action: "imageTestStop" }) })));
+  } else {
+    const r = T.result;
+    const t = el("table", { class: "mini" });
+    t.append(el("tr", {}, ...["Tune", "Playback", "You heard", "Predicted", "Difference", "Repeat spread"].map((h) => el("th", { text: h }))));
+    for (const c of r.conditions) {
+      t.append(el("tr", {}, el("td", { text: TUNE_LABEL[c.tune] || c.tune }), el("td", { text: MODE_STYLE[c.mode].label.split(" (")[0] }),
+        el("td", { text: c.heardDeg.map(fmtAz).join(", ") }), el("td", { text: fmtAz(c.predictedDeg) }),
+        el("td", { text: `${c.differenceDeg > 0 ? "+" : ""}${c.differenceDeg}°` }), el("td", { text: c.repeatSpreadDeg == null ? "–" : `${c.repeatSpreadDeg}°` })));
+    }
+    lt.append(el("p", { class: "cond-fact" }, el("b", { text: `Mean difference from the prediction: ${r.meanAbsDifferenceDeg}°` }),
+      r.meanRepeatSpreadDeg != null ? ` · your own repeat spread: ${r.meanRepeatSpreadDeg}°` : "",
+      r.correlation != null ? ` · correlation ${r.correlation}` : ""),
+      el("div", { class: "table-scroll" }, t),
+      el("p", { class: "why", text: `Seat ${SEAT_SHORT[T.seat] || T.seat}, preset ${T.preset}. A difference close to your own repeat spread means the model predicts your ears about as well as you can point. ` +
+        "A consistent offset in one direction usually comes from your head and ears differing from the dummy head." }),
+      el("button", { type: "button", text: "Close the result", onclick: () => send({ action: "imageTestStop" }) }));
+  }
+  box.append(lt);
 }

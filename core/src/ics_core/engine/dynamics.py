@@ -12,6 +12,11 @@ Three layers, from slowest to fastest:
    temperature rise). Each block gets the largest gain that keeps both averages within budget
    (2x the rating for the coil, 1x for the magnet), so a cold driver may take a short burst but
    never more heat than it can shed.
+2b. Dynamic bass EQ (tens of milliseconds): when the bass would drive a woofer past 80% of xmax,
+   a low shelf at 1.5x its box resonance cuts only the bass, by as much as needed, and recovers
+   over ~0.3 s. Without it the excursion limiter below turns the whole speaker down on every bass
+   hit, voice included ("pumping"); with it the limiter only catches fast transients. Speaker
+   amplifiers with excursion control work this way [Klippel], [LarsenAarts2004].
 3. Excursion and peak limiting (milliseconds): a 2 ms look-ahead limiter per output keeps the
    sample peak below -1.5 dBFS and the predicted cone excursion below 90% of xmax. Excursion is
    predicted with a linear closed-box model: displacement is the drive signal through a 2nd-order
@@ -37,6 +42,8 @@ from .fastfilt import sosfilt_rows
 LOOKAHEAD_S = 0.002
 PEAK_CEILING_DBFS = -1.5
 EXCURSION_TARGET = 0.90           # of xmax: the margin covers the cone lagging fast gain changes
+EXCURSION_TARGET_ALONE = 0.75     # of xmax, when the limiter works without the dynamic bass EQ: its own gain
+                                  # changes ring the cone near resonance, up to ~25% over target
 RELEASE_S = 0.15
 THERMAL_SHORT_X = 2.0              # short-term (coil) power may reach 2x the rating
 THERMAL_FLOOR = 0.1                # never turn a driver down more than 20 dB for heat
@@ -44,6 +51,12 @@ THERMAL_SMOOTH_S = 0.2             # input power is judged over this window (no 
 THERMAL_HORIZON = 0.25             # look ahead a quarter of each time constant
 THERMAL_ATTACK = 10 ** (-0.1 / 20)  # at most 0.1 dB more reduction per block (~9 dB/s)
 PREGAIN_MIN_DB, PREGAIN_MAX_DB = -24.0, 12.0
+DYN_BASS_TARGET = 0.80             # of xmax: the dynamic bass EQ keeps excursion here (limiter at 0.90)
+DYN_BASS_CORNER = 1.5              # x box resonance: corner of the bass shelf
+DYN_BASS_RELEASE_S = 0.3
+DYN_BASS_MAX_CUT_DB = 18.0
+DYN_BASS_STEP_DB = 0.25            # shelf gain quantization (fewer coefficient changes)
+DYN_BASS_ATTACK = 64               # samples: a cut fades in this fast (the difference is only low bass: no click)
 
 
 # ---- headroom ----------------------------------------------------------------------------------
@@ -114,6 +127,7 @@ class _Driver:
     amp_w: float
     a_coil: float
     a_mag: float
+    fs_hz: float | None = None      # box resonance (corner of the dynamic bass shelf)
 
 
 @dataclass
@@ -125,6 +139,7 @@ class OutputStatus:
     magnet_load: float         # long-term power / rating
     thermal_db: float
     limiting: int              # blocks with > 0.5 dB reduction since start
+    bass_cut_db: float = 0.0   # dynamic bass EQ: current low-shelf cut
 
 
 @dataclass
@@ -143,9 +158,12 @@ class OutputDynamics:
         self._b = math.exp(-THERMAL_HORIZON)
         self._drivers: dict[str, _Driver] = {}
         self._groups: list[tuple[np.ndarray, np.ndarray]] = []   # (sos, output rows) per distinct driver model
+        self.dynamic_bass = True
+        self._db_rel = math.exp(-self.block / (DYN_BASS_RELEASE_S * self.fs))
+        self._shelf_cache: dict[tuple[float, float], np.ndarray] = {}
         self._alloc(0)
 
-    _STATE = ("_p_coil", "_p_mag", "_p_avg", "_g_th", "_x_peak", "_gr", "_count", "_rel_zi")
+    _STATE = ("_p_coil", "_p_mag", "_p_avg", "_g_th", "_x_peak", "_gr", "_count", "_rel_zi", "_db_g", "_db_q", "_db_zi", "_xzi_pre")
 
     def _alloc(self, n: int) -> None:
         self._hist = np.zeros((n, self.L))           # input history (the look-ahead delay line)
@@ -155,6 +173,10 @@ class OutputDynamics:
         self._g_th, self._x_peak, self._gr = np.ones(n), np.zeros(n), np.zeros(n)
         self._count = np.zeros(n, dtype=int)
         self._rel_zi = np.zeros((n, 1))
+        self._db_g = np.ones(n)                      # dynamic bass EQ: smoothed shelf gain (1 = bypass)
+        self._db_q = np.zeros(n)                     # the applied gain, quantized (dB, 0 = bypass)
+        self._db_zi = np.zeros((n, 1, 2))
+        self._xzi_pre = np.zeros((n, 1, 2))          # excursion of the signal before the shelf
 
     # -- setup --
     def configure(self, outputs: list[dict[str, Any]]) -> None:
@@ -182,6 +204,7 @@ class OutputDynamics:
                 oid, xmax, xfs, sos, rated, float(p.get("ampPowerW", 1.5 * rated)),
                 math.exp(-self.block / (float(p.get("tauCoilS", 4.0)) * self.fs)),
                 math.exp(-self.block / (float(p.get("tauMagnetS", 60.0)) * self.fs)),
+                float(p["fsHz"]) if sos is not None else None,
             )
         self.ids, self._drivers = ids, drivers
         d = [drivers[oid] for oid in ids]
@@ -233,6 +256,9 @@ class OutputDynamics:
         self._p_coil = self._a_coil * self._p_coil + (1 - self._a_coil) * delivered
         self._p_mag = self._a_mag * self._p_mag + (1 - self._a_mag) * delivered
 
+        if self.dynamic_bass and self._groups and n:
+            y = self._dynamic_bass(y)
+
         # 2. Required gain per input sample: sample peak and predicted cone excursion (one filter call
         #    per driver model; x is normalised excursion, x * x_fs in mm).
         greq = np.minimum(1.0, self._ceiling / np.maximum(np.abs(y), 1e-12))
@@ -242,7 +268,8 @@ class OutputDynamics:
             self._xzi[rows] = zi
             ax = np.abs(x)
             self._x_peak[rows] = ax.max(axis=1) * self._x_fs[rows] if n else 0.0
-            greq[rows] = np.minimum(greq[rows], np.minimum(1.0, self._x_lim[rows, None] / np.maximum(ax, 1e-12)))
+            lim = self._x_lim[rows, None] * (1.0 if self.dynamic_bass else EXCURSION_TARGET_ALONE / EXCURSION_TARGET)
+            greq[rows] = np.minimum(greq[rows], np.minimum(1.0, lim / np.maximum(ax, 1e-12)))
 
         buf = np.concatenate([self._hist, y], axis=1)          # buf[:, i] is input time T0 - L + i
         self._hist = buf[:, -L:].copy()
@@ -271,6 +298,62 @@ class OutputDynamics:
         self._count += self._gr > 0.5
         return buf[:, :n] * g
 
+    def _shelf(self, fc: float, gain_db: float) -> np.ndarray:
+        key = (round(fc, 2), gain_db)
+        if key not in self._shelf_cache:
+            from ..dsp import low_shelf
+            b = low_shelf(fc, gain_db, self.fs)
+            self._shelf_cache[key] = np.array([[b.b0, b.b1, b.b2, 1.0, b.a1, b.a2]])
+        return self._shelf_cache[key]
+
+    def _dynamic_bass(self, y: np.ndarray) -> np.ndarray:
+        """Cut only the bass of outputs whose predicted excursion would pass DYN_BASS_TARGET * xmax."""
+        n = y.shape[1]
+        ramp = None
+        copied = False
+        for sos, rows in self._groups:
+            zi = self._xzi_pre[rows]
+            x = sosfilt_rows(sos, y[rows], zi)
+            self._xzi_pre[rows] = zi
+            peak = np.abs(x).max(axis=1)
+            lim = self._x_lim[rows] * (DYN_BASS_TARGET / EXCURSION_TARGET)
+            target = np.minimum(1.0, lim / np.maximum(peak, 1e-12))
+            g_old = self._db_g[rows]
+            g_new = np.where(target < g_old, target, g_old + (1.0 - g_old) * (1.0 - self._db_rel))
+            # The smoothed gain is kept exactly; only the filter's gain is quantized (fewer redesigns).
+            q_new = np.maximum(np.round(20 * np.log10(np.maximum(g_new, 1e-9)) / DYN_BASS_STEP_DB) * DYN_BASS_STEP_DB,
+                               -DYN_BASS_MAX_CUT_DB)
+            q_new = np.where(q_new > -DYN_BASS_STEP_DB, 0.0, q_new)
+            q_old = self._db_q[rows]
+            for j, k in enumerate(rows):
+                qo, qn = float(q_old[j]), float(q_new[j])
+                if qo == 0.0 and qn == 0.0:
+                    continue
+                fc = DYN_BASS_CORNER * self._drivers[self.ids[k]].fs_hz
+                zi_old = self._db_zi[k:k + 1]
+                if qo == qn:
+                    out = sosfilt_rows(self._shelf(fc, qn), y[k:k + 1], zi_old)[0]
+                    self._db_zi[k:k + 1] = zi_old
+                else:
+                    zi_new = zi_old.copy()
+                    y_old = y[k] if qo == 0.0 else sosfilt_rows(self._shelf(fc, qo), y[k:k + 1], zi_old)[0]
+                    if qn == 0.0:
+                        y_new, zi_new = y[k], np.zeros_like(zi_old)
+                    else:
+                        y_new = sosfilt_rows(self._shelf(fc, qn), y[k:k + 1], zi_new)[0]
+                    if ramp is None:
+                        ramp = (np.arange(n) + 0.5) / n                               # release: over the block
+                        attack = np.minimum((np.arange(n) + 0.5) / min(DYN_BASS_ATTACK, n), 1.0)  # cut: ~1.3 ms
+                    r = attack if qn < qo else ramp
+                    out = r * y_new + (1 - r) * y_old                # correlated signals: linear cross-fade
+                    self._db_zi[k:k + 1] = zi_new
+                if not copied:
+                    y, copied = y.copy(), True
+                y[k] = out
+            self._db_g[rows] = np.where(g_new > 0.9999, 1.0, g_new)
+            self._db_q[rows] = q_new
+        return y
+
     def status(self) -> dict[str, OutputStatus]:
         out = {}
         for k, oid in enumerate(self.ids):
@@ -278,5 +361,6 @@ class OutputDynamics:
             out[oid] = OutputStatus(
                 round(float(self._gr[k]), 2), None if d.sos is None else round(float(self._x_peak[k]), 2), d.xmax,
                 round(float(self._p_coil[k] / (THERMAL_SHORT_X * d.rated_w)), 3), round(float(self._p_mag[k] / d.rated_w), 3),
-                round(float(-20 * math.log10(max(self._g_th[k], 1e-9))), 2), int(self._count[k]))
+                round(float(-20 * math.log10(max(self._g_th[k], 1e-9))), 2), int(self._count[k]),
+                round(float(-self._db_q[k]), 2))
         return out

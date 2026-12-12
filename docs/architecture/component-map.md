@@ -20,6 +20,9 @@ flowchart LR
         B1[Upmix stereo → channel bed<br/>direct/ambience, centre extraction<br/><i>engine/upmix.py</i>]
         B2[Fold-down of missing channels<br/><i>channels.py</i>]
     end
+    subgraph SMALL[Small speakers]
+        V1[Virtual bass: H2–H4 of notes<br/>below the speakers' limit<br/><i>engine/bassext.py</i>]
+    end
     subgraph TONE[Listener controls]
         C0[Loudness EQ, ISO 226<br/>follows the volume<br/><i>iso226.py · engine/cascade.py</i>]
         C1[Volume + speed volume · bass / treble shelves<br/><i>app.py · roadnoise.py</i>]
@@ -32,7 +35,7 @@ flowchart LR
         D5[Your EQ, manual<br/>PEQ · shelves]
         D6[Preset gain · delay · polarity<br/>per seat focus]
         D7[Protection check<br/>filter shape ≥ 12 dB down]
-        D8[Thermal budget · excursion + peak<br/>look-ahead limiter, per speaker<br/><i>engine/dynamics.py</i>]
+        D8[Thermal budget · dynamic bass EQ ·<br/>excursion + peak look-ahead limiter,<br/>per speaker <i>engine/dynamics.py</i>]
     end
     subgraph GS[Gain staging]
         G1[Input gain from the worst path<br/>+ level-match trim<br/><i>dynamics.headroom · loudness.py</i>]
@@ -52,7 +55,7 @@ flowchart LR
         F6[Headphone correction<br/>+ soft limiter<br/><i>headphones.py</i>]
         F4((Headphones))
     end
-    A1 --> C0 --> B1 --> G1 --> B2 --> C1 --> D1 --> D2 --> D3 --> D4 --> D5 --> D6 --> S1 --> D8
+    A1 --> C0 --> B1 --> V1 --> G1 --> B2 --> C1 --> D1 --> D2 --> D3 --> D4 --> D5 --> D6 --> S1 --> D8
     A2 & A3 --> C0
     D7 -. gates every graph swap .- D6
     D8 --> E1 --> E2
@@ -134,13 +137,16 @@ flowchart TB
         M[measure.py · cabin.py · materials.py<br/>simulated measurement]
         C[calibrate.py · eqfit.py<br/>checks, EQ, levels, delays, sub alignment,<br/>several subs optimized together]
         RB[robustness.py<br/>tune under moved heads, passengers]
+        IM[imaging.py<br/>image direction per seat, centring]
+        FD[fieldmeasure.py<br/>real sweeps: timing ref, SNR, THD,<br/>linearity, mic calibration]
         MT[manual.py<br/>tuning bench edits]
         H[hub.py<br/>orchestrates, caches, re-solves on change]
     end
     subgraph RT[Real-time: engine/]
         P[processor.py · fastfilt.py<br/>graph DSP + protection check]
         NC[native.py + native/ics_dsp.cpp<br/>C++ core: float32, fixed 8.24 / 5.23,<br/>error feedback, 32–64-sample blocks]
-        DY[dynamics.py<br/>gain staging, limiter,<br/>excursion, thermal]
+        DY[dynamics.py<br/>gain staging, dynamic bass EQ,<br/>limiter, excursion, thermal]
+        BX[bassext.py<br/>virtual bass]
         RU[runtime.py<br/>sources, cross-fade, meters, taps]
         AU[auralizer.py · binaural.py · hrtf.py<br/>headphone rendering]
         LC[iso226.py · headphones.py · roadnoise.py<br/>cascade.py: listening conditions]
@@ -164,13 +170,16 @@ flowchart TB
     G --> MT --> P
     MT --> NC --> DY
     C --> RB
+    C --> IM --> MT
+    FD -. MeasurementSet .-> C
+    BX --> RU
     P --> DY --> RU --> AU --> IO
     LC --> RU & AU
     LT --> RU
     RU --> AY
     G --> AY & FM
     H & RU & AY & FM --> SV --> CW & MW
-    EV -. checks .-> P & C & M & L & AY & FM
+    EV -. checks .-> P & C & M & L & AY & FM & IM & FD
 ```
 
 | Layer | Tested by |
@@ -183,4 +192,7 @@ flowchart TB
 | Programme and alerts | `tests/test_programme_alerts.py`, `test_app_api.py`; scorecard: upmix, object-renderer, dolby-decode, alert-path, alert-priority, alert-safe |
 | Calibration depth, DSP chip | `tests/test_depth_native.py`, `test_app_api.py`; scorecard: multi-sub, robustness, linear-phase, native-equals-reference, dsp-precision, native-realtime |
 | Analysis, map, localization | scorecard: live-vs-predicted, spatial-map, localization, stereo-alignment |
+| Stereo imaging | `tests/test_imaging.py`, `test_app_api.py`; scorecard: image-model, image-centre |
+| Small-speaker bass | `tests/test_bassext.py`, `test_dynamics_listening.py`; scorecard: dynamic-bass, virtual-bass |
+| Real measurement | `tests/test_fieldmeasure.py`; scorecard: field-measure |
 | App API | `tests/test_app_api.py` |

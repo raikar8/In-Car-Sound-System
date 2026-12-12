@@ -218,3 +218,42 @@ def test_dsp_core_linear_phase_and_error_listen(api):
     api("/api/control", {"action": "crossoverPhase", "linear": False})
     d = api("/api/state")["dsp"]
     assert d["core"] == "python" and not d["linearPhase"]["on"]
+
+
+def _wait_idle(api, timeout=300):      # generous: the full suite runs many reports at once
+    import time
+    t0 = time.time()
+    while api("/api/state")["busy"]:
+        assert time.time() - t0 < timeout, "report never finished"
+        time.sleep(0.2)
+
+
+def test_imaging_report_centring_and_image_test(api):
+    api("/api/control", {"action": "imaging"})
+    _wait_idle(api)
+    v = api("/api/state")["imaging"]
+    r = v["report"]
+    assert r["available"] and set(r["seats"]) == {"driver", "passenger", "rearLeft", "rearRight"}
+    assert {"stereo", "matrix", "spatial"} <= set(r["modes"])
+    api("/api/control", {"action": "imageCentring", "on": True})
+    _wait_idle(api)
+    c = api("/api/state")["imaging"]["centring"]
+    assert c["on"] and c["computed"] and c["adjustments"]["calibrated"][0]["preset"] == "driver"
+    # The image test hides tune names and the imaging view, then restores the source.
+    before = api("/api/state")["settings"]["source"]
+    api("/api/control", {"action": "imageTestStart", "repeats": 1})
+    s = api("/api/state")
+    assert s["settings"]["tune"] == "hidden" and s["imaging"] is None and s["imageTest"]["trials"] == 4
+    with pytest.raises(urllib.error.HTTPError):
+        api("/api/control", {"action": "tune", "tune": "default"})
+    with pytest.raises(urllib.error.HTTPError):
+        api("/api/control", {"action": "imageAnswer", "azimuthDeg": 120})
+    for a in (-10, 0, 10, 20):
+        api("/api/control", {"action": "imageAnswer", "azimuthDeg": a})
+    s = api("/api/state")
+    res = s["imageTest"]["result"]
+    assert s["imageTest"]["done"] and len(res["conditions"]) == 4 and res["meanAbsDifferenceDeg"] is not None
+    assert s["settings"]["source"] == before and s["settings"]["tune"] != "hidden"
+    api("/api/control", {"action": "imageTestStop"})
+    api("/api/control", {"action": "imageCentring", "on": False})
+    assert api("/api/state")["imageTest"] is None

@@ -141,3 +141,89 @@ class BlindTest:
                 "verdict": (f"Consistent preference for {best} (p < 0.05)." if p < 0.05 else
                             "No consistent preference: the tunes may sound alike to you, or more trials are needed."),
                 "answers": self.answers}
+
+
+@dataclass
+class ImageTest:
+    """Where is the voice? The listener points to the direction of a centred voice; the answers are
+    compared with the imaging model's prediction (imaging.py) for the same seat, tune and playback.
+
+    Conditions are shown in a shuffled order, each `repeats` times, without their names; the
+    spread between repeats of one condition is the listener's own pointing precision (in rooms,
+    a few degrees to about ten [Blauert1997]). Headphones without head tracking blur front and
+    back, so answers are taken on the front half circle (-90 left .. +90 right).
+    """
+
+    conditions: list[dict[str, Any]]     # {"id", "tune", "mode", "predictedDeg"}
+    repeats: int = 2
+    seed: int | None = None
+    trial: int = 0
+    answers: list[dict[str, Any]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.conditions:
+            raise ValueError("no conditions to test")
+        if not 1 <= self.repeats <= 5:
+            raise ValueError("repeats must be 1-5")
+        rng = random.Random(self.seed) if self.seed is not None else random.SystemRandom()
+        order = [c["id"] for c in self.conditions] * self.repeats
+        for _ in range(50):                               # avoid the same condition twice in a row
+            rng.shuffle(order)
+            if all(a != b for a, b in zip(order, order[1:])) or len(self.conditions) == 1:
+                break
+        self._order = order
+        self._by_id = {c["id"]: c for c in self.conditions}
+
+    @property
+    def trials(self) -> int:
+        return len(self._order)
+
+    @property
+    def done(self) -> bool:
+        return self.trial >= self.trials
+
+    def current(self) -> dict[str, Any]:
+        """The condition playing now (server side only)."""
+        return self._by_id[self._order[min(self.trial, self.trials - 1)]]
+
+    def answer(self, azimuth_deg: float) -> None:
+        if self.done:
+            raise ValueError("the test is finished")
+        a = float(azimuth_deg)
+        if not -90.0 <= a <= 90.0:
+            raise ValueError("answer between -90 (left) and +90 (right)")
+        c = self.current()
+        self.answers.append({"trial": self.trial + 1, "id": c["id"], "heardDeg": round(a, 1)})
+        self.trial += 1
+
+    def public(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"trial": min(self.trial + 1, self.trials), "trials": self.trials,
+                               "done": self.done, "answered": len(self.answers)}
+        if self.done:
+            out["result"] = self.result()
+        return out
+
+    def result(self) -> dict[str, Any]:
+        rows = []
+        for c in self.conditions:
+            heard = [a["heardDeg"] for a in self.answers if a["id"] == c["id"]]
+            if not heard:
+                continue
+            mean = sum(heard) / len(heard)
+            rows.append({"tune": c["tune"], "mode": c["mode"], "heardDeg": [round(h, 1) for h in heard],
+                         "meanHeardDeg": round(mean, 1), "predictedDeg": c["predictedDeg"],
+                         "differenceDeg": round(mean - c["predictedDeg"], 1),
+                         "repeatSpreadDeg": round(max(heard) - min(heard), 1) if len(heard) > 1 else None})
+        diffs = [abs(r["differenceDeg"]) for r in rows]
+        spreads = [r["repeatSpreadDeg"] for r in rows if r["repeatSpreadDeg"] is not None]
+        out: dict[str, Any] = {"conditions": rows,
+                               "meanAbsDifferenceDeg": round(sum(diffs) / len(diffs), 1) if diffs else None,
+                               "meanRepeatSpreadDeg": round(sum(spreads) / len(spreads), 1) if spreads else None}
+        if len(rows) >= 3:
+            xs, ys = [r["predictedDeg"] for r in rows], [r["meanHeardDeg"] for r in rows]
+            mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+            sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+            sxx = sum((x - mx) ** 2 for x in xs)
+            syy = sum((y - my) ** 2 for y in ys)
+            out["correlation"] = round(sxy / math.sqrt(sxx * syy), 3) if sxx > 0 and syy > 0 else None
+        return out

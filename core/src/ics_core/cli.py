@@ -242,10 +242,29 @@ def main(argv: list[str] | None = None) -> int:
     nat.add_argument("--linear-phase", action="store_true", help="with linear-phase crossovers")
     dem = sub.add_parser("demo", help="write the immersive demo: 7.1.4 / 7.1 / 5.1 WAV, object metadata, Dolby Digital Plus 5.1")
     dem.add_argument("--out", type=Path, default=Path("../out/demo"), help="output folder")
+    mea = sub.add_parser("measure", help="measure real speakers with a real microphone (or a simulated sound card)")
+    mea.add_argument("--simulate", action="store_true", help="no audio device: a simulated sound card, speakers and microphone")
+    mea.add_argument("--list-devices", action="store_true", help="list audio devices and exit (plays nothing)")
+    mea.add_argument("--device-in", help="input device index or name (default: the system default)")
+    mea.add_argument("--device-out", help="output device index or name (default: the system default)")
+    mea.add_argument("--input", type=int, default=1, help="microphone input channel, 1-based")
+    mea.add_argument("--channels", default="0,1", help="output channels to measure, 0-based (default 0,1: left and right)")
+    mea.add_argument("--names", help="names for the channels, comma-separated (e.g. left,right)")
+    mea.add_argument("--level", type=float, default=-12.0, help="sweep level in dBFS (default -12)")
+    mea.add_argument("--sweep", type=float, default=2.0, help="sweep length in seconds")
+    mea.add_argument("--repeats", type=int, default=3)
+    mea.add_argument("--timing", choices=["acoustic", "loopback", "none"], default="acoustic")
+    mea.add_argument("--ref-channel", type=int, default=0, help="timing reference speaker (acoustic timing)")
+    mea.add_argument("--loopback-out", type=int, help="output channel wired to an input (loopback timing)")
+    mea.add_argument("--loopback-in", type=int, default=2, help="input channel of the loopback, 1-based")
+    mea.add_argument("--mic-cal", type=Path, help="microphone calibration file (frequency, dB [, phase])")
+    mea.add_argument("--out", type=Path, default=Path("../out/measure"), help="where the report goes")
     args = parser.parse_args(argv)
 
     if args.cmd == "native":
         return _native(args)
+    if args.cmd == "measure":
+        return _measure(args)
     if args.cmd == "demo":
         from .objects import write_demo
         for f in write_demo(args.out):
@@ -293,6 +312,37 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def _measure(args) -> int:
+    from . import fieldmeasure as fm
+
+    def dev(v):
+        return int(v) if v is not None and str(v).isdigit() else v
+
+    if args.list_devices:
+        import sounddevice as sd
+        print(sd.query_devices())
+        print("default (in, out):", sd.default.device)
+        return 0
+    channels = [int(c) for c in args.channels.split(",")]
+    names = dict(zip(channels, args.names.split(","))) if args.names else {}
+    inputs = (args.input,) + ((args.loopback_in,) if args.timing == "loopback" else ())
+    if args.simulate:
+        io = fm.demo_io(len(channels) if args.timing != "loopback" else max(channels) + 1,
+                        loopback=args.loopback_out if args.timing == "loopback" else None)
+    else:
+        io = fm.SoundDeviceIO(dev(args.device_in), dev(args.device_out), inputs=inputs)
+    cal = fm.load_mic_cal(args.mic_cal) if args.mic_cal else None
+    m = fm.FieldMeasurement(io, sweep_s=args.sweep, level_dbfs=args.level, timing=args.timing, ref_channel=args.ref_channel,
+                            loopback_out=args.loopback_out, loopback_in=1 if args.timing == "loopback" else 1, mic_cal=cal)
+    print(f"Measuring {', '.join(names.get(c, str(c)) for c in channels)} on {io.describe()}")
+    res = m.run(channels, repeats=args.repeats, progress=lambda s: print("  " + s))
+    for _n, ok, d in res.checks:
+        print(f"  {'PASS' if ok else 'FAIL'}  {d}")
+    for f in fm.write_report(res, args.out, names):
+        print(f"  {f.resolve()}")
+    return 0 if res.passed else 1
 
 
 def _native(args) -> int:

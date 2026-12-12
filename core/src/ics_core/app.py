@@ -15,7 +15,8 @@ API (JSON):
   POST /api/control          {"action": ..., ...}: seat, preset, tune, volume, mute, source,
                              solo, tone, tuneEdit, manualBase, target, saveTune, loadTune,
                              attach, detach, headYaw, match, blindStart, blindPlay, blindAnswer,
-                             blindStop, hrtf, headphone, loudness, drive
+                             blindStop, hrtf, headphone, loudness, drive, imaging, imageCentring,
+                             imageTestStart, imageAnswer, imageTestStop
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 
 from . import headphones as hp
-from . import iso226
+from . import imaging, iso226
 from .analysis import SeatAnalyzer
 from .binaural import HeadModel
 from .calibrate import CalibrationConfig, TargetCurve
@@ -41,12 +42,12 @@ from .engine.alerts import KINDS as ALERT_KINDS
 from .engine.audio import HeadphoneOutput, VirtualClock
 from .engine.auralizer import BinauralRenderer
 from .engine.processor import protection_warnings
-from .engine.runtime import Engine, FileSource, SceneSource, SilenceSource, TestSignal
+from .engine.runtime import Engine, FileSource, SceneSource, SilenceSource, TestSignal, VoiceSource
 from .graph import _bq
 from .hrtf import DEFAULT_SOFA, SofaHead
 from .hub import Hub
 from .linphase import linearize
-from .listening import BlindTest
+from .listening import BlindTest, ImageTest
 from .loudness import ear_spectra, match_offsets, seat_loudness
 from .manual import ManualTune
 from .objects import LAYOUTS, ObjectSource, get_demo
@@ -79,6 +80,12 @@ class App:
         self._lin_cache: dict[str, Any] = {}
         self.precision: dict[str, Any] | None = None
         self.robust: dict[str, Any] | None = None
+        # Imaging: where a centred voice appears at each seat, per-seat centring, and the listening test.
+        self.imaging: dict[str, Any] | None = None
+        self.image_centring = False
+        self._centring: dict[str, Any] = {}         # {"key": ..., "tunes": {tune: [adjustment, ...]}}
+        self.image_test: ImageTest | None = None
+        self._before_test: tuple[str, dict[str, Any]] | None = None
         st = self.hub.state
         self.seat = "driver" if "driver" in st.vehicle.seats else sorted(st.vehicle.seats)[0]
         self.tune = "calibrated" if "calibrated" in st.graphs else "default"
@@ -106,10 +113,14 @@ class App:
         # Programme: how stereo is spread over the car, which layout an object programme renders to.
         self.upmix = {"mode": "spatial", "centre": 1.0, "surround": 0.7}
         self.layout = "7.1.4"
+        # Small speakers: dynamic bass EQ (excursion control) and virtual bass where nothing plays low.
+        self.small_bass = {"dynamic": True, "virtual": True, "levelDb": -3.0}
         self.media_cache = Path(cache_dir) if cache_dir else Path("out") / "cache"
 
         self.engine = Engine(graph, self.preset, volume_db=self.volume_db)
         self.engine.set_source(self._make_source(self.source_desc))
+        self.engine.set_dynamic_bass(self.small_bass["dynamic"])
+        self.engine.set_virtual_bass(self.small_bass["virtual"], self.small_bass["levelDb"])
         self._engage(graph)
         self.engine.alerts.level_dbfs = -24.0
         self._alert_layout()
@@ -145,6 +156,10 @@ class App:
             g = self.manual.apply(self.hub.state.graphs[self._manual_base()])
         else:
             g = self.hub.state.graphs[tune]
+        if self.image_centring:
+            adj = self._centring_for(self._manual_base() if tune == "manual" else tune)
+            if adj:
+                g = imaging.apply_centring(g, adj)
         if self.linear_phase:
             key = id(g) if tune != "manual" else None
             if key is None or self._lin_cache.get("key") != (key, tune):
@@ -162,6 +177,52 @@ class App:
             stages.append({"type": "high-shelf", "role": "tone", "fcHz": t["trebleHz"], "gainDb": t["trebleDb"],
                            "biquads": [_bq(high_shelf(t["trebleHz"], t["trebleDb"], fs))]})
         return dict(g, master={"filters": g["master"]["filters"] + stages}) if stages else g
+
+    def _centring_key(self) -> tuple:
+        h = self.hub.head
+        return (id(self.hub.state), getattr(h, "key", None) or ("model", h.yaw_deg))
+
+    def _centring_for(self, tune: str) -> list[dict[str, Any]]:
+        if self._centring.get("key") != self._centring_key():
+            return []                                     # computed for another install or head: stale
+        return self._centring.get("tunes", {}).get(tune, [])
+
+    def _compute_centring(self) -> dict[str, Any]:
+        """Centring offsets for every single-seat preset of every automatic tune (a few seconds each)."""
+        st = self.hub.state
+        out: dict[str, list[dict[str, Any]]] = {}
+        for tune, g in st.graphs.items():
+            out[tune] = []
+            for preset, seat in imaging.single_seat_presets(g, st.vehicle).items():
+                if not st.irs.get(seat):
+                    continue
+                f, ears = imaging.seat_spectra(st.irs[seat])
+                adj = imaging.centre_image(g, preset, f, ears, imaging.localizer(self.hub.head, f), 0.0)
+                adj["seat"] = seat
+                out[tune].append(adj)
+        return {"key": self._centring_key(), "tunes": out}
+
+    def _imaging_report(self) -> dict[str, Any]:
+        st = self.hub.state
+        g = self._graph(self.tune)
+        rep = imaging.report(g, self.preset, st.irs, st.vehicle, st.positions, self.hub.head,
+                             centre=self.upmix["centre"], surround=self.upmix["surround"])
+        rep["key"] = [self.tune, self.preset, self.image_centring, list(map(str, self._centring_key()))]
+        return rep
+
+    def _image_condition(self) -> None:
+        """Play the image test's current condition: its tune, and a centred voice through its upmix."""
+        c = self.image_test.current()
+        self.tune = c["tune"]
+        self.engine.set_source(VoiceSource(self.engine.fs, c["mode"]))
+        self._engage()
+
+    def _end_image_test(self) -> None:
+        if self._before_test is not None:
+            self.tune, self.source_desc = self._before_test
+            self._before_test = None
+            self.engine.set_source(self._make_source(self.source_desc))
+            self._engage()
 
     def _tone_key(self) -> tuple:
         return (tuple(sorted(self.tone.items())), json.dumps(self.manual.as_dict(), sort_keys=True))
@@ -211,6 +272,8 @@ class App:
     def _no_blind(self, what: str) -> None:
         if self.blind and not self.blind.done:
             raise ValueError(f"finish or stop the blind test before you {what}")
+        if self.image_test and not self.image_test.done:
+            raise ValueError(f"finish or stop the image test before you {what}")
 
     def _try_graph(self, change) -> None:
         """Apply a change to tone/manual state, swap to the new graph, or roll back if it is refused."""
@@ -254,7 +317,9 @@ class App:
 
     def _report(self, kind: str) -> None:
         self.busy = {"precision": "measuring every speaker in every number format",
-                     "robustness": "re-computing every seat with moved listeners and passengers"}[kind]
+                     "robustness": "re-computing every seat with moved listeners and passengers",
+                     "imaging": "locating the centre image at every seat",
+                     "centring": "searching delay and level offsets that centre each seat's image"}[kind]
         self.rev += 1
         try:
             if kind == "precision":
@@ -265,6 +330,17 @@ class App:
                 rep["coefficientErrorDb"] = {m: native.coefficient_error_db(graph, m, preset) for m in rep["modes"]}
                 rep["timing"] = native.timing(graph, preset)
                 self.precision = rep
+            elif kind == "imaging":
+                with self._lock:
+                    self.imaging = self._imaging_report()
+            elif kind == "centring":
+                result = self._compute_centring()
+                with self._lock:
+                    self._centring = result
+                    self.image_centring = True
+                    self.imaging = None
+                    self._levels_cache.clear()
+                    self._engage()
             else:
                 from .robustness import evaluate
                 self.robust = evaluate(self.hub)
@@ -296,6 +372,25 @@ class App:
                 "linearPhase": {"on": self.linear_phase, **(lp or {})},
                 "bass": cal.bass if cal is not None else {},
                 "precision": prec, "robustness": self.robust}
+
+    def _small_bass_view(self) -> dict[str, Any]:
+        from .engine.bassext import COVERED_HZ, channel_cutoffs
+        g = self.engine.graph
+        cut = channel_cutoffs(g)
+        prot = [o["slot"] for o in g["outputs"] if (o["module"].get("protection") or {}).get("xmaxMm")]
+        return {**self.small_bass, "coveredHz": COVERED_HZ,
+                "virtualChannels": {ch: fc for ch, fc in cut.items() if fc > COVERED_HZ},
+                "lowestHz": min(cut.values()) if cut else None, "excursionModels": prot}
+
+    def _imaging_view(self) -> dict[str, Any]:
+        rep = self.imaging
+        current = [self.tune, self.preset, self.image_centring, list(map(str, self._centring_key()))]
+        fresh = rep is not None and rep.get("key") == current
+        adj = {t: [{k: a[k] for k in ("preset", "seat", "delayMs", "levelDb", "beforeDeg", "afterDeg", "targetDeg")}
+                   for a in v] for t, v in self._centring.get("tunes", {}).items()} \
+            if self._centring.get("key") == self._centring_key() else {}
+        return {"report": rep if fresh else None, "stale": rep is not None and not fresh,
+                "centring": {"on": self.image_centring, "computed": bool(adj), "adjustments": adj}}
 
     def _program_view(self) -> dict[str, Any]:
         src = self.engine.source
@@ -446,7 +541,61 @@ class App:
                 if cmd.get("on") and self.engine.arithmetic in ("python", "f64"):
                     raise ValueError("pick a reduced-precision core first: with float64 the error is zero")
                 self.engine.set_error_listen(60.0 if cmd.get("on") else None)
-            elif action in ("precision", "robustness"):
+            elif action == "smallBass":
+                for k in ("dynamic", "virtual"):
+                    if k in cmd:
+                        self.small_bass[k] = bool(cmd[k])
+                if "levelDb" in cmd:
+                    self.small_bass["levelDb"] = float(np.clip(cmd["levelDb"], -12.0, 3.0))
+                self.engine.set_dynamic_bass(self.small_bass["dynamic"])
+                self.engine.set_virtual_bass(self.small_bass["virtual"], self.small_bass["levelDb"])
+            elif action == "imageCentring":
+                self._no_blind("change the image centring")
+                if cmd.get("on"):
+                    if self._centring.get("key") != self._centring_key():
+                        if self.busy:
+                            raise ValueError(f"busy: {self.busy}")
+                        threading.Thread(target=self._report, args=("centring",), daemon=True).start()
+                        return {"ok": True, "busy": True}
+                    self.image_centring = True
+                else:
+                    self.image_centring = False
+                self.imaging = None
+                self._levels_cache.clear()
+                self._engage()
+            elif action == "imageTestStart":
+                self._no_blind("start an image test")
+                st_g = self.hub.state.graphs
+                tunes = [t for t in ("default", "calibrated") if t in st_g]
+                has_c = "C" in st_g[tunes[-1]]["virtualChannels"]
+                modes = ["stereo", "spatial"] if has_c else ["stereo"]
+                conds = []
+                for tune in tunes:
+                    rep_t = imaging.report(self._graph(tune), self.preset, self.hub.state.irs, self.hub.state.vehicle,
+                                           self.hub.state.positions, self.hub.head,
+                                           centre=self.upmix["centre"], surround=self.upmix["surround"])
+                    if not rep_t.get("available") or self.seat not in rep_t["seats"]:
+                        raise ValueError("no binaural responses for this seat")
+                    for m in modes:
+                        conds.append({"id": f"{tune}/{m}", "tune": tune, "mode": m,
+                                      "predictedDeg": rep_t["seats"][self.seat]["modes"][m]["azimuthDeg"]})
+                self.image_test = ImageTest(conds, int(cmd.get("repeats", 2)))
+                self.image_test.seat, self.image_test.preset = self.seat, self.preset
+                self._before_test = (self.tune, dict(self.source_desc))
+                self._image_condition()
+            elif action == "imageAnswer":
+                if not self.image_test or self.image_test.done:
+                    raise ValueError("no image test running")
+                self.image_test.answer(float(cmd["azimuthDeg"]))
+                if self.image_test.done:
+                    self._end_image_test()
+                else:
+                    self._image_condition()
+            elif action == "imageTestStop":
+                if self.image_test and not self.image_test.done:
+                    self._end_image_test()
+                self.image_test = None
+            elif action in ("precision", "robustness", "imaging"):
                 if self.busy:
                     raise ValueError(f"busy: {self.busy}")
                 threading.Thread(target=self._report, args=(action,), daemon=True).start()
@@ -601,6 +750,10 @@ class App:
                 self.hub.head = replace(self.hub.head, yaw_deg=float(cmd["deg"]))
                 st = self.hub._commit()
             with self._lock:
+                if self.image_test and not self.image_test.done:
+                    self._end_image_test()
+                self.image_test = None             # the responses changed under the test
+                self.imaging = None
                 if self.tune not in self._tunes():
                     self.tune = "default"
                 graph = self._graph(self.tune)
@@ -652,7 +805,7 @@ class App:
                             f"({h.worst_case}). EQ boosts and bass sums cost maximum loudness, not clean sound."}]
 
     def state(self) -> dict[str, Any]:
-        hidden = bool(self.blind and not self.blind.done)
+        hidden = bool(self.blind and not self.blind.done) or bool(self.image_test and not self.image_test.done)
         levels = self.levels()
         st = self.hub.state
         v = st.vehicle
@@ -712,6 +865,10 @@ class App:
             "listening": self._listening_view(),
             "program": self._program_view(),
             "dsp": self._dsp_view(),
+            "smallBass": self._small_bass_view(),
+            "imaging": None if hidden else self._imaging_view(),
+            "imageTest": None if not self.image_test else {**self.image_test.public(), "seat": self.image_test.seat,
+                                                            "preset": self.image_test.preset},
             "alerts": {**self.engine.alerts.status(), "levelDb": self.engine.alerts.level_dbfs,
                        "kinds": [{"id": k.id, "name": k.name, "priority": k.priority, "safety": k.safety,
                                   "duckDb": k.music_duck_db, "loop": k.loop} for k in ALERT_KINDS.values()],
@@ -868,7 +1025,7 @@ class App:
                         "cpu": round(self.engine.cpu_load * 100, 1),
                         "protection": {oid[2:]: {"gr": p.gain_reduction_db, "x": p.excursion_mm, "xmax": p.xmax_mm,
                                                  "coil": p.coil_load, "magnet": p.magnet_load, "thermalDb": p.thermal_db,
-                                                 "events": p.limiting}
+                                                 "events": p.limiting, "bassCut": p.bass_cut_db}
                                        for oid, p in self.engine.protection().items()},
                         "xruns": self.backend.xruns,
                         "busy": self.busy,

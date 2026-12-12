@@ -227,10 +227,109 @@ forward or back, 6 cm taller, leaning 8 cm, and with two or four occupants. It c
 with the safe default there. A good tune stays better everywhere; this one changes by 0.7 dB at
 most. A tune that chased narrow dips at the microphones would fail this test [Elliott1989].
 
-### 2.11 Also used (not yet in ICS Studio)
+### 2.11 Stereo imaging: where is the singer?
+A stereo recording puts the singer in the middle by sending the same signal to both speakers. In a
+car nobody sits in the middle: the driver is about 0.3 m nearer the left door speaker than the
+right one. The left sound arrives about 1 ms earlier and is louder, and the ear trusts the first
+arrival (the *precedence effect* [Litovsky1999]), so the singer moves towards the left door. This is
+the best-known problem in car audio, and the reason sound-quality competitions score "centre image".
+
+**How ICS Studio predicts it.** The ear works out direction from two cues: the time difference
+between the ears (below about 1.4 kHz) and the level difference (above about 1.6 kHz)
+[WightmanKistler1992]. For each seat, the app computes both cues from the first 1.5 ms of sound at
+the listener's ears and converts them to an angle using the same head's free-field data. When the
+two speakers arrive at different times, the result follows the published time–intensity trading
+curve: 1.5 ms or 18 dB moves the image fully to one speaker [WittekTheile2002]. Before trusting it on
+a car, the scorecard checks it against that published curve (`image-model`).
+
+On the example sedan in stereo, the singer sits about 25° to the driver's left, and 25° to the
+passenger's right. Three fixes are used in practice:
+- **Per-seat delay and level (single-seat presets).** Delay the near speakers and lift the far side
+  until the image is straight ahead. **Centre the image** finds the smallest, stable correction: in
+  the driver preset +0.125 ms on the left and +1 dB on the right moves the image from 6° left to 2°
+  left. It refuses corrections that would jump the image if you moved your head slightly.
+- **A centre speaker plus upmix (every seat at once).** Delay can only favour one seat. The centre
+  speaker plays the singer from the dash for everyone (Logic7, QuantumLogic and Centerpoint do
+  this). With the spatial upmix, the driver's image moves from 25° left to 17° right, onto the
+  centre speaker.
+- **Choosing where speakers go** (section 3): the larger the angle between the left and right
+  speakers as seen from a seat, the less a small arrival difference matters.
+
+*Exercise:* open **Stereo imaging per seat**, press **Predict the image** and read the dials. Then
+start **Where is the voice?**: a centred voice plays in random order with different tunes and
+upmix modes, and you click where you hear it. The result compares your ears with the prediction.
+
+### 2.12 Bass from small speakers
+A 100 mm door speaker plays nothing useful below about 95 Hz, and pushing bass into it only
+brings its cone to the excursion limit sooner. Two standard techniques help; both are in the
+**Bass from small speakers** part of the DSP card.
+
+**Dynamic bass EQ.** In section 2.7 the excursion limiter turns the whole speaker down when a bass
+note would push the cone too far, so the voice dips in time with the kick drum ("pumping"). A
+dynamic bass EQ instead cuts only the bass, with a low shelf at 1.5 times the box resonance, by as
+much as the cone needs, and recovers over about 0.3 s. Amplifiers with excursion control work this
+way [Klippel], [LarsenAarts2004]. On the entry install (`examples/installs/sedan-entry.yaml`: four
+100 mm coaxials, no subwoofer), a loud 100 Hz note with a steady 1 kHz voice gives:
+
+| | Cone travel | The voice level swings by |
+|---|---|---|
+| Limiter alone | 2.37 of 2.5 mm | 5.7 dB |
+| Dynamic bass EQ + limiter | 2.40 of 2.5 mm | 0.8 dB |
+
+With the dynamic bass EQ off, the limiter keeps a wider margin (75% of xmax instead of 90%),
+because its own fast gain changes make the cone ring past the target near resonance. The Monitor's
+protection table shows the current **Bass cut** per speaker.
+
+**Virtual bass.** The ear hears the pitch of a harmonic series even when its lowest note is
+missing: 100, 150 and 200 Hz together sound like a 50 Hz note (the *missing fundamental*). Virtual
+bass takes the band the speakers cannot play, makes its 2nd, 3rd and 4th harmonics, and adds them
+above the speakers' limit [LarsenAarts2002]. It only acts on channels where no speaker reaches
+60 Hz, so a car with a subwoofer is untouched (the scorecard checks this is bit-exact). It
+suggests bass rather than producing it: you hear the pitch, but you won't feel it.
+
+*Exercise:* run the app on `sedan-entry.yaml`, play **Music**, and switch **Virtual bass** on and
+off. Then try **Harmonics** at +3 dB: it sounds fuller, then buzzy. Production systems stay
+well below the level where the harmonics are heard as distortion.
+
+### 2.13 Measuring real speakers
+Everything above was measured in a simulated cabin. The same sweep method works on a real sound
+card, but a real recording can be wrong in ways a simulation never is, so measurement engineers
+check each recording before trusting it [Muller2001], [ISO18233]. `ics-core measure` does these
+checks:
+- **Timing reference.** A sound card adds a latency that changes every time it starts, so one
+  recording can't give an arrival time. After each sweep, a short chirp plays from a reference
+  speaker in the same recording; arrival is measured against it, so the latency cancels (REW's
+  "acoustic timing reference" [REW]). With an interface that has a spare input, a loopback cable
+  gives absolute times instead (`--timing loopback`).
+- **Noise and SNR.** A silent recording goes through the same processing, so the noise floor is
+  drawn on the same scale as the response.
+- **Distortion.** With an exponential sweep each harmonic's response arrives at a known time
+  *before* the linear one, so it can be cut out and shown separately [Farina2000]. Harmonics that
+  don't rise 6 dB above the noise are left out.
+- **Level, linearity and repeatability.** No clipping; a take 10 dB quieter must give the same
+  response; three takes must agree.
+- **Microphone calibration file.** A measurement microphone comes with a file of its own
+  deviation (frequency, dB); `--mic-cal` subtracts it.
+
+The chain is first checked against a simulated sound card with known answers (`field-measure`):
+response within 0.17 dB, arrival differences within one sample while the latency changes on every
+take, harmonics within 0.1 dB of theory, and gain control and clipping are caught.
+
+On a real laptop, using its own speakers and microphone, the timing repeated within 3 µs and the
+right speaker arrived 0.13 ms after the left. Two checks failed, and both were telling the truth:
+the takes disagreed by up to 2.7 dB and a quieter take came out 1.3 dB different. Laptop
+microphones run voice processing (noise suppression, gain control) that changes the sound while
+it records. A real measurement needs that turned off, or a USB measurement microphone, which also
+comes with a calibration file.
+
+```powershell
+uv run ics-core measure --list-devices                 # plays nothing
+uv run ics-core measure --names left,right             # plays sweeps on the default output
+uv run ics-core measure --simulate                     # no sound card
+```
+
+### 2.14 Also used (not yet in ICS Studio)
 - **Waterfall / decay plots:** how long each frequency rings (modal decay).
-- **Distortion (THD) vs frequency** at high level: shows whether a driver is pushed below its
-  comfortable range [Klippel].
 - **Directivity / polar maps** of each driver: how it beams at high frequencies, which decides
   aiming.
 - **Spatial impulse-response analysis** (for example SDM [Tervo2013]): the direction each

@@ -19,6 +19,7 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 | `materials.py` | Absorption of interior surfaces, seats, occupants | [Long2014], [Everest2015], [Kuttruff2016], [Beranek2004], [ISO354] |
 | `cabin.py` | Modal model, image sources, reverberation, diffuse tail | [Kuttruff2016], [Morse1968], [AllenBerkley1979], [Eyring1930], [Sabine1922], [Lehmann2008], [Lehmann2010], [Schroeder1996]; related: [COMSOL-Cabin], [Pyroomacoustics] |
 | `measure.py` | Swept-sine measurement, deconvolution, mic arrays around each head | [Farina2000], [Kirkeby1998], [AES-TCAA] |
+| `fieldmeasure.py` | Real sweep measurements: timing reference, noise/SNR, harmonic distortion, linearity, repeatability, mic calibration files | [Farina2000], [Muller2001], [ISO18233], [REW] |
 | `eqfit.py` | Spatial averaging, variable smoothing, cut-biased parametric EQ | [Elliott1989], [Cecchi2011], [Hatziantoniou2000], [REW-MinPhase], [REW-EQ], [Toole2018], [RBJ], [Farina2002] |
 | `binaural.py`, `engine/` | Head model, binaural cabin responses, real-time graph engine, headphone convolution, pink noise | [BrownDuda1998], [Woodworth1938], [Moller1992], [Wefers2015], [SmithSASP], [AllenBerkley1979] |
 | `calibrate.py` | Target curve, wiring checks, levels, delays, sub alignment, several subwoofers optimized together | [Dennis2015], [Olive2013], [Welti2006], [MSO], [TI-TAS6424] |
@@ -28,13 +29,15 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 | `locate.py` | Finding a module mounted anywhere from its arrival times (multilateration) | [Kay1993], [Gustafsson2003] |
 | `analysis.py`, `fieldmap.py` | Seat analysis in 1/3-octave bands, precedence, spatial pressure maps | [IEC61260], [Litovsky1999], [Morse1968], [Kuttruff2016], [AllenBerkley1979] |
 | `manual.py`, `engine/processor.py` | Manual tuning layer, protection rule (filter shape, not level) | [Toole2018], [Klippel], [RBJ] |
-| `engine/dynamics.py` | Gain staging, look-ahead peak limiter, excursion (closed-box) and thermal protection | [Small1973], [Klippel], [Giannoulis2012] |
+| `engine/dynamics.py` | Gain staging, dynamic bass EQ, look-ahead peak limiter, excursion (closed-box) and thermal protection | [Small1973], [Klippel], [Giannoulis2012], [LarsenAarts2004] |
+| `engine/bassext.py` | Virtual bass: harmonics of notes the speakers cannot play (missing fundamental) | [LarsenAarts2002], [LarsenAarts2004] |
 | `loudness.py`, `listening.py` | Level-matched comparisons, blind preference and ABX tests | [ITU-R-BS1770], [Toole2018], [ITU-R-BS1116], [Clark1982] |
 | `evals/` | Sound-engineering scorecard: reverberation, cues, crossovers, safety | [ISO3382], [Schroeder1965], [Linkwitz1976], [Woodworth1938] |
 | `hrtf.py` | Measured heads from SOFA files, diffuse-field equalization, nearest-direction lookup | [AES69], [Armstrong2018], [Algazi2001], [Moller1992], [Blauert1997] |
 | `headphones.py` | Headphone correction: AutoEQ profiles, diffuse-field fit | [AutoEQ], [Moller1992], [Moller1995], [Olive2013], [RBJ] |
 | `iso226.py`, `engine/cascade.py` | Equal-loudness contours, volume-dependent loudness EQ, click-free coefficient changes | [ISO226], [Fletcher1933], [RBJ] |
 | `roadnoise.py` | Driving noise: speed laws, cabin levels, diffuse-field interaural coherence, speed-dependent volume | [SandbergEjsmont2002], [Curle1955], [Cook1955], [Lindevald1986], [IEC61672] |
+| `imaging.py` | Where a centred voice appears at each seat: binaural localization, precedence, image centring | [WittekTheile2002], [Sengpiel-Localisation], [WightmanKistler1992], [Pulkki1999], [Litovsky1999], [ISO3382], [Toole2018] |
 | `engine/upmix.py` | Stereo to the channel bed: direct/ambience decomposition, centre extraction | [AvendanoJot2004], [Faller2006], [Merimaa2007], [Litovsky1999], [Toole2018] |
 | `objects.py`, `media.py` | Object rendering (allocentric panning), multichannel and Dolby files, channel masks, the immersive demo | [ITU-R-BS2051], [ITU-R-BS2076], [ITU-R-BS2127], [MS-WAVEFORMATEX], [ATSC-A52], [FFmpeg], [DolbyAtmosAuto], [PetersonBarney1952] |
 | `engine/alerts.py` | Safety and priority mixer: guaranteed output set, ducking, alert sounds | [ISO15006], [Edworthy1991], [UNECE-R48] |
@@ -46,6 +49,12 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
 
 - **[Farina2000]** A. Farina, "Simultaneous Measurement of Impulse Response and Distortion with a Swept-Sine Technique," *AES 108th Convention*, Paris, 2000, preprint 5093.
   - Source of the exponential sine sweep used in `measure.py`.
+- **[Muller2001]** S. Müller, P. Massarani, "Transfer-Function Measurement with Sweeps," *J. Audio Eng. Soc.* 49(6):443–471, 2001.
+  - Sweep measurements in practice: noise, SNR, timing, harmonic separation and their pitfalls.
+- **[ISO18233]** ISO 18233:2006, *Acoustics — Application of new measurement methods in building and room acoustics.*
+  - Swept-sine and MLS measurement in rooms, including background-noise and time-variance checks.
+- **[REW]** J. Mulcahy, *Room EQ Wizard* help: "Making measurements", "Timing reference", "Calibration files". https://www.roomeqwizard.com/help/help_en-GB/html/
+  - Acoustic timing reference, loopback, and the microphone calibration file format (frequency, dB, phase).
 - **[Kirkeby1998]** O. Kirkeby, P. A. Nelson, H. Hamada, F. Orduna-Bustamante, "Fast Deconvolution of Multichannel Systems Using Regularization," *IEEE Trans. Speech and Audio Processing* 6(2):189–194, 1998.
   - Source of the frequency-dependent regularization in `deconvolve()`.
 - **[AES-TCAA]** AES Technical Committee on Automotive Audio, white paper on in-car acoustic measurements, v1.0. *(Details unconfirmed: seen only as a Scribd copy and in GRAS's TechNote that summarizes it: https://www.scribd.com/document/843642380/TC-AA-white-paper-in-car-acoustic-measurements-v1-0-2)*
@@ -124,8 +133,20 @@ The deeper survey these choices came from is in [research/car-audio-tuning-and-s
   - K-weighting (head shelf + RLB high-pass) used to level-match tunes at the listener's ears.
 - **[Clark1982]** D. Clark, "High-resolution subjective testing using a double-blind comparator," *J. Audio Eng. Soc.* 30(5):330–338, 1982.
   - The ABX method: X is secretly A or B, scored against guessing with the binomial distribution.
+- **[WittekTheile2002]** H. Wittek, G. Theile, "The recording angle – based on localisation curves," *AES 112th Convention*, Munich, 2002. *(details unconfirmed: preprint number)*
+  - Localization curves for a standard stereo pair: the phantom image moves 25/50/75/100% of the way to one speaker for 3/6.5/11/18 dB or 0.23/0.48/0.81/1.5 ms. The image model is checked against these values.
+- **[Sengpiel-Localisation]** E. Sengpiel, "Calculation of the direction of phantom sources," sengpielaudio.com, https://sengpielaudio.com/calculator-localisationcurves.htm
+  - The tabulated values above, as used in `imaging.py` (time-intensity trading for arrival-time differences between speakers).
+- **[WightmanKistler1992]** F. L. Wightman, D. J. Kistler, "The dominant role of low-frequency interaural time differences in sound localization," *J. Acoust. Soc. Am.* 91(3):1648–1661, 1992.
+  - Why the low-frequency time cue carries most weight when the interaural cues disagree.
+- **[Pulkki1999]** V. Pulkki, M. Karjalainen, J. Huopaniemi, "Analyzing virtual sound source attributes using a binaural auditory model," *J. Audio Eng. Soc.* 47(4):203–217, 1999. *(details unconfirmed: page numbers)*
+  - Binaural-model analysis of panned sources: amplitude panning gives consistent cues, time panning gives cues that disagree across frequency. So the image model handles time differences with the published trading curve instead of steady-state cues.
 - **[Small1973]** R. H. Small, "Closed-box loudspeaker systems, Part I: Analysis," *J. Audio Eng. Soc.* 20(10):798–808, 1972; Part II: Synthesis, 21(1):11–18, 1973.
   - Cone displacement of a sealed-box driver as a 2nd-order low-pass at the system resonance (fc, Qtc): the excursion model.
+- **[LarsenAarts2002]** E. Larsen, R. M. Aarts, "Reproducing low-pitched signals through small loudspeakers," *J. Audio Eng. Soc.* 50(3):147–164, 2002. *(details unconfirmed: issue and pages)*
+  - Virtual bass: a nonlinear device makes harmonics of the band a small speaker cannot play, and the ear hears the missing fundamental.
+- **[LarsenAarts2004]** E. Larsen, R. M. Aarts, *Audio Bandwidth Extension: Application of Psychoacoustics, Signal Processing and Loudspeaker Design*, Wiley, 2004.
+  - Low-frequency bandwidth extension and its interaction with loudspeaker excursion limits.
 - **[Giannoulis2012]** D. Giannoulis, M. Massberg, J. D. Reiss, "Digital dynamic range compressor design: a tutorial and analysis," *J. Audio Eng. Soc.* 60(6):399–408, 2012.
   - Gain-computer, attack/release and look-ahead structure of the per-speaker limiter.
 

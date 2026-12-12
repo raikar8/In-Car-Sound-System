@@ -1470,3 +1470,241 @@ def _robust(ctx):
     ok = r["calibratedAlwaysBetter"] and r["worstDegradationDb"] <= 1.5
     return ok, r["worstDegradationDb"], (f"{len(r['conditions'])} conditions × {len(next(iter(r['conditions'].values()))['seats'])} seats; "
                                          f"smallest improvement over default {margin:.2f} dB")
+
+
+@check("image-model", "acoustics", "Image model: agrees with published stereo localization and with single speakers",
+       "stereo pair: ≤ 4° from the published curve at 25–100%; single source ≤ 3°; cabin speakers median ≤ 8°", "° worst (stereo)",
+       "Predicting where a centred voice appears needs a localization model that is right before it is used. "
+       "Published data: a phantom image moves 25/50/75/100% of the way to one speaker for 3/6.5/11/18 dB "
+       "[WittekTheile2002]; a single speaker should be heard at its own lateral angle.", slow=True)
+def _image_model(ctx):
+    from .. import imaging as I
+
+    hub = ctx.hub("sedan-full")
+    st, head = hub.state, hub.head
+    f, _ = I.seat_spectra(next(iter(st.irs.values())))
+    loc = I.localizer(head, f)
+    fw, rt, _ = head.axes()
+
+    def spk(sign, gain_db, delay_s):
+        a = np.radians(sign * 30)
+        d = np.cos(a) * fw + np.sin(a) * rt
+        return head.response(d[None, :], f)[0] * 10 ** (gain_db / 20) * np.exp(-2j * np.pi * f * (2 / 343 + delay_s))[None, :] / 2
+
+    worst, notes = 0.0, []
+    for frac, db, ms in I.PHANTOM_SHIFT:
+        lv, _ = I.precedence_sum({"L": spk(-1, db / 2, 0.0), "R": spk(1, -db / 2, 0.0)}, f)
+        tm, _ = I.precedence_sum({"L": spk(-1, 0.0, 0.0), "R": spk(1, 0.0, ms)}, f)
+        a_l, a_t = loc.locate(lv).azimuth_deg, loc.locate(tm).azimuth_deg
+        worst = max(worst, abs(a_l + 30 * frac), abs(a_t + 30 * frac))
+        notes.append(f"{frac:.0%}: {-a_l:.1f}°")
+    single = 0.0
+    for az in range(-60, 61, 10):
+        a = np.radians(az)
+        d = np.cos(a) * fw + np.sin(a) * rt
+        single = max(single, abs(loc.locate(head.response(d[None, :], f)[0] * np.exp(-2j * np.pi * f * 0.006)[None, :]).azimuth_deg - az))
+    errs = []
+    for seat, irs in st.irs.items():
+        fs_, ears = I.seat_spectra(irs)
+        ear = st.vehicle.seats[seat].ear
+        for slot, H in ears.items():
+            if st.vehicle.slots[slot].group != "SUB":
+                errs.append(abs(loc.locate(H).azimuth_deg - I.lateral_deg(ear, st.positions[slot])))
+    med, p90 = float(np.median(errs)), float(np.percentile(errs, 90))
+    ok = worst <= 4.0 and single <= 3.0 and med <= 8.0
+    return ok, round(worst, 2), (f"level-panned image (expected 7.5/15/22.5/30° left): {', '.join(notes)}; "
+                                 f"single source worst {single:.1f}°; {len(errs)} cabin speakers × seats: "
+                                 f"median {med:.1f}°, 90% within {p90:.1f}° of their lateral angle")
+
+
+@check("image-centre", "system", "Centre image: the near-door pull is seen, the centre speaker fixes it, one seat can be centred",
+       "shared preset, stereo: front images ≥ 15° towards the near door; spatial upmix halves the distance to the stage "
+       "centre at the front seats (× 0.65 at the rear); driver preset centred within 3°", "° driver after centring",
+       "Every car seat is off-centre: the nearer door's speakers win and a centred singer moves towards them "
+       "[Toole2018]. A centre speaker fed by an upmixer puts the direct sound in the middle for everyone; a single-seat "
+       "preset can be centred with small delay and level offsets, as a tuner does by ear.", slow=True)
+def _image_centre(ctx):
+    from .. import imaging as I
+
+    hub = ctx.hub("sedan-full")
+    st = hub.state
+    g = st.graphs["calibrated"]
+    shared = max((p for p, s in st.vehicle.presets.items() if len(s) > 1), key=lambda p: len(st.vehicle.presets[p]))
+    r = I.report(g, shared, st.irs, st.vehicle, st.positions, hub.head)
+    seats = r["seats"]
+    pull = {s: seats[s]["modes"]["stereo"]["azimuthDeg"] for s in ("driver", "passenger") if s in seats}
+    near_door = pull.get("driver", 0) <= -15 and pull.get("passenger", 0) >= 15
+    ratios = {}
+    for s, row in seats.items():
+        sc = row["stageCentreDeg"]
+        before = abs(row["modes"]["stereo"]["azimuthDeg"] - sc)
+        after = abs(row["modes"]["spatial"]["azimuthDeg"] - sc)
+        ratios[s] = after / max(before, 1e-6)
+    # Front seats sit close to the centre speaker's line, so it pulls their image most; rear seats see
+    # the dash at a narrower angle and gain less (the noise-driven upmix measurement varies ±0.05).
+    halved = all(v <= (0.5 if s in ("driver", "passenger") else 0.65) for s, v in ratios.items())
+    f, ears = I.seat_spectra(st.irs["driver"])
+    adj = I.centre_image(g, "driver", f, ears, I.localizer(hub.head, f), 0.0)
+    after_g = I.apply_centring(g, [adj])
+    check_az = I.locate_feeds(I.localizer(hub.head, f), after_g, "driver", f, ears, I.STEREO_CENTRE)[0].azimuth_deg
+    ok = near_door and halved and abs(check_az) <= 3.0
+    return ok, round(abs(check_az), 2), (
+        f"preset {shared}, stereo: driver {pull.get('driver')}°, passenger {pull.get('passenger')}°; "
+        "spatial upmix distance to stage centre × " + ", ".join(f"{s} {v:.2f}" for s, v in ratios.items()) +
+        f"; driver preset {adj['beforeDeg']}° → {check_az:.1f}° (left {adj['delayMs']:+.3f} ms, right {adj['levelDb']:+.2f} dB)")
+
+
+def _bass_voice_run(g, dynamic: bool, bass: float, seconds: float = 4.0, slot: str = "FL_DOOR_LOW"):
+    """Gated 100 Hz bass notes plus a steady 1 kHz 'voice' through a graph at full volume.
+
+    Returns (true excursion mm, xmax mm, voice level swing dB, output signal)."""
+    from scipy.signal import butter, sosfilt, sosfiltfilt
+
+    from ..engine.dynamics import excursion_sos
+    from ..engine.runtime import Engine
+
+    fs = 48000
+
+    class Src:
+        t = 0
+
+        def read(self, n):
+            t = (self.t + np.arange(n)) / fs
+            self.t += n
+            x = bass * np.sin(2 * np.pi * 100 * t) * (np.sin(2 * np.pi * t) > 0) + 0.05 * np.sin(2 * np.pi * 1000 * t)
+            return {"FL": x, "FR": x}
+
+    e = Engine(g, "all", block=512, volume_db=0.0)
+    e.set_dynamic_bass(dynamic)
+    e.set_source(Src())
+    e._gain = 1.0
+    out = [e.render(512)[1] for _ in range(int(seconds * fs / 512))]
+    ids = e._proc.output_ids
+    y = np.concatenate(out, axis=1)[ids.index(f"o:{slot}"), fs:]
+    p = next(o for o in g["outputs"] if o["slot"] == slot)["module"]["protection"]
+    exc = float(np.max(np.abs(sosfilt(excursion_sos(p["fsHz"], p["qtc"], fs), y)))) * p["excursionMmAtFullScale"]
+    v = sosfiltfilt(butter(4, [800, 1250], "band", fs=fs, output="sos"), y)
+    w = 960
+    env = np.sqrt(np.mean(v[: len(v) // w * w].reshape(-1, w) ** 2, axis=1))
+    return exc, p["xmaxMm"], float(20 * np.log10(env.max() / env.min())), y
+
+
+@check("dynamic-bass", "engine", "Dynamic bass EQ: loud bass stays inside xmax without pumping the voice",
+       "≤ xmax with and without it; voice swing ≤ 1.5 dB with it (limiter alone > 3 dB); bit-exact when quiet",
+       "dB voice swing",
+       "A limiter that turns the whole speaker down on every bass note makes the voice pump with the beat. Cutting "
+       "only the bass, and only as much as the cone needs, keeps the voice steady; the limiter then only catches "
+       "transients [Klippel], [Small1973].", slow=True)
+def _dynamic_bass(ctx):
+    g = ctx.hub("sedan-entry", render_irs=False).state.graphs["calibrated"]
+    x_on, xmax, sw_on, _ = _bass_voice_run(g, True, 0.9)
+    x_off, _, sw_off, _ = _bass_voice_run(g, False, 0.9)
+    *_, q_on = _bass_voice_run(g, True, 0.05, seconds=2.0)
+    *_, q_off = _bass_voice_run(g, False, 0.05, seconds=2.0)
+    exact = bool(np.array_equal(q_on, q_off))
+    ok = x_on <= xmax and x_off <= xmax and sw_on <= 1.5 and sw_off > 3.0 and exact
+    return ok, round(sw_on, 2), (f"100 mm coax, gated 100 Hz at −1 dBFS + 1 kHz voice: excursion {x_on:.2f} mm with, "
+                                 f"{x_off:.2f} mm without (xmax {xmax}); voice swing {sw_on:.2f} dB with, {sw_off:.2f} dB "
+                                 f"limiter alone; quiet signal {'bit-exact' if exact else 'CHANGED'}")
+
+
+@check("virtual-bass", "system", "Virtual bass: harmonics where nothing plays low, nothing where a sub does",
+       "2nd > 3rd > 4th harmonic, all above the speaker limit; fundamental and 1 kHz untouched; pitch period kept; "
+       "bit-exact on an install with a sub", "dB 2nd harmonic re note",
+       "Below ~95 Hz a 100 mm coax plays nothing. The ear hears the pitch of a harmonic series even when its "
+       "fundamental is missing, so the 2nd-4th harmonics of a bass note suggest the note [LarsenAarts2002].")
+def _virtual_bass(ctx):
+    from ..engine.bassext import VirtualBass, channel_cutoffs
+    from ..engine.runtime import Engine, TestSignal
+
+    fs = 48000
+    g = ctx.hub("sedan-entry", render_irs=False).state.graphs["calibrated"]
+    vb = VirtualBass(fs, level_db=-3.0)
+    vb.enabled = True
+    vb.configure(g)
+    fc = vb.cutoffs.get("FL")
+    if not fc:
+        return False, "error", "no virtual bass on FL of the entry install"
+    t = np.arange(2 * fs) / fs
+    f0 = 50.0
+    note = 0.5 * np.sin(2 * np.pi * f0 * t)
+    h = np.concatenate([vb.harmonics("FL", note[i:i + 512]) for i in range(0, len(note), 512)])[fs:]
+    spec = np.abs(np.fft.rfft(h * np.hanning(len(h)))) / len(h) * 4
+    ff = np.fft.rfftfreq(len(h), 1 / fs)
+    lvl = {k: 20 * np.log10(spec[np.argmin(abs(ff - k * f0))] / 0.5 + 1e-12) for k in (1, 2, 3, 4)}
+    ordered = lvl[2] > lvl[3] > lvl[4] and lvl[1] < -40
+    tone = 0.35 * np.sin(2 * np.pi * 1000 * t)
+    h2 = np.concatenate([vb.harmonics("FL", tone[i:i + 512]) for i in range(0, len(tone), 512)])[fs:]
+    tone_db = 20 * np.log10(np.sqrt(np.mean(h2 ** 2)) / 0.25 + 1e-15)
+    ac = np.correlate(h[: fs // 2], h[: fs // 2], "full")[fs // 2 - 1:]
+    lo, hi = int(fs / (2.5 * f0)), int(fs / (0.6 * f0))
+    period_ms = (lo + int(np.argmax(ac[lo:hi]))) / fs * 1000
+    pitch_ok = abs(period_ms - 1000 / f0) < 0.5
+    # An install with a subwoofer: nothing to do, bit-exact.
+    gf = ctx.hub("sedan-full", render_irs=False).state.graphs["calibrated"]
+    covered = not {c: f for c, f in channel_cutoffs(gf).items() if f > 60}
+    outs = []
+    for on in (False, True):
+        e = Engine(gf, "all", block=512, volume_db=-10.0)
+        e.set_virtual_bass(on)
+        e.set_source(TestSignal("pink", ("FL", "FR"), -20.0, seed=4))
+        outs.append(np.concatenate([e.render(512)[1] for _ in range(40)], axis=1))
+    exact = covered and bool(np.array_equal(outs[0], outs[1]))
+    ok = ordered and tone_db < -80 and pitch_ok and exact
+    return ok, round(lvl[2], 1), (f"cut-off {fc:.0f} Hz; 50 Hz note at −6 dBFS: harmonics 2/3/4 at "
+                                  f"{lvl[2]:.1f}/{lvl[3]:.1f}/{lvl[4]:.1f} dB, fundamental {lvl[1]:.0f} dB; 1 kHz tone gains "
+                                  f"{tone_db:.0f} dB; pitch period {period_ms:.2f} ms (20.00 expected); sedan-full with a sub "
+                                  f"{'bit-exact' if exact else 'CHANGED'}")
+
+
+@check("field-measure", "system", "Real measurement chain: right answers from a sound card with unknown latency",
+       "response ≤ 0.5 dB; relative arrival ≤ 1 sample; polarity; H2/H3 ≤ 1 dB of theory; AGC and clipping caught; "
+       "mic calibration ≤ 0.2 dB", "dB response error",
+       "Before trusting a real microphone, the chain is run against a simulated sound card with known speakers, "
+       "random latency per take, noise, distortion and automatic gain control: every number it reports must match "
+       "the truth, and every bad recording must be flagged [Farina2000], [Muller2001], [REW].")
+def _field_measure(ctx):
+    from scipy.signal import butter, freqz, sosfilt
+
+    from ..fieldmeasure import FieldMeasurement, MicCal, SimulatedIO, demo_io, smooth_db
+
+    fs = 48000
+    io = demo_io(2, seed=3)
+    io.irs[1] = -io.irs[1]                                            # right speaker wired backwards
+    res = FieldMeasurement(io).run([0, 1], repeats=2)
+    band = (res.freqs > 300) & (res.freqs < 10000)
+    err = 0.0
+    for c, ir in enumerate(io.irs):
+        _, H = freqz(ir, worN=res.freqs, fs=fs)
+        err = max(err, float(np.max(np.abs(smooth_db(res.freqs, res.channels[c].db, 6)[band]
+                                            - smooth_db(res.freqs, 20 * np.log10(np.abs(H)), 6)[band]))))
+    rel = res.relative_arrival_ms()
+    t_err_us = abs((rel[1] - rel[0]) - 0.3) * 1000
+    pol_ok = res.channels[0].polarity[-1] == 1 and res.channels[1].polarity[-1] == -1
+    A = 10 ** (-12 / 20)
+    _, H = freqz(io.irs[0], worN=[1000, 2000, 3000], fs=fs)
+    fund = abs(H[0]) * (1 + 0.75 * io.a3 * A * A)
+    i = int(np.argmin(abs(res.freqs - 1000)))
+    h2 = res.channels[0].harmonics_db[2][i] - 20 * np.log10(io.a2 * A / 2 * abs(H[1]) / fund)
+    h3 = res.channels[0].harmonics_db[3][i] - 20 * np.log10(io.a3 * A ** 2 / 4 * abs(H[2]) / fund)
+    agc = FieldMeasurement(SimulatedIO(io.irs, agc=True, seed=1)).run([0], repeats=1)
+    agc_caught = not dict((n, ok) for n, ok, _ in agc.checks)["linearity"]
+    clip = FieldMeasurement(SimulatedIO([4 * h for h in io.irs], seed=1), level_dbfs=0).run([0], repeats=1, linearity=False)
+    clip_caught = not dict((n, ok) for n, ok, _ in clip.checks)["level"]
+    imp = np.zeros(2048)
+    imp[0] = 1
+    mic_ir = sosfilt(butter(1, 4000, "low", fs=fs, output="sos"), imp)
+    f = np.geomspace(10, 24000, 400)
+    _, Hm = freqz(mic_ir, worN=f, fs=fs)
+    cal = MicCal(f, 20 * np.log10(np.abs(Hm)))
+    rc = FieldMeasurement(SimulatedIO(io.irs[:1], mic_ir=mic_ir, seed=1), mic_cal=cal).run([0], repeats=1, linearity=False)
+    _, H0 = freqz(io.irs[0], worN=rc.freqs, fs=fs)
+    b2 = (rc.freqs > 300) & (rc.freqs < 15000)
+    cal_err = float(np.max(np.abs(smooth_db(rc.freqs, rc.channels[0].db, 6)[b2] - smooth_db(rc.freqs, 20 * np.log10(np.abs(H0)), 6)[b2])))
+    ok = (err <= 0.5 and t_err_us <= 1e6 / fs and pol_ok and abs(h2) <= 1 and abs(h3) <= 1 and agc_caught
+          and clip_caught and cal_err <= 0.2 and res.passed)
+    return ok, round(err, 2), (f"response error {err:.2f} dB (300 Hz–10 kHz); L→R arrival error {t_err_us:.1f} µs with latency "
+                               f"changing {min(io.latencies)}–{max(io.latencies)} samples per take; polarity "
+                               f"{'right' if pol_ok else 'WRONG'}; H2 {h2:+.2f} dB, H3 {h3:+.2f} dB vs theory; AGC "
+                               f"{'caught' if agc_caught else 'MISSED'} (linearity {agc.linearity_db:.1f} dB); clipping "
+                               f"{'caught' if clip_caught else 'MISSED'}; mic calibration error {cal_err:.2f} dB")

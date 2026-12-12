@@ -52,7 +52,8 @@ def test_excursion_limit_holds_on_a_loud_low_sine():
     from scipy.signal import sosfilt
     xmm = np.abs(sosfilt(excursion_sos(40, 0.707, 48000), y[0])) * 20
     assert np.max(xmm[4800:]) <= 10.0
-    assert dyn.status()["o:W"].gain_reduction_db > 1
+    st = dyn.status()["o:W"]
+    assert st.gain_reduction_db > 1 or st.bass_cut_db > 1        # the limiter or the dynamic bass EQ acted
 
 
 def test_outputs_keep_their_state_when_the_list_changes():

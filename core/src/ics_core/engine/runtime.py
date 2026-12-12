@@ -149,6 +149,25 @@ class SceneSource:
         return self.upmix(block[0], block[1])
 
 
+class VoiceSource:
+    """A centred voice (the same speech-like signal in L and R), through the chosen upmix: the signal
+    of the image test, where a listener points to where the voice appears."""
+
+    def __init__(self, fs: int = 48000, upmix: str = "stereo", level_dbfs: float = -20.0, seconds: float = 6.0) -> None:
+        from .upmix import speech_like
+
+        v = speech_like(fs, seconds, np.random.default_rng(5))
+        self.data = v * 10 ** (level_dbfs / 20) / (np.sqrt(np.mean(v ** 2)) + 1e-12)
+        self.upmix = Upmix(upmix, fs)
+        self.pos = 0
+
+    def read(self, n: int) -> dict[str, np.ndarray]:
+        idx = (self.pos + np.arange(n)) % len(self.data)
+        self.pos = (self.pos + n) % len(self.data)
+        x = self.data[idx]
+        return self.upmix(x, x.copy())
+
+
 class Upmix:
     """Stereo to the channel bed.
 
@@ -243,6 +262,10 @@ class Engine:
         self.cpu_load = 0.0
         self.events: list[str] = []
         self.loudness = SwitchableCascade()       # volume-dependent loudness EQ on the source channels
+        # Small speakers: virtual bass on channels no speaker can play low (off: bit-transparent).
+        from .bassext import VirtualBass
+        self.vbass = VirtualBass(self.fs)
+        self._vb_graph: int | None = None
         # Safety / priority mixer: alerts are added after the music chain, before the limiters.
         self.alerts = AlertMixer(self.fs)
         self._alert_layout: tuple[dict, tuple | None, set] = ({}, None, set())
@@ -267,6 +290,14 @@ class Engine:
     @property
     def headroom(self) -> Headroom:
         return self._proc.headroom
+
+    def set_virtual_bass(self, on: bool, level_db: float | None = None) -> None:
+        if level_db is not None:
+            self.vbass.level_db = float(np.clip(level_db, -12.0, 3.0))
+        self.vbass.enabled = bool(on)
+
+    def set_dynamic_bass(self, on: bool) -> None:
+        self.dynamics.dynamic_bass = bool(on)
 
     def protection(self) -> dict[str, OutputStatus]:
         """Per-output limiter, excursion and thermal state (last block)."""
@@ -385,6 +416,11 @@ class Engine:
             keys = sorted(sig)
             z = self.loudness.process(np.stack([np.asarray(sig[k], dtype=np.float64) for k in keys]))
             sig = dict(zip(keys, z))
+        if self.vbass.enabled and sig:
+            if self._vb_graph != id(proc.graph):
+                self.vbass.configure(proc.graph)
+                self._vb_graph = id(proc.graph)
+            sig = self.vbass.process(sig)
         xin = self._inputs(proc, sig, n) * proc.input_gain
         y = proc.process(xin)
         shadow = getattr(proc, "shadow", None)
