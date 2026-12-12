@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The real-time engine</title>
+<meta name="claude:search" content="Lecture on the real-time audio engine: processing in blocks, latency and the 10 ms budget, double buffering, CPU load and per-block overhead, the audio thread and why it must never wait, floating point and fixed point arithmetic on DSP chips (8.24, 5.23, float32), round-off noise amplified by low-frequency poles, direct form I and II, error feedback noise shaping, limit cycles, coefficient quantization, dither, and click-free volume ramps, equal-power cross-fades and live graph swaps. Labs simulate a low-frequency filter in several arithmetics, a latency and CPU budget, and clicks from abrupt changes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 15 of 23</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>The real-time engine</h1>
+      <p class="lede">A tune is only a list of numbers until something runs it: 48 000 times a second, for 20 speakers, never late, never clicking, on a chip with less precision than your laptop. This lecture is about what changes when DSP has to run for real.</p>
+      <ul>
+        <li>Where every millisecond of latency comes from</li>
+        <li>Why a 22 Hz filter in 24-bit fixed point rumbles, and the three-line fix</li>
+        <li>How to change anything while the music plays without a click</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 2, 3, 4.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: one filter, six kinds of arithmetic</h4>
+      <svg id="pqSvg" role="img" aria-label="Spectrum of the arithmetic error compared with the signal"></svg>
+      <svg id="pqIdle" role="img" aria-label="Output during silence after the signal stops"></svg>
+      <div class="controls">
+        <label>Arithmetic <select id="pqm">
+          <option value="f32df2t">32-bit float, direct form II transposed</option>
+          <option value="f32df1">32-bit float, direct form I</option>
+          <option value="q824" selected>Fixed 8.24, direct form I</option>
+          <option value="q824ef">Fixed 8.24 + error feedback</option>
+          <option value="q523">Fixed 5.23 (28-bit), direct form I</option>
+          <option value="q523ef">Fixed 5.23 + error feedback</option>
+        </select></label>
+        <label>High-pass (LR4) at <output for="pqf"></output><input id="pqf" type="range" min="10" max="300" step="1" value="22" data-unit=" Hz"></label>
+      </div>
+      <div class="readout" id="pqRead"></div>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#blocks">Blocks and latency</a><a href="#cpu">The CPU budget</a><a href="#thread">The audio thread</a><a href="#numbers">Numbers in a DSP chip</a><a href="#noise">Round-off noise and the poles</a><a href="#ef">Error feedback</a><a href="#dither">Dither at the output</a><a href="#clicks">Click-free changes</a><a href="#project">In the project</a><a href="#deep">Going deeper</a><a href="#ex">Exercises</a><a href="#summary">Summary</a><a href="#read">Reading</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="blocks">Blocks and latency</h2>
+<p>An audio interface does not hand the processor one sample at a time. It collects a <strong>block</strong> (also called a buffer or period) of \(N\) samples, calls the processing code once for the whole block, and plays the result while the next block is being collected. Processing per block is efficient (setup costs are paid once per block, and loops over samples are fast), but it costs time: a sample that arrives at the start of a block waits for the block to fill, and its output waits for the playback buffer. With double buffering on both sides, the minimum delay through the system is</p>
+\[ t_{\text{block}} = \frac{2N}{f_s} \]
+<p>which at 48 kHz is 1.33 ms for 32 samples, 2.67 ms for 64, and 21.3 ms for the Python reference engine's 512. On top of the buffering, some algorithms need to see the future, and the only way to see the future is to wait for it:</p>
+<ul>
+<li>the look-ahead limiter, 2 ms (Lecture 16);</li>
+<li>linear-phase crossovers, \((N_{\text{taps}} - 1)/2\) samples: 2.65 ms for 255 taps (Lecture 14);</li>
+<li>the spatial upmixer, \(N_{\text{FFT}} - \text{hop} = 512 - 256 = 256\) samples, 5.33 ms (Lecture 17).</li>
+</ul>
+<p>Why care, when music has no picture to sync to? Because a car's audio path also carries things that must be immediate: a parking sensor chime, the navigation voice, a phone call where your own voice comes back through the speakers, the in-car communication system that lets the driver speak to the rear seats, and active noise control (Lecture 22), which must produce its anti-noise before the noise arrives. The project's architecture gives the main path a 10 ms budget.</p>
+<div class="lab" id="lat">
+  <h4>Lab: the latency and CPU budget</h4>
+  <div id="latBar" style="display:flex;height:34px;border-radius:6px;overflow:hidden;margin:6px 0 4px;background:var(--bg2,#0c1530)"></div>
+  <div id="latLeg" class="dim" style="font-size:.85em;display:flex;flex-wrap:wrap;gap:4px 14px"></div>
+  <svg id="cpuSvg" role="img" aria-label="Processor load versus block size"></svg>
+  <div class="controls">
+    <label>Block size <select id="lbn"><option>8</option><option>16</option><option>32</option><option selected>64</option><option>128</option><option>256</option><option>512</option><option>1024</option></select></label>
+    <label>Linear-phase crossovers <input id="llin" type="checkbox"></label>
+    <label>Spatial upmix (stereo sources) <input id="lup" type="checkbox" checked></label>
+  </div>
+  <div class="readout" id="latRead"></div>
+  <p>The CPU curve is the project's measured C++ core running the full 20-speaker graph in fixed point with error feedback on a laptop core: 88.2 µs per 32-sample block, 121.1 µs per 64-sample block. Fitting a straight line through these gives about 55 µs of fixed cost per block plus 1.03 µs per sample.</p>
+</div>
+
+<h2 id="cpu">The CPU budget</h2>
+<p>Each block must be processed in less time than it lasts: \(N/f_s\). If the time taken is \(t(N) = t_0 + t_1 N\) (a fixed cost per block for calls, setup and cache misses, plus a cost per sample), the load is</p>
+\[ \text{load}(N) = \frac{t_0 + t_1 N}{N/f_s} = f_s\left(\frac{t_0}{N} + t_1\right) \]
+<p>Small blocks mean low latency but a high share of fixed costs; large blocks are efficient but slow to respond. The work per sample is easy to count: a biquad is 5 multiply-accumulates (MACs), and the example sedan's graph with 20 outputs and about 14 biquads per output needs about \(20 \times 14 \times 5 \times 48\,000 \approx 67\) million MACs per second (Lecture 12), a small load for a modern automotive DSP. Load must stay well under 100%: the same chip also runs the other features, and the time per block varies (the operating system, caches, other threads). The project's real-time check asks for a mean below 50% and the 99th percentile below 100% of the block time.</p>
+
+<h2 id="thread">The audio thread</h2>
+<p>The audio device calls the engine from its own high-priority thread, once per block. If the call returns late even once, the device has nothing to play: an underrun, heard as a click or a dropout. So the audio thread follows strict rules:</p>
+<ul>
+<li><strong>Never wait.</strong> No file or network access, no waiting on a lock that slow code might hold, no memory allocation that could stall. In the project, every change from the user interface (a new graph, a preset, volume, mute) is prepared on another thread and handed over by swapping a single reference under a lock held only for that swap; <code>render()</code> never waits for compilation or checks.</li>
+<li><strong>Never fail loudly.</strong> An exception inside the audio callback outputs silence for that block and is recorded; it is never raised into the audio driver.</li>
+<li><strong>Start silent.</strong> The engine starts muted and fades in, so plugging in a module never produces a thump.</li>
+</ul>
+
+<h2 id="numbers">Numbers in a DSP chip</h2>
+<p>The Python reference computes in 64-bit floating point. A product computes in what its chip offers:</p>
+<table>
+<thead><tr><th>Format</th><th>Where</th><th>Resolution</th><th>Range</th></tr></thead>
+<tbody>
+<tr><td>64-bit float</td><td>PC (reference)</td><td>53-bit mantissa</td><td>huge</td></tr>
+<tr><td>32-bit float</td><td>ARM cores, SHARC DSPs</td><td>24-bit mantissa, relative \(6\times10^{-8}\)</td><td>huge</td></tr>
+<tr><td>Fixed 8.24 (32-bit)</td><td>SigmaDSP data and coefficients</td><td>\(2^{-24} = 6\times10^{-8}\) absolute</td><td>\([-128, 128)\): 42 dB above full scale</td></tr>
+<tr><td>Fixed 5.23 (28-bit)</td><td>older SigmaDSP data path</td><td>\(2^{-23}\)</td><td>\([-16, 16)\): 24 dB above full scale</td></tr>
+</tbody></table>
+<p>In fixed point, a number is an integer that is understood to be divided by \(2^{F}\) (here \(F = 24\)). Addition is integer addition; multiplication of two such numbers gives a result with \(2F\) fractional bits, held in a wide (64-bit) accumulator and rounded back to \(F\) bits when stored. Values beyond the range saturate (clip to the largest value) rather than wrap around, which would be far louder. The rounding error is at most half a step, and for signals much larger than a step it behaves like white noise of power \(\Delta^2/12\). For a full-scale sine this gives the familiar signal-to-noise ratio</p>
+\[ \text{SNR} = 6.02\,B + 1.76 \text{ dB} \]
+<p>with \(B\) the number of bits below full scale: 146 dB for 24 bits. That is far beyond hearing. The trouble is not the size of the rounding error; it is what the filters do to it.</p>
+
+<h2 id="noise">Round-off noise and the poles</h2>
+<p>Take one biquad in direct form I with a wide accumulator. Each output sample is computed exactly and then rounded once, \(y[n] = \text{acc}[n] + q[n]\). But \(y\) is fed back into the next outputs through \(-a_1y[n-1] - a_2y[n-2]\), so the rounding error \(q\) passes through the recursive part of the filter, \(1/A(z)\). Its power at the output is</p>
+\[ \sigma_y^2 = \frac{\Delta^2}{12}\sum_{n=0}^{\infty} h_A[n]^2 = \frac{\Delta^2}{12}\cdot\frac{1}{2\pi}\int_{-\pi}^{\pi}\frac{d\omega}{|A(e^{j\omega})|^2} \]
+<p>where \(h_A\) is the impulse response of \(1/A(z)\). For a filter whose poles sit close to \(z = 1\), \(A\) is tiny at low frequencies. For a second-order section at \(\omega_0 = 2\pi f_0/f_s\),</p>
+\[ A(e^{j0}) = 1 + a_1 + a_2 \approx \omega_0^2 \]
+<p>so the rounding noise is amplified at low frequencies by \(1/\omega_0^2\): for a 22 Hz high-pass (a subwoofer's protection filter) at 48 kHz, \(\omega_0 = 0.00288\) and the gain is 121 000, or 102 dB. The 146 dB of headroom in 24 bits shrinks to about 44 dB at the bottom of the spectrum: audible rumble. The lab's hero shows exactly this: choose "fixed 8.24" and the error spectrum (red) climbs steeply toward the low frequencies, around and below the filter frequency, tens of dB above the floor of the floating-point modes. Raise the filter frequency and it falls by 12 dB per octave, as \(1/\omega_0^2\) predicts.</p>
+<p>The <strong>structure</strong> matters as much as the word length [Jackson1970], [Dattorro1988]:</p>
+<ul>
+<li><strong>Direct form II transposed</strong> keeps two internal states, each a partial sum that is rounded when stored. In fixed point they can grow larger than the signal (they need headroom) and every state update adds its own rounding, all of which circulates through the poles.</li>
+<li><strong>Direct form I</strong> keeps only past inputs and outputs, which are never larger than the signal, and with a wide accumulator rounds once per output. That single rounding point is also what makes error feedback possible.</li>
+<li>In <strong>floating point</strong> the choice matters much less: rounding is relative to the size of each number, so the error shrinks with the signal and dies away to nothing in silence. On the project's sedan graph, 32-bit float gives −113.6 dBFS in DF2T and −114.2 dBFS in DF1; in the lab's single filter DF2T even comes out a little ahead.</li>
+</ul>
+<p>Two more failure modes of fixed point show in the second plot, the output during 0.5 s of silence after the signal stops. A <strong>limit cycle</strong> is a small oscillation or offset that a recursive filter keeps producing with no input, because rounding can keep feeding the same values around the loop. And <strong>coefficient quantization</strong> moves the poles: the realizable pole positions of a direct-form section are sparse near \(z = 1\) (Going deeper).</p>
+
+<h2 id="ef">Error feedback</h2>
+<p>The fix costs two additions. Remember the rounding error of each output, \(e[n] = \text{acc}[n] - y[n]\), and add a shaped version of past errors to the accumulator before rounding [Dattorro1988]:</p>
+\[ \text{acc}'[n] = \text{acc}[n] + 2e[n-1] - e[n-2], \qquad y[n] = \text{round}(\text{acc}'[n]) \]
+<p>The total error injected is then \(q[n] - 2q[n-1] + q[n-2]\): the white rounding noise filtered by \((1 - z^{-1})^2\), which has a double zero exactly at \(z = 1\). The noise reaching the output becomes</p>
+\[ N(z) = \frac{(1 - z^{-1})^2}{A(z)}\,Q(z) \]
+<p>and near DC, \(|1 - e^{-j\omega}|^2 \approx \omega^2\) cancels the \(1/\omega_0^2\) gain of the poles. The noise is moved from the low frequencies, where the poles would amplify it, to the high frequencies, where they do not. In the lab, switch to "8.24 + error feedback": the error falls to the level of 32-bit float, and the limit cycle disappears. The project's precision check on the full sedan graph (pink noise at −40 dBFS, then silence) measures:</p>
+<table>
+<thead><tr><th>Arithmetic</th><th>Worst error</th><th>Worst idle output</th></tr></thead>
+<tbody>
+<tr><td>32-bit float, direct form I</td><td>−114.2 dBFS</td><td>−145.6 dBFS</td></tr>
+<tr><td>Fixed 8.24</td><td>−68.2 dBFS</td><td>−54.9 dBFS</td></tr>
+<tr><td>Fixed 8.24 + error feedback</td><td>−114.5 dBFS</td><td>−138.5 dBFS</td></tr>
+<tr><td>Fixed 5.23 + error feedback</td><td>−94.0 dBFS</td><td>−138.5 dBFS</td></tr>
+</tbody></table>
+<p>In every mode the worst output is the trunk subwoofer, the one with the lowest filters.</p>
+<div class="idea"><b>Key idea.</b> Rounding noise is harmless until a filter amplifies it. Low-frequency poles at 48 kHz amplify it by \(1/\omega_0^2\), about 100 dB for a subwoofer filter. Direct form I with a wide accumulator, plus second-order error feedback, puts it back below hearing.</div>
+
+<h2 id="dither">Dither at the output</h2>
+<p>When a signal is finally shortened to the word length of a converter (24 or 16 bits), the rounding error of a quiet signal is not noise at all: it is correlated with the signal, heard as distortion on fades and reverb tails. Adding a small random signal before rounding, <strong>TPDF dither</strong> (triangular probability density, two least significant bits peak to peak), makes the error a constant, signal-independent noise [Lipshitz1992]; noise shaping can then push that noise toward frequencies where hearing is least sensitive. The project hands 32-bit float samples to the audio interface, which does its own conversion, so it does not dither; a product writing 16-bit words to an amplifier bus would.</p>
+
+<h2 id="clicks">Click-free changes</h2>
+<p>Any sudden change in a signal is a click: a step contains all frequencies, with a spectrum falling only 6 dB per octave. That includes a volume change applied from one sample to the next, a filter coefficient changed in the middle of a block, and above all a graph swap that moves a channel from one speaker to another. The engine uses three tools:</p>
+<ul>
+<li><strong>Gain ramps.</strong> Volume and mute move along a one-pole smoothing curve of about 50 ms, linear within each block (<code>_gain_ramp()</code>). A change spread over time \(T\) has its spectrum fall an extra 6 dB per octave above about \(1/T\): above 20 Hz for 50 ms.</li>
+<li><strong>Cross-fading graph swaps.</strong> A new tune or topology runs in parallel with the old one for 60 ms, and the outputs are mixed with \(w_{\text{in}} = \sin(\tfrac{\pi}{2}x)\), \(w_{\text{out}} = \cos(\tfrac{\pi}{2}x)\) as \(x\) goes from 0 to 1. Since \(\sin^2 + \cos^2 = 1\), this keeps the <em>power</em> constant when the two signals are unrelated; for identical signals the amplitude briefly rises by up to 3 dB at the midpoint (\(\sin + \cos = \sqrt2\) at \(x = 0.5\)), which is inaudible over 60 ms.</li>
+<li><strong>Cross-fading filters.</strong> Loudness compensation (which follows the volume knob) and headphone correction change coefficients while running; the old and new filters run together for one block and are cross-faded, and the new filter starts from the old one's state when it has the same number of sections (<code>cascade.py</code>).</li>
+</ul>
+<div class="lab" id="ck">
+  <h4>Lab: hear a click</h4>
+  <svg id="ckWave" role="img" aria-label="Waveform around a volume change"></svg>
+  <svg id="ckSpec" role="img" aria-label="Spectrum around the volume change"></svg>
+  <div class="controls">
+    <label>Change <select id="ckm"><option value="step">Instant step</option><option value="ramp" selected>50 ms ramp (as the engine)</option></select></label>
+    <label>Tone <output for="ckf"></output><input id="ckf" type="range" min="50" max="400" step="10" value="110" data-unit=" Hz"></label>
+    <button id="ckp" type="button">Play: quiet → loud → quiet</button>
+  </div>
+  <p>A low tone jumps from −20 dB to 0 dB and back. The spectrum is taken over 85 ms around the change (dim: the same tone with no change). With an instant step, energy splatters to every frequency, the click you hear. Play it with headphones at a low volume.</p>
+</div>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>engine/processor.py</code>: the reference block processor: executes the compiled graph, float64, biquad cascades with state carried between blocks.</li>
+<li><code>engine/fastfilt.py</code>: calls SciPy's compiled biquad kernel directly on the audio thread, checked bit for bit at import against the public function.</li>
+<li><code>engine/runtime.py</code>: <code>Engine</code>: sources → loudness → virtual bass → upmix → graph → safety → outputs; locks, 60 ms equal-power swaps, gain ramps, start-up fade.</li>
+<li><code>engine/cascade.py</code>: biquad cascades whose coefficients change while running.</li>
+<li><code>engine/native.py</code> and <code>core/native/ics_dsp.cpp</code>: the C++ core with seven arithmetic modes (<code>ARITHMETIC</code>), <code>precision_report()</code> and <code>timing()</code>.</li>
+<li><code>engine/audio.py</code>: headphone, multichannel and virtual-clock back ends; errors in the callback become silence.</li>
+<li>Checks: <code>native-equals-reference</code> (C++ in float64 is bit-exact with Python for IIR, within \(10^{-15}\) with FIR), <code>dsp-precision</code>, <code>native-realtime</code>, <code>realtime</code>.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Where direct-form poles can go</h3>
+<p>A section with poles \(re^{\pm j\theta}\) has \(a_1 = -2r\cos\theta\) and \(a_2 = r^2\). With coefficients quantized in steps of \(\Delta\), the possible values of \(a_1\) form a grid, and near \(\theta = 0\), \(\cos\theta \approx 1 - \theta^2/2\): a change of \(\Delta\) in \(a_1\) moves the angle by \(\delta\theta \approx \Delta/(2r\sin\theta) \approx \Delta/(2\theta)\). At 22 Hz (\(\theta = 0.00288\)) and \(\Delta = 2^{-24}\), \(\delta\theta = 1.0\times10^{-5}\) rad, or 0.08 Hz: fine for 8.24, but in a 16-bit coefficient it would be 20 Hz, and a low filter could not be placed at all. Structures such as the coupled (Gold–Rader) or state-variable form have a uniform pole grid and are an alternative to error feedback.</p>
+<h3>The noise gain of a resonator</h3>
+<p>For \(1/A(z)\) with poles \(re^{\pm j\theta}\), the sum of the squared impulse response has a closed form:</p>
+\[ \sum_n h_A[n]^2 = \frac{1 + r^2}{(1 - r^2)\left[(1 + r^2)^2 - 4r^2\cos^2\theta\right]} \]
+<p>As \(r \to 1\) and \(\theta \to 0\) it grows without bound. The lab's readout "noise gain" is this number in dB for the last section.</p>
+<h3>Why floating point has no limit cycles here</h3>
+<p>A float stores \(m\cdot2^{e}\) with a 24-bit mantissa \(m\), so its rounding error is at most \(2^{-24}\) of the value itself. When the input stops, a stable filter's states shrink geometrically, and so do their rounding errors: the output decays smoothly towards zero (down to the smallest representable numbers), as the lab's idle plot shows. In fixed point the step \(\Delta\) is absolute: once the states are a few steps in size, rounding can map them back onto the same values forever, a limit cycle. Error feedback breaks this because the rounding error is no longer simply discarded but carried forward and cancelled.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>A product runs 32-sample blocks at 48 kHz with double buffering, a 2 ms look-ahead limiter and linear-phase crossovers. What is the latency? Does the spatial upmixer still fit in 10 ms?
+<details><summary>Answer</summary>2 × 32/48 000 = 1.33 ms + 2 + 2.65 = 5.98 ms. Adding the upmixer's 5.33 ms gives 11.3 ms: over budget. Use either the linear-phase crossovers or the spatial upmixer, or a shorter upmix frame.</details></li>
+<li>How many dB of headroom above full scale does 5.23 fixed point offer, and what is its SNR for a full-scale sine?
+<details><summary>Answer</summary>20 log₁₀ 16 = 24.1 dB. 6.02 × 23 + 1.76 = 140.2 dB.</details></li>
+<li>Compute \(1 + a_1 + a_2\) for an RBJ high-pass biquad at 22 Hz, Q = 0.707, 48 kHz, and the round-off gain at DC.
+<details><summary>Answer</summary>ω₀ = 0.002880, α = sin ω₀/(2Q) = 0.002036. Normalized: (1 + α − 2cos ω₀ + 1 − α)/(1 + α) = (2 − 2cos ω₀)/(1 + α) = 8.29 × 10⁻⁶/1.002 = 8.27 × 10⁻⁶. Gain 1/8.27 × 10⁻⁶ = 1.21 × 10⁵: 101.6 dB.</details></li>
+<li>Using the measured times (88.2 µs at 32 samples, 121.1 µs at 64), at what block size would the load reach 50%?
+<details><summary>Answer</summary>t = 55.3 + 1.028N µs; load = t/(N/48 000 s) = 0.5 → 55.3 + 1.028N = 10.42N → N ≈ 5.9 samples. So even 8-sample blocks stay under 50%: t = 63.5 µs against a budget of 167 µs, a load of 38%. (In practice the fixed cost depends on the chip and the operating system; this is one laptop.)</details></li>
+<li><em>(Harder.)</em> Show that with error feedback the noise transfer function \((1 - z^{-1})^2/A(z)\) of a second-order high-pass at \(\omega_0\) with quality factor \(Q\) has magnitude about \(Q\) at \(\omega = \omega_0\), instead of \(Q/\omega_0^2\).
+<details><summary>Answer</summary>For small angles, A(e^{jω}) ≈ ω₀² − ω² + jωω₀/Q (the denominator of the analog prototype after the bilinear map, to first order). At ω = ω₀: |A| ≈ ω₀²/Q. Without feedback the gain is 1/|A| = Q/ω₀². With feedback it is |1 − e^{−jω₀}|²/|A| ≈ ω₀²/(ω₀²/Q) = Q: 0.707 for a Butterworth section, no amplification.</details></li>
+<li><em>(Harder.)</em> A volume change is applied as a linear ramp of duration T. Show that its spectrum, compared with an instant step, is multiplied by \(\text{sinc}(fT)\), and explain why 50 ms is enough.
+<details><summary>Answer</summary>A linear ramp is a step convolved with a rectangle of length T and height 1/T, whose spectrum is e^{−jπfT} sin(πfT)/(πfT). Above f ≈ 1/T = 20 Hz the extra attenuation grows 6 dB per octave; at 1 kHz it is about −34 dB more than the step. The splatter then lies below the music's own spectrum and is masked (Lecture 10).</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Latency = 2N/f_s for buffering, plus look-ahead (limiter 2 ms), linear-phase FIRs (2.65 ms) and upmix frames (5.33 ms), within a 10 ms budget.</li>
+<li>Load = f_s(t₀/N + t₁): fixed per-block costs dominate small blocks. The project's C++ core does the 20-speaker graph at 13% load in 32-sample blocks.</li>
+<li>The audio thread never waits and never fails loudly; changes are prepared elsewhere and swapped.</li>
+<li>Low-frequency poles amplify rounding noise by about 1/ω₀²: ~100 dB for a 22 Hz filter. Direct form I with a wide accumulator and second-order error feedback fixes it; limit cycles vanish too.</li>
+<li>Dither the final word-length reduction; ramp gains, cross-fade graphs and filters to avoid clicks.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>J. Dattorro, "The implementation of recursive digital filters for high-fidelity audio," <em>J. Audio Eng. Soc.</em> 36(11):851–878, 1988 [Dattorro1988].</li>
+<li>L. B. Jackson, "Roundoff-noise analysis for fixed-point digital filters realized in cascade or parallel form," <em>IEEE Trans. Audio Electroacoust.</em> 18(2):107–122, 1970 [Jackson1970].</li>
+<li>S. P. Lipshitz, R. A. Wannamaker, J. Vanderkooy, "Quantization and dither: a theoretical survey," <em>J. Audio Eng. Soc.</em> 40(5):355–375, 1992 [Lipshitz1992].</li>
+<li>U. Zölzer, <em>Digital Audio Signal Processing</em>, 2nd ed., Wiley, 2008: chapters on quantization and filter structures.</li>
+<li>Analog Devices, ADAU1452 data sheet: numeric formats [ADI-ADAU1452].</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  // ---------- precision lab ----------
+  const fs = 48000, NSIG = 48000, NIDLE = 24000;
+  const r = C.rng(7), sig = new Float64Array(NSIG + NIDLE);
+  const amp = 10 ** (-40 / 20) * Math.SQRT2 / Math.SQRT2; // -40 dB RMS re 1
+  for (let i = 0; i < NSIG; i++) sig[i] = C.gauss(r) * amp;
+  const F = Math.fround;
+  function section(fc) { const q = C.rbj("highpass", fc, fs, Math.SQRT1_2); const a0 = q.a[0]; return { b0: q.b[0] / a0, b1: q.b[1] / a0, b2: q.b[2] / a0, a1: q.a[1] / a0, a2: q.a[2] / a0 }; }
+  function run(mode, cs, x) {
+    const y = Float64Array.from(x);
+    for (const c of cs) {
+      if (mode === "f64") { let s1 = 0, s2 = 0; for (let i = 0; i < y.length; i++) { const v = y[i], o = c.b0 * v + s1; s1 = c.b1 * v - c.a1 * o + s2; s2 = c.b2 * v - c.a2 * o; y[i] = o; } }
+      else if (mode === "f32df2t") { const b0 = F(c.b0), b1 = F(c.b1), b2 = F(c.b2), a1 = F(c.a1), a2 = F(c.a2); let s1 = 0, s2 = 0;
+        for (let i = 0; i < y.length; i++) { const v = F(y[i]), o = F(F(b0 * v) + s1); s1 = F(F(F(b1 * v) - F(a1 * o)) + s2); s2 = F(F(b2 * v) - F(a2 * o)); y[i] = o; } }
+      else if (mode === "f32df1") { const b0 = F(c.b0), b1 = F(c.b1), b2 = F(c.b2), a1 = F(c.a1), a2 = F(c.a2); let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (let i = 0; i < y.length; i++) { const v = F(y[i]), o = F(F(F(F(F(b0 * v) + F(b1 * x1)) + F(b2 * x2)) - F(a1 * y1)) - F(a2 * y2)); x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o; } }
+      else { const frac = mode.startsWith("q824") ? 24 : 23, S = 2 ** frac, lim = mode.startsWith("q824") ? 128 : 16, ef = mode.endsWith("ef");
+        const qd = v => Math.max(-lim, Math.min(lim - 1 / S, Math.round(v * S) / S));
+        const b0 = Math.round(c.b0 * S) / S, b1 = Math.round(c.b1 * S) / S, b2 = Math.round(c.b2 * S) / S, a1 = Math.round(c.a1 * S) / S, a2 = Math.round(c.a2 * S) / S;
+        let x1 = 0, x2 = 0, y1 = 0, y2 = 0, e1 = 0, e2 = 0;
+        for (let i = 0; i < y.length; i++) { const v = qd(y[i]); let acc = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; if (ef) acc += 2 * e1 - e2; const o = qd(acc); if (ef) { e2 = e1; e1 = acc - o; } x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o; } }
+    }
+    return y;
+  }
+  function welch(x, start, len) { const M = 16384, half = M / 2, P = new Float64Array(half); let segs = 0; const w = Array.from({ length: M }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / M)); const wp = w.reduce((a, v) => a + v * v, 0);
+    for (let s = start; s + M <= start + len; s += M / 2) { const re = new Float64Array(M), im = new Float64Array(M); for (let i = 0; i < M; i++) re[i] = x[s + i] * w[i]; C.fft(re, im); for (let k = 0; k < half; k++) P[k] += 2 * (re[k] * re[k] + im[k] * im[k]) / (wp * M); segs++; }
+    return Array.from(P, v => v / segs); }
+    function band(P) { // average power in 1/6-octave bands, re full scale, so the curves are readable
+    const xs = [], ys = []; for (let f = 16; f < 20000; f *= 2 ** (1 / 6)) { const k0 = Math.max(1, Math.floor(f / 2 ** (1 / 12) / (fs / 16384))), k1 = Math.max(k0 + 1, Math.ceil(f * 2 ** (1 / 12) / (fs / 16384))); let s = 0; for (let k = k0; k < k1 && k < 8192; k++) s += P[k]; xs.push(f); ys.push(C.dbp(s / (k1 - k0) + 1e-40)); } return { xs, ys }; }
+  let refCache = {};
+  function noiseGain(c) { const rr = Math.sqrt(c.a2), th = Math.acos(Math.max(-1, Math.min(1, -c.a1 / (2 * rr)))); return C.dbp((1 + rr * rr) / ((1 - rr * rr) * ((1 + rr * rr) ** 2 - 4 * rr * rr * Math.cos(th) ** 2))); }
+  function hero() {
+    const fc = C.val("pqf"), mode = document.getElementById("pqm").value, cs = [section(fc), section(fc)];
+    const key = fc.toFixed(3); if (!refCache[key]) refCache = { [key]: run("f64", cs, sig) };
+    const ref = refCache[key], y = run(mode, cs, sig), err = y.map((v, i) => v - ref[i]);
+    const settle = 8000, Pe = welch(err, settle, NSIG - settle), Ps = welch(ref, settle, NSIG - settle);
+    const be = band(Pe), bs = band(Ps);
+    C.plot(document.getElementById("pqSvg"), [{ x: bs.xs, y: bs.ys, color: C.col.dim, label: "filtered signal (−40 dB noise)" }, { x: be.xs, y: be.ys, color: C.col.red, width: 2.2, label: "arithmetic error" }],
+      { xmin: 16, xmax: 20000, xlog: true, ymin: -250, ymax: -60, xlabel: "frequency (Hz)", ylabel: "dB re full scale (per bin)", h: 230, xticks: [20, 50, 100, 200, 500, 1000, 5000, 20000], marks: [{ x: fc, label: "fc" }] });
+    let eS = 0; for (let i = settle; i < NSIG; i++) eS += err[i] * err[i];
+    const tail = [], tt = []; let idle = 0;
+    for (let i = NSIG; i < NSIG + NIDLE; i += 40) { tt.push((i - NSIG) / fs * 1000); tail.push(C.db(Math.abs(y[i]) + 1e-15)); }
+    for (let i = NSIG + 12000; i < NSIG + NIDLE; i++) idle = Math.max(idle, Math.abs(y[i]));
+    C.plot(document.getElementById("pqIdle"), [{ x: tt, y: tail, color: C.col.yellow, label: "output after the signal stops" }], { xmin: 0, xmax: 500, ymin: -300, ymax: -40, xlabel: "time after the signal stops (ms)", ylabel: "dB re full scale", h: 160 });
+    document.getElementById("pqRead").innerHTML = `<span><b>${C.fmt(C.dbp(eS / (NSIG - settle) + 1e-40), 1)} dB</b>error RMS re full scale</span><span><b>${idle === 0 ? "exactly 0" : idle < 1e-10 ? "below −200 dB" : C.fmt(C.db(idle), 1) + " dB"}</b>idle peak (last 250 ms)</span><span><b>+${C.fmt(noiseGain(cs[1]), 0)} dB</b>noise gain of 1/A</span>`;
+  }
+  C.lab("hero", hero);
+
+  // ---------- latency and CPU ----------
+  const T0 = 88.2 - 32 * (121.1 - 88.2) / 32, T1 = (121.1 - 88.2) / 32;
+  C.lab("lat", () => {
+    const N = C.val("lbn"), lin = document.getElementById("llin").checked, up = document.getElementById("lup").checked;
+    const parts = [["buffering (2 blocks)", 2 * N / fs * 1000, C.col.blue], ["look-ahead limiter", 2, C.col.teal]];
+    if (lin) parts.push(["linear-phase crossovers", 254 / 2 / fs * 1000, C.col.yellow]);
+    if (up) parts.push(["spatial upmix", 256 / fs * 1000, C.col.red]);
+    const tot = parts.reduce((a, p) => a + p[1], 0), scale = Math.max(tot, 12);
+    const bar = document.getElementById("latBar"); bar.innerHTML = "";
+    for (const p of parts) { const d = document.createElement("div"); d.style.cssText = `width:${p[1] / scale * 100}%;background:${p[2]};border-right:2px solid #0a1128`; d.title = `${p[0]}: ${C.fmt(p[1], 2)} ms`; bar.appendChild(d); }
+    bar.style.position = "relative"; { const d = document.createElement("div"); d.style.cssText = `position:absolute;top:0;bottom:0;left:${10 / scale * 100}%;border-left:2px dashed #fff`; d.title = "10 ms budget"; bar.appendChild(d); }
+    document.getElementById("latLeg").innerHTML = parts.map(p => `<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${p[2]};margin-right:4px"></span>${p[0]} ${C.fmt(p[1], 2)} ms</span>`).join("") + `<span>dashed line: 10 ms budget</span>`;
+    const ns = [], ld = []; for (let n = 8; n <= 1024; n *= 1.05) { ns.push(n); ld.push((T0 + T1 * n) / (n / fs * 1e6) * 100); }
+    const lN = (T0 + T1 * N) / (N / fs * 1e6) * 100;
+    C.plot(document.getElementById("cpuSvg"), [{ x: ns, y: ld, color: C.col.teal, label: "C++ core, 20 outputs, 8.24 + error feedback" }, { x: [N], y: [lN], type: "dots", color: C.col.yellow }], { xmin: 8, xmax: 1024, xlog: true, ymin: 0, ymax: 50, xticks: [8, 16, 32, 64, 128, 256, 512, 1024], xlabel: "block size (samples)", ylabel: "load (% of real time)", h: 190 });
+    document.getElementById("latRead").innerHTML = `<span><b>${C.fmt(tot, 2)} ms</b>total latency ${tot > 10 ? "(over budget)" : ""}</span><span><b>${C.fmt(lN, 1)} %</b>processor load</span><span><b>${C.fmt(N / fs * 1e6, 0)} µs</b>time per block</span>`;
+  });
+
+  // ---------- click lab ----------
+  const CK = 48000;
+  function ckSignal(mode, f, n0, n1) { const x = new Float64Array(CK), g0 = 0.1, g1 = 1, L = Math.round(0.05 * fs);
+    for (let i = 0; i < CK; i++) { let g; const ramp = (t, a, b) => mode === "step" ? (t < 0 ? a : b) : a + (b - a) * Math.min(1, Math.max(0, t / L));
+      g = i < n1 ? ramp(i - n0, g0, g1) : ramp(i - n1, g1, g0); x[i] = 0.5 * g * Math.sin(2 * Math.PI * f * i / fs); } return x; }
+  C.lab("ck", () => {
+    const mode = document.getElementById("ckm").value, f = C.val("ckf"), n0 = 12000 + 37, n1 = 36000 + 37;
+    const x = ckSignal(mode, f, n0, n1), t = [], w = [];
+    for (let i = n0 - 2400; i < n0 + 4800; i += 3) { t.push((i - n0) / fs * 1000); w.push(x[i]); }
+    C.plot(document.getElementById("ckWave"), [{ x: t, y: w, color: C.col.teal }], { xmin: -50, xmax: 100, ymin: -0.6, ymax: 0.6, xlabel: "time from the change (ms)", ylabel: "amplitude", h: 160 });
+    const M = 4096, spec = (arr, s) => { const re = new Float64Array(M), im = new Float64Array(M); for (let i = 0; i < M; i++) re[i] = arr[s + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / M)); C.fft(re, im); return Array.from({ length: M / 2 }, (_, k) => C.dbp((re[k] ** 2 + im[k] ** 2) / (M * M / 16) + 1e-20)); };
+    const ref = new Float64Array(CK); for (let i = 0; i < CK; i++) ref[i] = 0.5 * Math.sin(2 * Math.PI * f * i / fs);
+    const fr = Array.from({ length: M / 2 }, (_, k) => k * fs / M), s = n0 - M / 2;
+    const sm = a => a.map((_, k) => { let m = -Infinity; for (let j = Math.max(1, k - 3); j <= Math.min(a.length - 1, k + 3); j++) m = Math.max(m, a[j]); return m; });
+    C.plot(document.getElementById("ckSpec"), [{ x: fr.slice(1), y: sm(spec(ref, s)).slice(1), color: C.col.dim, label: "steady tone" }, { x: fr.slice(1), y: sm(spec(x, s)).slice(1), color: C.col.yellow, label: "around the change" }], { xmin: 20, xmax: 20000, xlog: true, ymin: -160, ymax: 0, xlabel: "frequency (Hz)", ylabel: "dB re full scale", h: 190, xticks: [20, 100, 1000, 10000] });
+  });
+  document.getElementById("ckp").addEventListener("click", () => { const x = ckSignal(document.getElementById("ckm").value, C.val("ckf"), 12000, 36000); C.play([Array.from(x)], fs, 0.6); });
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="14-alignment.html"><small>Previous · Lecture 14</small>Calibration II: time, level and bass</a><a href="16-protection.html"><small>Next · Lecture 16</small>Gain staging and protecting the speakers</a></div></footer>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+</body>
+</html>

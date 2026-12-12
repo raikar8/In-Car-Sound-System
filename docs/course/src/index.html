@@ -1,0 +1,48 @@
+<!--{"search": "A 23-lecture course on car audio, acoustics and digital signal processing, from what sound is to sound zones and active road-noise cancellation, built around an open plug-and-play in-car sound system. Each lecture has theory, equations, interactive labs and exercises with answers. Like a university course or textbook on audio DSP and room acoustics."}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Car audio from first principles</h1>
+      <p class="lede">A complete course on how a modern car sound system works, from the physics of a pressure wave to adaptive filters that cancel road noise. It follows one real project, a plug-and-play in-car sound system, from start to end.</p>
+      <p>Every lecture explains the idea in plain words first, then the mathematics, then shows you where it lives in the code. Labs let you move sliders and watch the physics respond. Exercises come with worked answers.</p>
+    </div>
+    <figure style="margin:0">
+      <svg viewBox="0 0 640 430" role="img" aria-label="The signal chain of the sound system: programme, channel bed, DSP graph, protection, modules, cabin and ears, with the calibration loop from microphones back into the DSP graph" style="color:var(--ink)">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+        <g font-family="Red Hat Text, sans-serif" font-size="13" fill="currentColor">
+          <g stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ar)">
+            <path d="M150 50H186"/><path d="M330 50H366"/><path d="M440 84V120"/><path d="M366 150H330"/><path d="M186 150H150"/>
+            <path d="M80 184V230"/><path d="M150 262H186"/><path d="M330 262H366"/>
+            <path d="M440 296V340H260" stroke-dasharray="5 4"/><path d="M186 362H120V190" stroke-dasharray="5 4"/>
+          </g>
+          <rect x="10" y="16" width="140" height="68" rx="10" fill="#15245a"/><text x="80" y="44" text-anchor="middle" font-weight="700">Programme</text><text x="80" y="64" text-anchor="middle" fill="#a3aed3">stereo · 5.1 · objects</text>
+          <rect x="190" y="16" width="140" height="68" rx="10" fill="#15245a"/><text x="260" y="44" text-anchor="middle" font-weight="700">Channel bed</text><text x="260" y="64" text-anchor="middle" fill="#a3aed3">upmix · fold-down · L17</text>
+          <rect x="370" y="16" width="140" height="68" rx="10" fill="#15245a"/><text x="440" y="44" text-anchor="middle" font-weight="700">DSP graph</text><text x="440" y="64" text-anchor="middle" fill="#a3aed3">L4 · L6 · L12 · L15</text>
+          <rect x="370" y="120" width="140" height="64" rx="10" fill="#15245a"/><text x="440" y="146" text-anchor="middle" font-weight="700">Protection</text><text x="440" y="166" text-anchor="middle" fill="#a3aed3">limiter · heat · L16</text>
+          <rect x="190" y="120" width="140" height="64" rx="10" fill="#15245a"/><text x="260" y="146" text-anchor="middle" font-weight="700">Modules</text><text x="260" y="166" text-anchor="middle" fill="#a3aed3">loudspeakers · L5</text>
+          <rect x="10" y="120" width="140" height="64" rx="10" fill="#1b3a6a"/><text x="80" y="146" text-anchor="middle" font-weight="700">Cabin</text><text x="80" y="166" text-anchor="middle" fill="#a3aed3">modes · reflections · L7–8</text>
+          <rect x="10" y="230" width="140" height="64" rx="10" fill="#1b3a6a"/><text x="80" y="256" text-anchor="middle" font-weight="700">Ears</text><text x="80" y="276" text-anchor="middle" fill="#a3aed3">hearing · L10–11</text>
+          <rect x="190" y="230" width="140" height="64" rx="10" fill="#15245a"/><text x="260" y="256" text-anchor="middle" font-weight="700">Headphones</text><text x="260" y="276" text-anchor="middle" fill="#a3aed3">binaural · L18</text>
+          <rect x="370" y="230" width="140" height="64" rx="10" fill="#15245a"/><text x="440" y="256" text-anchor="middle" font-weight="700">Judgement</text><text x="440" y="276" text-anchor="middle" fill="#a3aed3">blind tests · L19</text>
+          <rect x="190" y="330" width="140" height="64" rx="10" fill="#3a3410"/><text x="260" y="356" text-anchor="middle" font-weight="700" fill="#f7e463">Calibration</text><text x="260" y="376" text-anchor="middle" fill="#a3aed3">measure · EQ · L9, L13–14</text>
+          <text x="500" y="330" fill="#a3aed3">microphones</text>
+          <text x="20" y="420" fill="#a3aed3">Beyond playback: sound zones (L20) and road-noise cancellation (L21–22) reuse the same chain.</text>
+        </g>
+      </svg>
+      <figcaption>The path of sound through the system, with the lectures that explain each step. The dashed loop is calibration: microphones in the car tell the DSP how to correct the cabin.</figcaption>
+    </figure>
+  </div>
+</section>
+<main class="band"><div class="wrap">
+<div class="text" style="margin:0">
+<h2 style="margin-top:0">How to use this course</h2>
+<ul>
+<li><strong>Who it is for.</strong> Anyone new to acoustics and audio DSP. You need school algebra and trigonometry. Complex numbers, logarithms, sums and a little calculus are introduced when they are first needed, with the intuition first.</li>
+<li><strong>Order.</strong> Parts I to III build the foundations; Part IV is the system itself; Parts V and VI build on everything before. Each lecture says what it relies on.</li>
+<li><strong>Labs.</strong> Every lab runs in the page. Move a slider, then try to predict what will happen before you look. Some labs play sound: use headphones at a low volume.</li>
+<li><strong>The project.</strong> The code is in <code>core/src/ics_core/</code> of the In-Car-Sound-System repository. Each lecture ends with a code map, and many exercises ask you to run something. Install it with <code>cd core</code>, <code>uv sync --all-extras</code>, then try <code>uv run ics-core app ../examples/installs/sedan-full.yaml --open</code>.</li>
+<li><strong>Time.</strong> Plan for about two hours per lecture, including the labs and exercises.</li>
+</ul>
+</div>
+<!--LECTURES-->
+</div></main>

@@ -1,0 +1,245 @@
+<!--{"search": "Lecture on in-car calibration and equalization: what EQ can and cannot fix, minimum-phase and non-minimum-phase responses, target curves for cars and listener preference, seat weighting and spatial averaging, the fit band of each output, a cut-biased greedy parametric EQ fitter with shelves, Q from bandwidth, coordinate refinement and boost limits, level matching, IIR versus FIR and minimum versus linear phase EQ, and verification at every seat. Labs run the project's EQ fitting algorithm and show why a cancellation dip cannot be filled.", "toc": [["why", "What calibration corrects"], ["minph", "What EQ can fix"], ["target", "The target curve"], ["avg", "Averaging over seats"], ["band", "The fit band"], ["fit", "The fitting algorithm"], ["level", "Levels"], ["fir", "IIR or FIR, minimum or linear phase"], ["verify", "Verification"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["summary", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Calibration I: the target and the EQ</h1>
+      <p class="lede">The measurements are in: every module, 24 microphones. Now the hub must decide what the car should sound like, and then find a handful of filters per speaker that bring it there without making any seat worse. The secret is knowing which problems an equalizer can fix, and leaving the rest alone.</p>
+      <ul>
+        <li>Minimum phase: why peaks can be cut but cancellation dips cannot be filled</li>
+        <li>Target curves: why a good car is not flat</li>
+        <li>The project's EQ fitter, step by step, running live below</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 3, 4, 7–10.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: the project's EQ fitter on one speaker</h4>
+      <svg id="eqSvg" role="img" aria-label="Measured average response, target curve, EQ and corrected response"></svg>
+      <div class="controls">
+        <label>Target bass <output for="eb"></output><input id="eb" type="range" min="0" max="14" step="0.5" value="8" data-unit=" dB"></label>
+        <label>Target tilt above 1 kHz <output for="et"></output><input id="et" type="range" min="-2" max="0.5" step="0.25" value="-0.75" data-unit=" dB/oct"></label>
+        <label>Maximum filters <output for="en"></output><input id="en" type="range" min="1" max="12" value="8"></label>
+        <label>Maximum boost <output for="eB"></output><input id="eB" type="range" min="0" max="6" step="0.5" value="3" data-unit=" dB"></label>
+      </div>
+      <div class="readout" id="eqRead"></div>
+      <div class="scroll"><table id="eqTab"></table></div>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="why">What calibration corrects</h2>
+<p>Lecture 12 split the problem into layers. The module has already flattened its own driver; the topology has chosen crossovers and routing; the safe default has guessed delays and levels from geometry. What remains is the <strong>cabin layer</strong>: the modes that boost some bass notes at some seats (Lecture 7), the mounting (a door panel resonance, a grille, the dashboard bounce), the reflections from the glass (Lecture 8), and the real arrival times and levels. Calibration measures them and computes, per output:</p>
+<ul>
+<li>a short list of <strong>parametric EQ filters</strong> (this lecture);</li>
+<li>a <strong>level</strong> and a <strong>delay</strong> for each preset, polarity fixes, subwoofer and crossover alignment (Lecture 14).</li>
+</ul>
+
+<h2 id="minph">What EQ can fix, and what it cannot</h2>
+<p>An equalizer is a filter \(G(f)\) placed before the speaker. The listener hears \(G(f)H(f)\). To correct a response we would like \(G = 1/H\). Two facts limit this:</p>
+<ol>
+<li><strong>There is no single \(H\).</strong> Every seat, and every point around every head, has its own response. One \(G\) must serve all of them.</li>
+<li><strong>Not every \(H\) has a usable inverse.</strong> A <strong>minimum-phase</strong> response (all its zeros inside the unit circle, Lecture 3) has a stable, causal inverse, and inverting its magnitude also inverts its phase and its ringing in time. A resonance (a cabin mode, a panel) is minimum phase: cut it with a peaking filter of the opposite gain and both the peak and its ringing disappear. A <strong>cancellation dip</strong>, where a reflection arrives half a period after the direct sound and cancels it, is not: its zeros lie outside the unit circle, and its frequency moves with every centimetre of head movement. Boosting it pours energy into a frequency that the room cancels at this point and reinforces at the next.</li>
+</ol>
+<p>Hence the rule of every good room-correction system: <strong>cut peaks, be very cautious with dips</strong> [Toole2018], [REW-MinPhase]. A dip worth boosting must be broad (at least 1/3 octave) and the same at all microphones (spatial standard deviation at most 3 dB): signs that it is a real, minimum-phase property of the speaker or its mounting rather than a local cancellation.</p>
+<div class="lab" id="dip">
+  <h4>Lab: try to fill a cancellation dip</h4>
+  <svg id="dipSvg" role="img" aria-label="Responses at two microphones with and without a boost at the dip frequency"></svg>
+  <div class="controls">
+    <label>Boost at 1 kHz <output for="dg"></output><input id="dg" type="range" min="0" max="12" step="0.5" value="0" data-unit=" dB"></label>
+  </div>
+  <div class="readout" id="dipRead"></div>
+  <p>Microphone A hears a reflection 0.5 ms after the direct sound, at 80% of its level: a deep notch at 1 kHz. Microphone B, 8 cm away, hears the same reflection 0.27 ms late: its notch is at 1.9 kHz and at 1 kHz it has a peak. Boost 1 kHz to "fix" A, and watch B.</p>
+</div>
+<div class="idea"><b>Key idea.</b> Resonances are minimum phase and position-stable: cut them, and their time-domain ringing goes too. Cancellations are non-minimum-phase and position-dependent: no EQ can fill them for more than one point.</div>
+
+<h2 id="target">The target curve</h2>
+<p>Flat is not the goal. Listeners in cars, like listeners in rooms, prefer a response that rises in the bass and falls gently in the treble: in a blind study in a car, listeners chose on average about +13 dB of bass and −2 dB of treble relative to flat [Dennis2015]; in-room loudspeaker targets carry roughly +5 to +11 dB of bass [Olive2013]. Part of this is the cabin itself (we are used to hearing bass gain in small rooms), part masking by road noise (Lecture 10), part preference. The project's default target is a starting point between those results (<code>TargetCurve</code>):</p>
+\[ T(f) = \frac{8\ \text{dB}}{1 + (f/90\ \text{Hz})^2} \;-\; 0.75\ \frac{\text{dB}}{\text{oct}}\cdot\log_2\frac{\max(f,\,1\ \text{kHz})}{1\ \text{kHz}} \]
+<p>+8 dB at the bottom, +4 dB at 90 Hz, about 0 by 300 Hz; flat through the midrange; −3.3 dB at 20 kHz. The user's tone controls sit on top of it. Change it in the lab: the fitter simply chases a different curve.</p>
+
+<h2 id="avg">Averaging over seats and microphones</h2>
+<p>For each output the fitter needs one curve to correct. It is built from the 24 microphone responses (Lecture 9):</p>
+<ol class="steps">
+<li>Each microphone's power response is smoothed (1/12 octave below 200 Hz rising to 1/3 octave above 3 kHz).</li>
+<li>Microphones are weighted: each seat gets a weight (front row 1.0, rear row 0.5 by default), shared equally among that seat's six microphones. The weighted mean of the smoothed powers is the curve to correct.</li>
+<li>The spread between microphones (standard deviation of their dB levels) is kept: the fitter uses it to decide which dips are trustworthy.</li>
+<li>Headrest speakers serve one seat, so only that seat's six microphones count. Subwoofers serve everybody, but the bass differs strongly between rows, so their EQ is fitted per preset (driver, front, all).</li>
+</ol>
+
+<h2 id="band">The fit band</h2>
+<p>EQ is fitted only where the output actually plays: from its highest high-pass (crossover or bass management) up to its lowest low-pass, with a 1.2× margin inside each edge (<code>_fit_band()</code>). A tweeter crossed at 3795 Hz is fitted from 4.55 to 15 kHz (the 18 kHz ceiling over 1.2), a woofer between its 80 Hz bass high-pass and its 949 Hz crossover from 96 to 791 Hz. Correcting outside the band would fight the crossover, and the slopes there are someone else's job. A subwoofer's band ends at the highest frequency redirected to it.</p>
+
+<h2 id="fit">The fitting algorithm</h2>
+<p>The error to correct is \(E(f) = \text{measured}(f) - T(f)\) in dB, inside the band, with its mean removed (level is set separately). The quality of a set of filters is the RMS of the remaining error over a log-spaced frequency grid (48 points per octave, so every octave counts equally). The fitter (<code>fit_peq()</code>) works the way an experienced tuner does, broad strokes first:</p>
+<ol class="steps">
+<li><strong>Shelves.</strong> If the band reaches below 150 Hz, try a low shelf (corner from 1.2× the band edge to 250 Hz, gain −15 to +3 dB, in a 10 × 0.5 dB grid); if it reaches above 4 kHz, a high shelf (2 kHz to the top ÷ 1.5, −8 to +3 dB). Keep each only if it lowers the error by at least 0.3 dB. One shelf corrects a broad slope (cabin gain, a bright tweeter) better than three peaking filters.</li>
+<li><strong>Pick the worst feature.</strong> Candidates: the largest peak of the residual, scored by height × width (width in octaves where it stays above half its height); and the deepest dip, only if it is at least 1/3 octave wide and the microphones agree within 3 dB, scored at half weight (cuts are preferred). A rejected dip is blocked so the fitter does not keep returning to it.</li>
+<li><strong>Start a filter.</strong> Centre at the feature, gain = −residual (clamped to +3 / −12 dB), Q from the width: for a bandwidth of \(N\) octaves, \(Q = \sqrt{2^N}/(2^N - 1)\), clamped to 0.5–8 below 400 Hz and 0.5–3 above (narrow EQ is not position-robust at high frequencies).</li>
+<li><strong>Refine it</strong> by coordinate search: try the centre ×2<sup>±1/24</sup>, Q ×1.25 or ×0.8, gain ×1.15 or ×0.85, keep what lowers the error, up to three passes.</li>
+<li><strong>Stop</strong> when the residual is within ±1 dB, when a new filter improves the RMS by less than 0.05 dB, or at 8 filters.</li>
+<li><strong>Limit the total boost.</strong> Overlapping boosts can add up; if their sum exceeds 3 dB anywhere, all boosts are scaled down.</li>
+</ol>
+<p>The lab runs this algorithm, in the browser, on a synthetic measurement: cabin gain, two modes, a mounting resonance, a broad consistent dip, a bright tweeter, and comb-filter dips that differ between six microphones. Watch which features it corrects and which it leaves. Set "maximum boost" to 0 for a cut-only EQ.</p>
+
+<h2 id="level">Levels</h2>
+<p>After EQ, each output's level is its mean in-band deviation from the target, over the preset's microphones. All outputs are then turned down to match the quietest one (plus the −3 dB trim of an unsigned module): like the safe default, calibration never raises an output's overall level, only its EQ may boost a little. Delays come from the measured arrival times: each output is delayed so that all arrive together at the preset's microphones (median over them). Lecture 14 continues with subwoofers and crossovers.</p>
+
+<h2 id="fir">IIR or FIR, minimum or linear phase</h2>
+<p>Commercial room-correction systems often use long FIR filters: thousands of taps can match a measured response in fine detail, including its phase. The project chooses short parametric IIR filters on purpose:</p>
+<ul>
+<li><strong>Robustness.</strong> A detailed inverse is right for the microphone positions and wrong a few centimetres away. Eight smooth filters cannot over-fit.</li>
+<li><strong>Minimum phase is enough.</strong> The corrected features (modes, resonances) are minimum phase; a minimum-phase EQ fixes their magnitude and their ringing together. Linear-phase EQ would add latency and pre-ringing for no benefit on these features.</li>
+<li><strong>Latency and cost.</strong> A biquad costs 5 multiply-adds and no delay; a 4096-tap FIR costs hundreds of times more and, if linear-phase, 43 ms of latency, far over the 10 ms budget.</li>
+<li><strong>Explainability.</strong> "−6 dB at 62 Hz, Q 4" is something a tuner can read, adjust and trust.</li>
+</ul>
+<p>Linear phase does have one good use in the project: high crossovers (Lecture 14, <code>linphase.py</code>), where the latency is small and the phase rotation is fast.</p>
+
+<h2 id="verify">Verification</h2>
+<p>The last calibration step predicts, from the measurements and the new tune, the response at every seat before (safe default) and after, and reports per seat and preset: deviation from target, seat-to-seat bass spread, and the level balance. In the app these are the before/after curves; in the scorecard they are checks with pass marks (Lecture 19). A tune that makes any seat clearly worse fails.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>calibrate.py</code>: <code>TargetCurve</code>, <code>CalibrationConfig</code>, <code>_seat_weights()</code>, <code>_weights()</code>, <code>_fit_band()</code>, <code>calibrate()</code> (steps 2–3: EQ, levels, delays), <code>_verify()</code>.</li>
+<li><code>eqfit.py</code>: <code>FitLimits</code>, <code>smooth_power()</code>, <code>fit_peq()</code>, <code>_fit_shelves()</code>, <code>_refine()</code>, <code>_limit_total_boost()</code>.</li>
+<li><code>dsp.py</code>: RBJ peaking and shelving biquads [RBJ].</li>
+<li><code>graph.py</code>: the cabin EQ sits on each output after the band filters.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>A peaking cut is the exact inverse of a peaking boost</h3>
+<p>The RBJ peaking filter with gain \(A = 10^{G/40}\) is \(H_A(z) = \frac{(1 + \alpha A) - 2\cos\omega_0\,z^{-1} + (1 - \alpha A)z^{-2}}{(1 + \alpha/A) - 2\cos\omega_0\,z^{-1} + (1 - \alpha/A)z^{-2}}\). Replacing \(A\) by \(1/A\) swaps numerator and denominator, so \(H_A H_{1/A} = 1\): the same centre and Q with opposite gain undo each other exactly, in magnitude and phase. If a cabin mode looks like a peaking filter (a minimum-phase resonance), an opposite peaking filter removes it entirely, including its decay.</p>
+<h3>Q from bandwidth</h3>
+<p>A band-pass of centre \(f_0\) and edges \(f_1 f_2 = f_0^2\), \(f_2/f_1 = 2^N\), has \(Q = f_0/(f_2 - f_1)\). With \(f_1 = f_0 2^{-N/2}\) and \(f_2 = f_0 2^{N/2}\): \(Q = 1/(2^{N/2} - 2^{-N/2}) = \sqrt{2^N}/(2^N - 1)\). One octave gives \(Q = 1.41\), 1/3 octave 4.32.</p>
+<h3>Why average power, and fit in dB</h3>
+<p>Averaging power over positions estimates what a listener moving around the area receives, and fills position-dependent notches (Lecture 9). Fitting in dB with an RMS cost treats a 3 dB peak at 60 Hz and at 6 kHz as equally important, matching the ear's roughly logarithmic sensitivity; and the log-spaced grid gives each octave equal say, roughly like the ear's critical bands. The greedy fitter is not globally optimal (a joint non-linear optimization of all parameters could do slightly better), but it is fast, deterministic and stable, and its filters correspond to visible features.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>Evaluate the default target at 30 Hz, 90 Hz, 1 kHz and 8 kHz.
+<details><summary>Answer</summary>30 Hz: 8/(1 + 0.111) = 7.2 dB. 90 Hz: 4.0 dB. 1 kHz: 8/(1 + 123) = 0.06 dB. 8 kHz: ≈ 0 − 0.75 × 3 = −2.25 dB.</details></li>
+<li>A residual peak is +5 dB, and stays above +2.5 dB over 0.4 octave at 250 Hz. What filter does the fitter start with?
+<details><summary>Answer</summary>Gain −5 dB, fc 250 Hz, Q = √(2^0.4)/(2^0.4 − 1) = 1.149/0.3195 = 3.6 (within 0.5–8 below 400 Hz). Then refinement adjusts it.</details></li>
+<li>A dip of −6 dB, 0.5 octave wide, has a spatial standard deviation of 5 dB. Is it boosted?
+<details><summary>Answer</summary>No: wide enough, but the microphones disagree by more than 3 dB, a sign of position-dependent cancellation. It is blocked.</details></li>
+<li>A tweeter output has a high-pass at 3795 Hz and no low-pass. What is its fit band?
+<details><summary>Answer</summary>[3795 × 1.2, min(20000, 18000)/1.2] = [4554, 15000] Hz.</details></li>
+<li><em>(Harder.)</em> Show that a reflection of relative level r and delay τ gives a minimum-phase response if r &lt; 1 and a non-minimum-phase one if r &gt; 1, and explain what that means for EQ.
+<details><summary>Answer</summary>H(z) = 1 + r z^{−D} has zeros at z^D = −r, i.e. |z| = r^{1/D}. For r &lt; 1 they are inside the unit circle: minimum phase, invertible in principle (but the notches move with position, so still not worth inverting). For r &gt; 1 (the "reflection" stronger than the direct sound, e.g. the direct path shadowed) the zeros are outside: the inverse is unstable or non-causal, and no causal EQ can correct it even at one point.</details></li>
+<li><em>(Harder.)</em> Two peaking filters at the same frequency each boost +2 dB with Q 1. Why can their combined boost exceed 3 dB, and what does the fitter do?
+<details><summary>Answer</summary>In dB, cascaded filters add: +4 dB at the centre. _limit_total_boost scales every boost by 3/4 (repeating up to 10 times for interactions) until the peak of the combined curve is at most +3 dB. Cuts are untouched.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Calibration corrects the cabin layer: modes, mounting, reflections, real arrival times and levels.</li>
+<li>Minimum-phase resonances can be cut away, ringing and all; cancellation dips cannot be filled. Boost only broad dips that all microphones agree on.</li>
+<li>Targets rise in the bass and fall gently in the treble: default +8 dB below 90 Hz, −0.75 dB/octave above 1 kHz.</li>
+<li>Seat-weighted, smoothed power averages; headrests use their own seat, subwoofers are fitted per preset; EQ only inside each output's band.</li>
+<li>Greedy cut-biased fit: shelves, then peaks by height × width, Q from width, coordinate refinement, ≤ 8 filters, boosts ≤ 3 dB total.</li>
+<li>Short minimum-phase IIR EQ: robust, cheap, zero latency, readable.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>F. E. Toole, <em>Sound Reproduction</em>, 3rd ed. [Toole2018]: chapters on room EQ and what it can and cannot do.</li>
+<li>S. J. Elliott, P. A. Nelson, "Multiple-point equalization in a room using adaptive digital filters," <em>J. Audio Eng. Soc.</em> 37(11):899–907, 1989 [Elliott1989].</li>
+<li>P. D. Hatziantoniou, J. N. Mourjopoulos, "Generalized fractional-octave smoothing of audio and acoustic responses," <em>J. Audio Eng. Soc.</em> 48(4):259–280, 2000 [Hatziantoniou2000].</li>
+<li>S. E. Olive et al., "Listener preferences for in-room loudspeaker and headphone target responses," 135th AES Convention, 2013 [Olive2013]; and in-car preference studies [Dennis2015].</li>
+<li>R. Bristow-Johnson, "Cookbook formulae for audio EQ biquad filter coefficients" [RBJ].</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C, FS = 48000;
+  // log grid: 48 points per octave, 20 Hz – 20 kHz
+  const f = []; for (let v = 20; v <= 20000; v *= 2 ** (1 / 48)) f.push(v);
+  const per = 48, N = f.length;
+  const bqDb = bq => f.map(x => C.db(C.cx.abs(C.freqz(bq.b, bq.a, x, FS))));
+  const norm = bq => ({ b: bq.b.map(v => v / bq.a[0]), a: bq.a.map(v => v / bq.a[0]) });
+  const filt = p => norm(C.rbj(p.kind === "peak" ? "peaking" : p.kind, p.fc, FS, p.kind === "peak" ? p.q : 0.7071, p.g));
+  const curve = p => bqDb(filt(p));
+  // ---- synthetic measurement: 6 microphones ----
+  const lumps = [["peaking", 62, 4.5, 8], ["peaking", 118, 6, 5], ["peaking", 720, 2, 3.5], ["peaking", 2600, 1.2, -4.5], ["highshelf", 6000, 0.7071, 2.5], ["highpass", 38, 0.7071, 0]];
+  const baseDb = new Array(N).fill(0);
+  for (const [t, fc, q, g] of lumps) { const c = bqDb(norm(C.rbj(t, fc, FS, q, g))); c.forEach((v, i) => baseDb[i] += v); }
+  f.forEach((x, i) => baseDb[i] += 10 * Math.log10(1 + (60 / x) ** 4) * 0.9);   // cabin gain
+  const r = C.rng(21), taus = Array.from({ length: 6 }, () => 0.0006 + 0.0014 * r());
+  const smoothW = x => { const t = Math.min(1, Math.max(0, (Math.log2(x) - Math.log2(200)) / (Math.log2(3000) - Math.log2(200)))); return 2 ** ((1 - t) * Math.log2(1 / 12) + t * Math.log2(1 / 3)); };
+  const smooth = p => p.map((_, i) => { const h = Math.round(smoothW(f[i]) * per / 2); let s = 0, c = 0; for (let j = Math.max(0, i - h); j <= Math.min(N - 1, i + h); j++) { s += p[j]; c++; } return s / c; });
+  const mics = taus.map(tau => smooth(f.map((x, i) => { const w = Math.min(1, (x / 400) ** 2), re = 1 + 0.55 * w * Math.cos(2 * Math.PI * x * tau), im = -0.55 * w * Math.sin(2 * Math.PI * x * tau); return 10 ** (baseDb[i] / 10) * (re * re + im * im); })));
+  const avg = f.map((_, i) => mics.reduce((a, m) => a + m[i], 0) / 6);
+  const avgDb = avg.map(v => C.dbp(v));
+  const stdDb = f.map((_, i) => { const v = mics.map(m => C.dbp(m[i])), mu = v.reduce((a, b) => a + b, 0) / 6; return Math.sqrt(v.reduce((a, b) => a + (b - mu) ** 2, 0) / 6); });
+  const band = [35, 15000], mask = f.map(x => x >= band[0] && x <= band[1]);
+  // ---- the fitter (a port of eqfit.fit_peq) ----
+  function fitPeq(err, L) {
+    const resid = eq => { const r = err.map((e, i) => e + eq[i]); let s = 0, n = 0; r.forEach((v, i) => { if (mask[i]) { s += v; n++; } }); const m = s / n; return r.map(v => v - m); };
+    const cost = eq => { const r = resid(eq); let s = 0, n = 0; r.forEach((v, i) => { if (mask[i]) { s += v * v; n++; } }); return Math.sqrt(s / n); };
+    const addC = (eq, c) => eq.map((v, i) => v + c[i]);
+    const feature = (r, idx) => { const lev = Math.abs(r[idx]) / 2, sg = Math.sign(r[idx]); let lo = idx, hi = idx; while (lo > 0 && mask[lo - 1] && sg * r[lo - 1] > lev) lo--; while (hi < N - 1 && mask[hi + 1] && sg * r[hi + 1] > lev) hi++; return (hi - lo + 1) / per; };
+    const qFromW = w => { const n = 2 ** Math.max(w, 1e-3); return Math.sqrt(n) / (n - 1); };
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+    let eq = new Array(N).fill(0); const filters = [];
+    // shelves
+    for (const [kind, flo, fhi, glo, ghi] of [["lowshelf", band[0] * 1.2, Math.min(band[1], 250), -15, L.boost], ["highshelf", Math.max(band[0], 2000), band[1] / 1.5, -8, L.boost]]) {
+      const base = cost(eq); let best = null, bc = base;
+      for (let k = 0; k < 10; k++) { const fc = flo * (fhi / flo) ** (k / 9); for (let g = glo; g <= ghi + 1e-9; g += 0.5) { if (Math.abs(g) < 0.25) continue; const p = { kind, fc, q: 0.707, g }, c = curve(p), cc = cost(addC(eq, c)); if (cc < bc) { best = { p, c }; bc = cc; } } }
+      if (best && base - bc >= 0.3 && filters.length < L.max) { filters.push(best.p); eq = addC(eq, best.c); }
+    }
+    const blocked = new Array(N).fill(false);
+    while (filters.length < L.max) {
+      const r = resid(eq), cand = [];
+      let pk = -1; r.forEach((v, i) => { if (mask[i] && (pk < 0 || v > r[pk])) pk = i; });
+      if (r[pk] > 1) cand.push([r[pk] * feature(r, pk), pk]);
+      if (L.boost > 0) { let dp = -1; r.forEach((v, i) => { if (mask[i] && !blocked[i] && (dp < 0 || v < r[dp])) dp = i; });
+        if (dp >= 0 && r[dp] < -1) { const w = feature(r, dp); if (w >= 1 / 3 && stdDb[dp] <= 3) cand.push([0.5 * -r[dp] * w, dp]); else f.forEach((x, i) => { if (Math.abs(Math.log2(x / f[dp])) < Math.max(w, 1 / 12)) blocked[i] = true; }); } }
+      if (!cand.length) break;
+      cand.sort((a, b) => b[0] - a[0]); const idx = cand[0][1];
+      const qcap = f[idx] < 400 ? 8 : 3, w = feature(r, idx);
+      let best = { kind: "peak", fc: f[idx], q: clamp(qFromW(w), 0.5, qcap), g: clamp(-r[idx], -12, L.boost) }, bc = cost(addC(eq, curve(best)));
+      for (let pass = 0; pass < 3; pass++) { let imp = false;
+        for (const [fm, qm, gm] of [[2 ** (1 / 24), 1, 1], [2 ** (-1 / 24), 1, 1], [1, 1.25, 1], [1, 0.8, 1], [1, 1, 1.15], [1, 1, 0.85]]) {
+          const fc = clamp(best.fc * fm, band[0], band[1]), cap = Math.min(qcap, fc < 400 ? 8 : 3);
+          const c2 = { kind: "peak", fc, q: clamp(best.q * qm, 0.5, cap), g: clamp(best.g * gm, -12, L.boost) }, cc = cost(addC(eq, curve(c2)));
+          if (cc < bc - 1e-4) { best = c2; bc = cc; imp = true; } }
+        if (!imp) break; }
+      const ne = addC(eq, curve(best));
+      if (cost(eq) - cost(ne) < 0.05) break;
+      filters.push(best); eq = ne;
+    }
+    // limit total boost
+    for (let it = 0; it < 10; it++) { const tot = filters.reduce((a, p) => addC(a, curve(p)), new Array(N).fill(0)); let pk = -Infinity; tot.forEach((v, i) => { if (mask[i]) pk = Math.max(pk, v); }); if (pk <= L.boost + 1e-6 || pk <= 0) break; const s = L.boost / pk; filters.forEach(p => { if (p.g > 0) p.g *= s; }); }
+    eq = filters.reduce((a, p) => addC(a, curve(p)), new Array(N).fill(0));
+    return { filters, eq, before: cost(new Array(N).fill(0)), after: cost(eq) };
+  }
+  let timer = null;
+  C.lab("hero", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const tb = C.val("eb"), tt = C.val("et"), target = f.map(x => tb / (1 + (x / 90) ** 2) + tt * Math.log2(Math.max(x, 1000) / 1000));
+      const err = avgDb.map((v, i) => v - target[i]);
+      const res = fitPeq(err, { max: C.val("en"), boost: C.val("eB") });
+      let off = 0, n = 0; f.forEach((x, i) => { if (mask[i]) { off += err[i]; n++; } }); off /= n;
+      const inb = arr => arr.map((v, i) => mask[i] ? v : NaN);
+      C.plot(document.getElementById("eqSvg"), [
+        { x: f, y: avgDb.map(v => v - off), color: "rgba(127,140,255,.8)", width: 1.6, label: "measured (average)" },
+        { x: f, y: target, color: "rgba(233,237,249,.7)", dash: "5 4", label: "target" },
+        { x: f, y: inb(res.eq), color: C.col.teal, width: 1.6, label: "EQ" },
+        { x: f, y: inb(avgDb.map((v, i) => v - off + res.eq[i])), color: C.col.yellow, width: 2.6, label: "corrected" },
+      ], { xmin: 20, xmax: 20000, xlog: true, ymin: -16, ymax: 22, xlabel: "frequency (Hz)", ylabel: "dB", h: 280 });
+      document.getElementById("eqRead").innerHTML = `<span><b>${C.fmt(res.before, 2)} → ${C.fmt(res.after, 2)} dB</b>RMS error in band</span><span><b>${res.filters.length}</b>filters</span>`;
+      document.getElementById("eqTab").innerHTML = "<thead><tr><th>#</th><th>Type</th><th>Frequency</th><th>Q</th><th>Gain</th></tr></thead><tbody>" + res.filters.map((p, i) => `<tr><td>${i + 1}</td><td>${p.kind}</td><td>${C.fmt(p.fc, 0)} Hz</td><td>${p.kind === "peak" ? C.fmt(p.q, 2) : "–"}</td><td>${p.g > 0 ? "+" : ""}${C.fmt(p.g, 1)} dB</td></tr>`).join("") + "</tbody>";
+    }, 30);
+  });
+  // ---- cancellation dip lab ----
+  C.lab("dip", () => {
+    const g = C.val("dg"), ff = C.logspace(200, 5000, 400), bst = norm(C.rbj("peaking", 1000, FS, 1.4, g));
+    const resp = (x, tau) => { const re = 1 + 0.8 * Math.cos(2 * Math.PI * x * tau), im = -0.8 * Math.sin(2 * Math.PI * x * tau); return 10 * Math.log10(re * re + im * im) + C.db(C.cx.abs(C.freqz(bst.b, bst.a, x, FS))); };
+    const A = ff.map(x => resp(x, 0.0005)), B = ff.map(x => resp(x, 0.00027));
+    C.plot(document.getElementById("dipSvg"), [{ x: ff, y: A, color: C.col.yellow, label: "microphone A" }, { x: ff, y: B, color: C.col.teal, label: "microphone B" }], { xmin: 200, xmax: 5000, xlog: true, ymin: -25, ymax: 20, xlabel: "frequency (Hz)", ylabel: "dB", h: 220, marks: [{ x: 1000, label: "1 kHz" }] });
+    const at = (arr, x) => arr[ff.findIndex(v => v >= x)];
+    document.getElementById("dipRead").innerHTML = `<span><b>${C.fmt(at(A, 1000), 1)} dB</b>A at 1 kHz</span><span><b>${at(B, 1000) > 0 ? "+" : ""}${C.fmt(at(B, 1000), 1)} dB</b>B at 1 kHz</span>`;
+  });
+}
+</script>

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Linear systems and the impulse response</title>
+<meta name="claude:search" content="Lecture on linear time-invariant systems for audio: the impulse response, convolution, the frequency response as eigenvalue, magnitude and phase, phase and group delay, causality, stability and minimum phase. Labs animate discrete convolution step by step, plot magnitude, phase and group delay of a delayed resonance, and compare minimum- and maximum-phase filters with the same magnitude.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 3 of 23</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Linear systems and the impulse response</h1>
+      <p class="lede">A loudspeaker, a filter, a car cabin, the path from a speaker to your ear: each takes a signal in and gives a signal out. If it is linear and does not change over time, one short recording, its impulse response, tells you everything it will ever do.</p>
+      <ul>
+        <li>Why a single click is enough to characterize a car cabin</li>
+        <li>Convolution, the operation behind every filter and every auralization</li>
+        <li>Phase, group delay, and why some responses can never be fully corrected</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 1–2.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>The convolution machine</h4>
+      <svg id="cvTop" role="img" aria-label="Input samples and the flipped, shifted impulse response"></svg>
+      <svg id="cvBot" role="img" aria-label="Output samples computed so far"></svg>
+      <div class="controls">
+        <label>Input <select id="cvx"><option value="imp">Impulse</option><option value="step">Step</option><option value="burst" selected>Short burst</option><option value="clicks">Two clicks</option></select></label>
+        <label>System <select id="cvh"><option value="echo" selected>Direct + echo</option><option value="avg">Moving average</option><option value="ring">Decaying resonance</option></select></label>
+        <label>Output sample n <output for="cvn"></output><input id="cvn" type="range" min="0" max="39" value="12"></label>
+      </div>
+      <div class="readout" id="cvRead"></div>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#lti">Linear and time-invariant</a><a href="#ir">The impulse response</a><a href="#conv">Convolution</a><a href="#freq">Frequency response</a><a href="#fast">Fast convolution</a><a href="#phase">Phase and group delay</a><a href="#causal">Causality and stability</a><a href="#minph">Minimum phase</a><a href="#project">In the project</a><a href="#deep">Going deeper</a><a href="#ex">Exercises</a><a href="#sum">Summary</a><a href="#read">Reading</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="lti">Linear and time-invariant</h2>
+<p>A <strong>system</strong> is anything that turns an input signal \(x\) into an output signal \(y\). We write \(y = \mathcal{H}\{x\}\). Two properties make a system easy to understand completely:</p>
+<ul>
+<li><strong>Linearity</strong>: the response to a sum is the sum of the responses, and scaling the input scales the output.
+\[ \mathcal{H}\{a\,x_1 + b\,x_2\} = a\,\mathcal{H}\{x_1\} + b\,\mathcal{H}\{x_2\} \]</li>
+<li><strong>Time invariance</strong>: delaying the input just delays the output. The system behaves the same today as tomorrow.
+\[ y[n] = \mathcal{H}\{x\}[n] \;\Rightarrow\; \mathcal{H}\{x[\cdot - m]\}[n] = y[n-m] \]</li>
+</ul>
+<p>Such systems are called <strong>LTI</strong>. Air at normal levels, a speaker cone within its small-signal range, a car cabin with nobody moving, an EQ filter, a delay line: all are LTI to a very good approximation. Not LTI: a limiter (its gain depends on the signal, so it is not linear), clipping, a speaker pushed to its excursion limit, a cabin whose temperature or occupancy changes (not time-invariant), and an adaptive filter while it adapts. Much of Lectures 16, 21 and 22 is about handling those exceptions.</p>
+
+<h2 id="ir">The impulse response</h2>
+<p>The <strong>unit impulse</strong> \(\delta[n]\) is 1 at \(n = 0\) and 0 everywhere else: the shortest, sharpest possible click. The output of the system when the input is an impulse is its <strong>impulse response</strong>:</p>
+\[ h[n] = \mathcal{H}\{\delta\}[n] \]
+<p>For a car cabin, the impulse response from a speaker to an ear looks like this: nothing for a few milliseconds while the sound travels (2.9 ms per metre); a sharp peak, the <em>direct sound</em>; then a cluster of separate smaller peaks, the <em>early reflections</em> from the windscreen, side windows, roof and seats; then a dense, decaying "tail" of countless reflections, the <em>reverberation</em>. In a car the tail dies away by 60 dB within about 50 to 100 ms, much faster than in a living room (300–600 ms), because the cabin is small and full of absorbing seats (Lecture 8).</p>
+<figure>
+<svg viewBox="0 0 640 200" role="img" aria-label="Sketch of a cabin impulse response: silence, direct sound, early reflections and a decaying tail">
+  <g fill="none" stroke="currentColor" stroke-width="1.5">
+    <path d="M40 160H620" opacity=".5"/><path d="M40 20V160" opacity=".5"/>
+    <path d="M110 160V30" stroke="#f7e463" stroke-width="3"/>
+    <path d="M150 160V95M168 160V112M181 160V80M205 160V120M226 160V104M240 160V128" stroke="#4fc1c6" stroke-width="2.5"/>
+    <path d="M250 160C280 150 300 140 330 150C360 155 400 152 450 157C500 159 560 160 610 160" stroke="#a3aed3"/>
+    <path d="M250 150L255 135L260 156L266 140L271 157L278 145L284 158L292 147L300 158L310 150L320 159L332 152L345 159L360 154L380 159L400 156L430 159" stroke="#a3aed3" stroke-width="1"/>
+  </g>
+  <g font-family="Red Hat Text, sans-serif" font-size="13" fill="currentColor">
+    <text x="44" y="185">0 ms</text><text x="70" y="148" fill="#a3aed3">travel time</text>
+    <text x="118" y="34" fill="#f7e463">direct sound</text><text x="150" y="70" fill="#4fc1c6">early reflections</text><text x="330" y="132" fill="#a3aed3">reverberant tail</text>
+    <text x="560" y="185">≈ 80 ms</text>
+  </g>
+</svg>
+<figcaption>Shape of a typical cabin impulse response at one ear: delay, direct sound, discrete early reflections, then a dense decaying tail.</figcaption>
+</figure>
+
+<h2 id="conv">Convolution: the impulse response predicts everything</h2>
+<p>Here is the central argument of linear systems, in three steps.</p>
+<ol class="steps">
+<li>Any signal is a sum of scaled, shifted impulses. Each sample \(x[k]\) is just an impulse of height \(x[k]\) placed at time \(k\):
+\[ x[n] = \sum_{k} x[k]\,\delta[n-k] \]</li>
+<li>By time invariance, the response to the shifted impulse \(\delta[n-k]\) is the shifted impulse response \(h[n-k]\).</li>
+<li>By linearity, the response to the sum is the sum of the responses, with the same weights:
+\[ y[n] = \sum_{k} x[k]\, h[n-k] \;=\; \sum_{k} h[k]\,x[n-k] \;\equiv\; (x * h)[n] \]</li>
+</ol>
+<p>This operation is <strong>convolution</strong>, written \(x * h\). Read the second form: the output now is a weighted sum of the current and past inputs, and the weights are the impulse response. \(h[0]\) says how much of the present input appears now, \(h[1]\) how much of the input one sample ago, and so on. Every echo in \(h\) puts a delayed copy of the input into the output.</p>
+<p>The lab at the top computes it the way you would by hand: flip \(h\) in time, slide it to position \(n\), multiply it sample by sample with \(x\), and add up the products. Step \(n\) along and watch the output grow. Try "Two clicks" with "Direct + echo": the output is two copies of the echo pattern. With "Step" and "Moving average", the output ramps up: the average of a step.</p>
+<div class="idea"><b>Key idea.</b> For an LTI system, the impulse response is a complete description. Measure it once and you can compute the output for any input by convolution. That is how this project lets you hear a car you have never sat in: it convolves music with simulated cabin impulse responses for each ear (Lecture 18).</div>
+<p>Convolution is commutative (\(x*h = h*x\)), associative (\((x*h_1)*h_2 = x*(h_1*h_2)\): two systems in a row act like one system whose impulse response is the convolution of theirs) and distributive (\(x*(h_1+h_2) = x*h_1 + x*h_2\): systems in parallel add). The path from a DSP output to your ear is a chain: filter, DAC, amplifier, loudspeaker, cabin. Its total impulse response is the convolution of them all.</p>
+
+<h2 id="freq">The frequency response</h2>
+<p>Feed an LTI system a complex exponential, \(x[n] = e^{j\omega n}\) (a sinusoid at normalized frequency \(\omega = 2\pi f / f_s\)):</p>
+\[ y[n] = \sum_k h[k]\,e^{j\omega(n-k)} = e^{j\omega n}\underbrace{\sum_k h[k]\,e^{-j\omega k}}_{H(e^{j\omega})} \]
+<p>The output is the <em>same</em> sinusoid, multiplied by a complex number \(H(e^{j\omega})\) that depends only on the frequency. In linear-algebra language, sinusoids are the <strong>eigenfunctions</strong> of every LTI system, and \(H\) gives the eigenvalues. An LTI system can never create a new frequency; it can only change the amplitude and phase of the frequencies that are already there.</p>
+<p>\(H(e^{j\omega})\), the <strong>frequency response</strong>, is the Fourier transform of the impulse response. Write it in polar form:</p>
+\[ H(e^{j\omega}) = |H(e^{j\omega})|\, e^{j\varphi(\omega)} \]
+<ul>
+<li>The <strong>magnitude</strong> \(|H|\), usually plotted as \(20\log_{10}|H|\) dB on a log frequency axis, says how much each frequency is amplified or attenuated. It is what "the frequency response" usually means in conversation, and what the EQ in Lecture 13 corrects.</li>
+<li>The <strong>phase</strong> \(\varphi(\omega)\) says how much each frequency is shifted in its cycle.</li>
+</ul>
+<p>Because convolution in time is multiplication in frequency (the <strong>convolution theorem</strong>), a chain of systems multiplies its responses, which in dB means they add:</p>
+\[ y = x * h \;\Longleftrightarrow\; Y(e^{j\omega}) = H(e^{j\omega})\,X(e^{j\omega}) \qquad 20\log|H_1H_2| = 20\log|H_1| + 20\log|H_2| \]
+<p>This is why EQ works in dB: a cut of 6 dB at 100 Hz in the DSP subtracts 6 dB at 100 Hz from whatever the cabin does there. It is also how the project computes "what does the seat hear" without simulating time signals: it multiplies the graph's filter responses by the speaker-to-microphone responses, frequency by frequency (<code>sim.py</code>).</p>
+
+<h2 id="fast">Fast convolution</h2>
+<p>Convolving directly with an impulse response of \(M\) samples costs \(M\) multiplications per output sample. A binaural cabin response of 0.25 s at 48 kHz has 12 000 samples: 576 million multiplications per second per ear per speaker. Far too slow. The convolution theorem offers a shortcut: FFT the input block and the impulse response, multiply, inverse FFT. Two cautions:</p>
+<ul>
+<li>The DFT is periodic, so multiplying DFTs gives <strong>circular</strong> convolution: the end of the output wraps around onto its start. To get ordinary (linear) convolution of a length-\(L\) block with a length-\(M\) response, zero-pad both to at least \(L + M - 1\) samples.</li>
+<li>Real-time audio arrives in small blocks. <strong>Overlap-add</strong> convolves each block separately and adds the overlapping tails. For long responses the response itself is cut into partitions, each convolved by FFT and delayed appropriately (<strong>uniformly partitioned convolution</strong> [Wefers2015]), so latency stays at one block while the cost stays near \(\log M\) per sample. The headphone renderer in this project works this way (<code>engine/auralizer.py</code>).</li>
+</ul>
+
+<h2 id="phase">Phase, phase delay and group delay</h2>
+<p>A pure delay of \(\tau\) seconds has \(h(t) = \delta(t-\tau)\) and frequency response \(H = e^{-j2\pi f\tau}\): magnitude 1 everywhere, phase \(\varphi(f) = -2\pi f \tau\), a straight line falling with frequency. Linear phase means "everything delayed equally", which is harmless. Phase that is not linear means different frequencies are delayed by different amounts. Two ways of turning phase into time:</p>
+\[ \tau_p(\omega) = -\frac{\varphi(\omega)}{\omega} \quad\text{(phase delay)}, \qquad \tau_g(\omega) = -\frac{d\varphi(\omega)}{d\omega} \quad\text{(group delay)} \]
+<p>The <strong>group delay</strong> is the one that matters for sound: it is the delay of the <em>envelope</em> of a narrow-band signal, such as a note's attack or a drum hit in one frequency region. (A short derivation is in "Going deeper".) For a pure delay both equal \(\tau\). Around a resonance the group delay has a peak: energy is stored and released late, which you hear as ringing or boom. A crossover makes a group-delay bump near its crossover frequency (Lecture 6).</p>
+<p>Phase plots usually <em>wrap</em> into −180° … +180°, jumping by 360° whenever the phase crosses −180°. To differentiate the phase you must first <strong>unwrap</strong> it: add or subtract 360° at each jump so the curve is continuous.</p>
+<div class="lab" id="fr">
+  <h4>Lab: a delay plus a resonance</h4>
+  <svg id="frMag" role="img" aria-label="Magnitude response"></svg>
+  <svg id="frPh" role="img" aria-label="Phase response"></svg>
+  <svg id="frGd" role="img" aria-label="Group delay"></svg>
+  <div class="controls">
+    <label>Delay <output for="frd"></output><input id="frd" type="range" min="0" max="3" step="0.05" value="0.5" data-unit=" ms"></label>
+    <label>Resonance at <output for="frf"></output><input id="frf" type="range" min="40" max="400" value="120" data-unit=" Hz"></label>
+    <label>Resonance gain <output for="frg"></output><input id="frg" type="range" min="-12" max="12" step="0.5" value="8" data-unit=" dB"></label>
+    <label>Q <output for="frq"></output><input id="frq" type="range" min="0.5" max="12" step="0.1" value="5"></label>
+    <label style="flex:0 0 auto">Unwrap phase <input id="fru" type="checkbox" checked></label>
+  </div>
+  <div class="readout" id="frRead"></div>
+  <p>A boost (positive gain) adds group delay at the resonance; a cut with the same Q removes it again. That is why a cut can "tame" a boomy mode in time as well as in level, provided the mode is minimum phase (below).</p>
+</div>
+
+<h2 id="causal">Causality and stability</h2>
+<p>A system is <strong>causal</strong> if its output never depends on future inputs, which means \(h[n] = 0\) for \(n < 0\). Every physical system is causal; every real-time processor must be. A filter that "needs the future", such as a linear-phase crossover (symmetric impulse response) or the sound-zone filters of Lecture 20, is made causal by delaying it: it waits for the future to arrive. That waiting is <strong>latency</strong>. The zone filters are designed with an 8 ms modelling delay for this reason, and in road-noise cancellation causality is the main limit on performance (Lecture 22).</p>
+<p>A system is <strong>stable</strong> (bounded input, bounded output) if \(\sum_n |h[n]| < \infty\): its impulse response dies away. A filter with feedback can become unstable, its output growing without limit; Lecture 4 shows how to tell from its poles, and Lecture 21 how an adaptive filter can become unstable while it learns.</p>
+
+<h2 id="minph">Minimum phase: when can a response be undone?</h2>
+<p>Suppose a cabin response has a dip at 150 Hz. Can EQ fix it? Only if the inverse filter \(1/H\) exists as a stable, causal system. The answer depends on the phase, not just the magnitude.</p>
+<p>Many different systems share the same magnitude response and differ only in phase. Among them, one has the least possible delay: its energy arrives as early as possible. It is called <strong>minimum phase</strong>. In z-transform terms (Lecture 4) all its zeros lie inside the unit circle. Two facts make it special:</p>
+<ul>
+<li>A minimum-phase system has a stable, causal inverse, which is again minimum phase. Its dips can be filled and its peaks cut, in time as well as in level.</li>
+<li>Its phase is completely determined by its magnitude (through the Hilbert transform). So correcting the magnitude with a minimum-phase EQ also corrects the phase.</li>
+</ul>
+<p>Any stable system can be split into a minimum-phase part and an <strong>allpass</strong> part (magnitude 1 at every frequency, phase only):</p>
+\[ H(e^{j\omega}) = H_{\min}(e^{j\omega})\;H_{\text{ap}}(e^{j\omega}) \]
+<p>The allpass part, the <strong>excess phase</strong>, cannot be inverted causally: its inverse would need to know the future. A car cabin is <em>mixed phase</em>. Its dips caused by a reflection arriving out of phase (the comb filter of Lecture 1, when the reflection is nearly as strong as the direct sound) are often non-minimum-phase, and they move whenever the head moves. Boosting them wastes amplifier power, stresses the driver, and fixes the response only at one point. Peaks from modes, on the other hand, are largely minimum phase and respond well to cuts. That is the physics behind the "prefer cuts" rule of the calibration (<code>eqfit.py</code>, Lecture 13).</p>
+<div class="lab" id="mp">
+  <h4>Lab: same magnitude, different phase</h4>
+  <svg id="mpIr" role="img" aria-label="Impulse response of the filter"></svg>
+  <svg id="mpMag" role="img" aria-label="Magnitude response, the same in every case"></svg>
+  <div class="controls">
+    <div class="row"><button id="mpA" type="button" aria-pressed="false">Zero pair 1 outside</button><button id="mpB" type="button" aria-pressed="false">Zero pair 2 outside</button></div>
+    <label>Zero radius <output for="mpr"></output><input id="mpr" type="range" min="0.3" max="0.95" step="0.01" value="0.8"></label>
+  </div>
+  <div class="readout" id="mpRead"></div>
+  <p>A 5-tap FIR filter with two pairs of zeros. Moving a zero pair from radius r to 1/r (outside the unit circle) and scaling by r² leaves the magnitude unchanged, and it reverses that section's taps in time. With both pairs inside, the energy comes first: minimum phase. With both outside, it comes last: maximum phase.</p>
+</div>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>measure.py</code>: measures impulse responses with sweeps and finds the direct sound's arrival time (Lecture 9).</li>
+<li><code>sim.py</code>: multiplies filter responses by cabin responses to predict what each seat hears.</li>
+<li><code>binaural.py</code>: <code>minimum_phase()</code>, the homomorphic method below; <code>seat_irs()</code> builds impulse responses for each ear.</li>
+<li><code>engine/auralizer.py</code>: partitioned FFT convolution for headphone listening.</li>
+<li><code>anc.py</code>: <code>_min_phase()</code> builds causal shaping and equalization filters from magnitudes.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Why group delay is the envelope delay</h3>
+<p>Take a narrow-band signal: a carrier at \(\omega_0\) with a slowly varying envelope \(a[n]\), \(x[n] = a[n]e^{j\omega_0 n}\). Its spectrum is concentrated near \(\omega_0\), where we may expand the phase to first order: \(\varphi(\omega) \approx \varphi(\omega_0) - \tau_g(\omega - \omega_0)\), with \(\tau_g = -\varphi'(\omega_0)\). Assuming the magnitude is roughly constant over the band, \(|H| \approx |H(\omega_0)|\), the output is</p>
+\[ y[n] \approx |H(\omega_0)|\; a[n - \tau_g]\; e^{j\omega_0 (n - \tau_p)}, \qquad \tau_p = -\varphi(\omega_0)/\omega_0 \]
+<p>The envelope is delayed by the group delay, the carrier by the phase delay. Our ears follow envelopes (onsets, attacks), so group delay is the perceptually relevant one.</p>
+<h3>Computing a minimum-phase response from a magnitude</h3>
+<p>For a minimum-phase system, \(\ln H = \ln|H| + j\varphi\) is itself the transform of a causal sequence, the <strong>complex cepstrum</strong>. So the log magnitude and the phase are a Hilbert-transform pair. The <em>homomorphic</em> recipe used in this project:</p>
+<ol class="steps">
+<li>Take the log magnitude on a dense FFT grid, \(\ln|H[k]|\), and inverse FFT it: this is the real cepstrum \(c[n]\), which is even in \(n\).</li>
+<li>Fold it: keep \(c[0]\) and \(c[N/2]\), double \(c[n]\) for \(0 < n < N/2\), zero the negative-time half. The result is the cepstrum of the minimum-phase system.</li>
+<li>FFT it and exponentiate: \(H_{\min}[k] = \exp(\mathrm{FFT}\{\hat c\}[k])\).</li>
+</ol>
+<p>A long FFT is needed so the cepstrum does not alias, and very deep notches (log of nearly zero) must be floored first. <code>anc._min_phase()</code> and <code>binaural.minimum_phase()</code> are about ten lines each.</p>
+<h3>Why rooms are rarely invertible</h3>
+<p>Neely and Allen (1979) showed that measured room impulse responses typically have zeros both inside and outside the unit circle, so no stable causal inverse exists, and that inverses designed for one point make the response worse at nearby points. Multiple-point (spatially averaged) equalization [Elliott1989] is the standard answer and is what the calibration does.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>Convolve \(x = [1, 2, 3]\) with \(h = [1, 0, 0.5]\) by hand.
+<details><summary>Answer</summary>y[0] = 1, y[1] = 2, y[2] = 3 + 0.5 = 3.5, y[3] = 1, y[4] = 1.5. So y = [1, 2, 3.5, 1, 1.5]: the input plus a half-size copy two samples later.</details></li>
+<li>An impulse response is 0.3 s long at 48 kHz, and the audio block is 256 samples. What FFT size do you need for one block with direct FFT convolution, and why is this wasteful?
+<details><summary>Answer</summary>14 400 + 256 − 1 = 14 655, so 16 384 points. Every 256 new samples then cost a pair of 16 384-point FFTs and 16 384 complex multiplications: roughly 30 times the work per sample of 512-point transforms. Collecting bigger input blocks makes the FFTs efficient again but adds latency (a 14 400-sample block waits 0.3 s). Cutting the response into 56 partitions of 256 samples keeps every FFT at 512 points and the latency at one block.</details></li>
+<li>A system has phase \(\varphi(f) = -2\pi f \cdot 2\,\text{ms} - 0.5\) rad. What are its phase delay and group delay at 100 Hz and 1 kHz?
+<details><summary>Answer</summary>Group delay = 2 ms at all frequencies (the constant does not matter). Phase delay = 2 ms + 0.5/(2πf): 2.80 ms at 100 Hz, 2.08 ms at 1 kHz.</details></li>
+<li>Why can a delay of 5 ms be "inverted" by a computer that plays a recording, but not by a live processor?
+<details><summary>Answer</summary>The inverse of a delay is an advance, h[n] = δ[n + 240]: non-causal. A recording can be read ahead; a live signal cannot. A live system can only make everything else later by the same amount.</details></li>
+<li><em>(Harder.)</em> Show that the inverse of \(H(z) = 1 - 0.5z^{-1}\) is stable and causal, but that of \(1 - 2z^{-1}\) is not. What is the stable inverse of the second, and is it causal?
+<details><summary>Answer</summary>1/(1 − 0.5z⁻¹) = Σ 0.5ⁿ z⁻ⁿ: causal and decaying. 1/(1 − 2z⁻¹) as a causal series is Σ 2ⁿ z⁻ⁿ, which grows: unstable. The stable expansion is −Σ_{n≥1} 0.5ⁿ zⁿ, which converges but is anti-causal (it runs backward in time). That is the excess-phase problem in miniature.</details></li>
+<li><em>(Harder.)</em> Prove the convolution theorem for the DTFT.
+<details><summary>Answer</summary>Y(e^{jω}) = Σₙ Σₖ h[k] x[n−k] e^{−jωn}. Substitute m = n − k: Σₖ h[k] e^{−jωk} Σₘ x[m] e^{−jωm} = H(e^{jω}) X(e^{jω}).</details></li>
+<li><em>(Harder.)</em> Two minimum-phase systems are cascaded. Is the result minimum phase? Is the sum of two minimum-phase systems minimum phase?
+<details><summary>Answer</summary>Cascade: yes; the zeros of the product are the union of the zeros, all inside. Sum: not necessarily: a direct sound plus a strong delayed copy, 1 + r z⁻ᴰ, has zeros of radius r^{1/D}; with r > 1 (the reflection louder than the direct sound, possible at a seat shadowed from the speaker) they lie outside the unit circle.</details></li>
+</ol>
+
+<h2 id="sum">Summary</h2>
+<ul>
+<li>LTI systems are fully described by their impulse response; the output is the convolution \(y = x * h\).</li>
+<li>Sinusoids pass through LTI systems unchanged except for gain and phase: the frequency response \(H(e^{j\omega})\), the Fourier transform of \(h\). Chains multiply (add in dB).</li>
+<li>Fast convolution uses FFTs with zero-padding, overlap-add and partitioning.</li>
+<li>Group delay \(-d\varphi/d\omega\) is the delay of envelopes. Linear phase means equal delay for all.</li>
+<li>Real-time systems must be causal; non-causal ideals cost latency. Minimum-phase responses can be inverted; excess phase cannot, which is why cabin EQ prefers cuts.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>A. V. Oppenheim, A. S. Willsky, <em>Signals and Systems</em>, 2nd ed., Prentice Hall, 1997: chapters 1–5 (MIT 6.003).</li>
+<li>Oppenheim and Schafer, <em>Discrete-Time Signal Processing</em>, chapter 5 (minimum phase, allpass, group delay) and chapter 13 (cepstrum).</li>
+<li>J. O. Smith III, <em>Introduction to Digital Filters with Audio Applications</em>, W3K, 2007, free online at CCRMA.</li>
+<li>S. T. Neely, J. B. Allen, "Invertibility of a room impulse response," <em>J. Acoust. Soc. Am.</em> 66(1):165–169, 1979.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  // convolution machine
+  const top = document.getElementById("cvTop"), bot = document.getElementById("cvBot");
+  const N = 40;
+  const sig = k => {
+    const v = document.getElementById("cvx").value;
+    return Array.from({ length: N }, (_, n) => v === "imp" ? (n === 3 ? 1 : 0) : v === "step" ? (n >= 3 ? 1 : 0) : v === "burst" ? (n >= 3 && n < 9 ? Math.sin(Math.PI * (n - 2) / 7) : 0) : (n === 3 || n === 16 ? 1 : 0));
+  };
+  const sys = () => {
+    const v = document.getElementById("cvh").value;
+    return v === "echo" ? [1, 0, 0, 0, 0, 0, 0, 0.6] : v === "avg" ? [0.2, 0.2, 0.2, 0.2, 0.2] : Array.from({ length: 16 }, (_, k) => 0.9 ** k * Math.cos(2 * Math.PI * k / 6));
+  };
+  C.lab("hero", () => {
+    const x = sig(), h = sys(), n = C.val("cvn"), ks = Array.from({ length: N }, (_, k) => k);
+    const y = ks.map(m => h.reduce((s, hv, k) => s + hv * (m - k >= 0 ? x[m - k] : 0), 0));
+    const hf = ks.map(k => (n - k >= 0 && n - k < h.length ? h[n - k] : NaN));
+    const prod = ks.map(k => (isFinite(hf[k]) && x[k] && hf[k] ? x[k] * hf[k] : NaN));
+    C.plot(top, [
+      { x: ks, y: x, type: "stem", color: C.col.teal, label: "input x[k]" },
+      { x: ks.map(k => k + 0.25), y: hf, type: "stem", color: C.col.yellow, width: 1.5, r: 3, label: "h[n − k], flipped and shifted" },
+      { x: ks, y: prod, type: "dots", color: C.col.red, r: 5, label: "products" },
+    ], { xmin: -1, xmax: N, ymin: -1.1, ymax: 1.4, h: 170, xlabel: "k", yticks: [-1, 0, 1] });
+    C.plot(bot, [
+      { x: ks, y: y.map((v, m) => (m > n ? v : NaN)), type: "stem", color: "rgba(233,237,249,.2)", width: 1.5 },
+      { x: ks, y: y.map((v, m) => (m <= n ? v : NaN)), type: "stem", color: C.col.yellow, label: "output y[m] so far" },
+    ], { xmin: -1, xmax: N, ymin: Math.min(-1.1, ...y) - 0.1, ymax: Math.max(1.6, ...y) + 0.1, h: 150, xlabel: "m", marks: [{ x: n, label: `n = ${n}` }] });
+    const terms = ks.filter(k => isFinite(prod[k])).map(k => `${C.fmt(x[k], 2)}×${C.fmt(hf[k], 2)}`);
+    document.getElementById("cvRead").innerHTML = `<span><b>y[${n}] = ${C.fmt(y[n], 3)}</b>${terms.length ? terms.slice(0, 6).join(" + ") + (terms.length > 6 ? " + …" : "") : "no overlap: zero"}</span>`;
+  });
+
+  // frequency response lab
+  const fs = 48000, f = C.logspace(20, 2000, 500);
+  C.lab("fr", () => {
+    const d = C.val("frd") / 1000, bq = C.rbj("peaking", C.val("frf"), fs, C.val("frq"), C.val("frg"));
+    const H = f.map(x => C.cx.mul(C.freqz(bq.b, bq.a, x, fs), C.cx.exp(-2 * Math.PI * x * d)));
+    const mag = H.map(h => C.db(C.cx.abs(h)));
+    let ph = H.map(h => C.cx.arg(h) * 180 / Math.PI);
+    const unwrap = document.getElementById("fru").checked;
+    if (unwrap) { for (let i = 1; i < ph.length; i++) { while (ph[i] - ph[i - 1] > 180) ph[i] -= 360; while (ph[i] - ph[i - 1] < -180) ph[i] += 360; } }
+    const uw = H.map(h => C.cx.arg(h)); for (let i = 1; i < uw.length; i++) { while (uw[i] - uw[i - 1] > Math.PI) uw[i] -= 2 * Math.PI; while (uw[i] - uw[i - 1] < -Math.PI) uw[i] += 2 * Math.PI; }
+    const gd = f.map((x, i) => { const a = Math.max(0, i - 1), b = Math.min(f.length - 1, i + 1); return -(uw[b] - uw[a]) / (2 * Math.PI * (f[b] - f[a])) * 1000; });
+    C.plot(document.getElementById("frMag"), [{ x: f, y: mag, color: C.col.teal }], { xmin: 20, xmax: 2000, xlog: true, ymin: -14, ymax: 14, ylabel: "magnitude (dB)", h: 170, legend: false });
+    const pmin = Math.min(...ph), pmax = Math.max(...ph);
+    C.plot(document.getElementById("frPh"), [{ x: f, y: ph, color: C.col.yellow }], { xmin: 20, xmax: 2000, xlog: true, ymin: unwrap ? Math.floor(pmin / 90) * 90 - 10 : -190, ymax: unwrap ? Math.ceil(pmax / 90) * 90 + 10 : 190, ylabel: "phase (degrees)", h: 170, legend: false });
+    const gmax = Math.max(4, ...gd), gmin = Math.min(0, ...gd);
+    C.plot(document.getElementById("frGd"), [{ x: f, y: gd, color: C.col.red }], { xmin: 20, xmax: 2000, xlog: true, ymin: gmin - 0.5, ymax: gmax * 1.1, ylabel: "group delay (ms)", xlabel: "frequency (Hz)", h: 170, legend: false });
+    const i0 = f.findIndex(x => x >= C.val("frf"));
+    document.getElementById("frRead").innerHTML = `<span><b>${C.fmt(gd[i0], 2)} ms</b>group delay at the resonance</span><span><b>${C.fmt(gd[f.length - 1], 2)} ms</b>at 2 kHz (just the delay)</span>`;
+  });
+
+  // minimum phase lab
+  const pressed = { A: false, B: false };
+  const tg = id => { pressed[id] = !pressed[id]; document.getElementById("mp" + id).setAttribute("aria-pressed", pressed[id]); run(); };
+  document.getElementById("mpA").onclick = () => tg("A");
+  document.getElementById("mpB").onclick = () => tg("B");
+  const conv = (a, b) => { const y = new Array(a.length + b.length - 1).fill(0); a.forEach((u, i) => b.forEach((v, j) => { y[i + j] += u * v; })); return y; };
+  const run = C.lab("mp", () => {
+    const r = C.val("mpr");
+    const sec = (th, out) => { const c = [1, -2 * r * Math.cos(th), r * r]; return out ? c.slice().reverse() : c; };
+    const h = conv(sec(0.9, pressed.A), sec(2.2, pressed.B));
+    const ns = h.map((_, i) => i);
+    C.plot(document.getElementById("mpIr"), [{ x: ns, y: h, type: "stem", color: C.col.yellow, label: "impulse response" }], { xmin: -0.5, xmax: 4.5, ymin: Math.min(-1.5, ...h) - 0.2, ymax: Math.max(1.5, ...h) + 0.2, xlabel: "sample", h: 170, xticks: [0, 1, 2, 3, 4] });
+    const fr = C.linspace(0, 0.5, 300);
+    C.plot(document.getElementById("mpMag"), [{ x: fr, y: fr.map(v => C.db(C.cx.abs(C.freqz(h, [1], v, 1)))), color: C.col.teal, label: "magnitude (unchanged)" }], { xmin: 0, xmax: 0.5, ymin: -40, ymax: 15, xlabel: "frequency / sample rate", ylabel: "dB", h: 170 });
+    const e = h.map(v => v * v), tot = e.reduce((a, b) => a + b, 0), first = (e[0] + e[1]) / tot * 100;
+    const kind = !pressed.A && !pressed.B ? "minimum phase" : pressed.A && pressed.B ? "maximum phase" : "mixed phase";
+    document.getElementById("mpRead").innerHTML = `<span><b>${kind}</b>type</span><span><b>${C.fmt(first, 0)}%</b>of the energy in the first two samples</span>`;
+  });
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="02-sampling.html"><small>Previous · Lecture 2</small>Sampling and the spectrum</a><a href="04-filters.html"><small>Next · Lecture 4</small>Digital filters: the biquad</a></div></footer>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+</body>
+</html>

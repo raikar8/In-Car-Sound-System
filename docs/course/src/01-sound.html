@@ -1,0 +1,338 @@
+<!--{"search": "First lecture of a course on car audio and acoustics: what sound is, frequency and wavelength, superposition, the decibel and frequency bands. An animated pressure wave across a car cabin shows how big each frequency is compared with the car, with labs for adding two sources, comb filtering and adding decibels.", "toc": [["what", "What sound is"], ["wave", "Frequency and wavelength"], ["sine", "Sine waves and phase"], ["add", "Adding sounds"], ["db", "The decibel"], ["dbadd", "Adding decibels"], ["levels", "Everyday levels"], ["bands", "Octaves and bands"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["sum", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Sound and decibels</h1>
+      <p class="lede">Every idea in this course rests on two facts: sound is a tiny, fast wobble of air pressure, and its size spans a range so wide that we measure it in logarithms.</p>
+      <ul>
+        <li>What a sound wave is, and how fast it travels</li>
+        <li>Why a 50 Hz note is bigger than the car and a 10 kHz note is smaller than your ear</li>
+        <li>How sounds add, cancel, and what "+3 dB" and "+6 dB" really mean</li>
+      </ul>
+    </div>
+    <div class="lab" id="hero">
+      <h4>How big is a frequency, compared with the car?</h4>
+      <svg id="heroSvg" role="img" aria-label="Side view of a car cabin with a pressure wave of the chosen frequency drawn across it"></svg>
+      <div class="controls">
+        <label>Frequency <output for="hf">100 Hz</output><input id="hf" type="range" min="0" max="1000" value="400" aria-label="Frequency"></label>
+      </div>
+      <div class="readout" id="heroRead"></div>
+      <p>Teal stripes are compressions, dark gaps rarefactions. The wave is slowed down so you can watch it travel.</p>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="what">What sound is</h2>
+<p>Air is made of molecules that are always moving and bumping into each other. Together they push on every surface with the <strong>atmospheric pressure</strong>, about 101 325 pascals (Pa). A loudspeaker cone that moves forward squeezes the air in front of it a little: the pressure there rises slightly above atmospheric. That squeezed layer pushes on the next layer, which pushes on the next, and the disturbance travels outward. When the cone moves back, it leaves a layer of slightly thinned air (a <em>rarefaction</em>) that travels outward in the same way.</p>
+<p>The molecules themselves hardly go anywhere. Each one jiggles back and forth around its average position; only the <em>pattern</em> of squeezing and thinning travels. This is a <strong>longitudinal wave</strong>: the air moves along the direction the wave travels, not across it like a wave on a rope.</p>
+<p>The quantity we measure is the <strong>sound pressure</strong> \(p(t)\): the small difference between the actual pressure and the atmospheric pressure. It is astonishingly small. Loud music at 94 dB (we will define dB shortly) is a pressure swing of only 1 Pa, one hundred-thousandth of atmospheric pressure. The quietest sound a young ear can hear is 20 micropascals, five billionths of atmospheric pressure. Your ear is a pressure sensor of extraordinary range.</p>
+
+<h3>How fast sound travels</h3>
+<p>The speed of sound \(c\) depends on how stiff and how heavy the air is. For an ideal gas:</p>
+\[ c = \sqrt{\frac{\gamma R T}{M}} \approx 331.3\,\sqrt{1 + \frac{T_{\mathrm{°C}}}{273.15}}\ \text{m/s} \approx 331.3 + 0.606\,T_{\mathrm{°C}}\ \text{m/s} \]
+<p>Here \(\gamma = 1.4\) is the ratio of specific heats of air, \(R = 8.314\) J/(mol·K) is the gas constant, \(T\) is the absolute temperature in kelvin and \(M = 0.029\) kg/mol is the molar mass of air. At 20 °C, \(c \approx 343\) m/s, the value used everywhere in this project (<code>SPEED_OF_SOUND_M_S = 343.0</code> in <code>cabin.py</code> and <code>tune.py</code>). Sound needs about <strong>2.9 milliseconds per metre</strong>. That number will come back again and again: it is why a speaker near you must be delayed so that its sound arrives together with a speaker far away.</p>
+<div class="idea"><b>Key idea.</b> Sound is a travelling pattern of tiny pressure changes. It moves at about 343 m/s, or 2.9 ms per metre, at room temperature.</div>
+
+<h3>Pressure, particle velocity and intensity</h3>
+<p>Along with the pressure, the air has a small back-and-forth <strong>particle velocity</strong> \(u\). Far from a source, in a plane wave, the two are locked together by the <strong>characteristic impedance</strong> of air, \(\rho c \approx 1.2 \times 343 \approx 413\) Pa·s/m:</p>
+\[ p = \rho c\, u, \qquad I = \overline{p\,u} = \frac{p_{\mathrm{rms}}^2}{\rho c} \]
+<p>\(I\) is the <strong>intensity</strong>, the power flowing through each square metre. One pascal rms carries about 2.4 milliwatts per square metre. A loudspeaker turns electrical watts into acoustic watts with an efficiency of only about 0.5 to 2 percent; the rest becomes heat in its voice coil (Lecture 5).</p>
+
+<h2 id="wave">Frequency and wavelength</h2>
+<p>A tone repeats itself. The number of repetitions per second is its <strong>frequency</strong> \(f\), in hertz (Hz). The time for one repetition is the <strong>period</strong> \(T = 1/f\). While one period passes, the wave travels a distance called the <strong>wavelength</strong>:</p>
+\[ \lambda = \frac{c}{f} = c\,T \]
+<div class="scroll"><table>
+<thead><tr><th>Frequency</th><th>Period</th><th>Wavelength</th><th>Compare with</th></tr></thead>
+<tbody>
+<tr><td>20 Hz</td><td>50 ms</td><td>17 m</td><td>four cars nose to tail</td></tr>
+<tr><td>60 Hz</td><td>16.7 ms</td><td>5.7 m</td><td>twice the cabin length</td></tr>
+<tr><td>120 Hz</td><td>8.3 ms</td><td>2.9 m</td><td>the cabin length</td></tr>
+<tr><td>1 kHz</td><td>1 ms</td><td>34 cm</td><td>a seat back</td></tr>
+<tr><td>2 kHz</td><td>0.5 ms</td><td>17 cm</td><td>the width of a head</td></tr>
+<tr><td>10 kHz</td><td>0.1 ms</td><td>3.4 cm</td><td>a tweeter dome</td></tr>
+<tr><td>20 kHz</td><td>50 µs</td><td>1.7 cm</td><td>a fingertip</td></tr>
+</tbody></table></div>
+<p>This table explains most of car acoustics. Move the slider in the lab at the top of the page and watch:</p>
+<ul>
+<li><strong>Below about 60 Hz</strong> the whole cabin is smaller than half a wavelength. The cabin cannot hold a wave; instead the pressure rises and falls everywhere at once, like air in a bicycle pump. Every seat hears nearly the same bass. This is <em>cabin gain</em> (Lecture 7), and it is why one subwoofer in the trunk serves every seat, and why bass cannot be sent to just one seat (Lecture 20).</li>
+<li><strong>From about 60 to 300 Hz</strong> the wavelength is comparable with the cabin. Waves reflect from the walls and form standing-wave patterns: some seats get too much of some notes and too little of others. These <em>modes</em> are the main problem in tuning bass.</li>
+<li><strong>Above about 1 kHz</strong> the wavelength is smaller than a head and smaller than most surfaces. Sound behaves more like light: it travels in rays, casts shadows (your head shadows one ear), and reflects from glass like a mirror. A speaker larger than the wavelength beams its sound forward.</li>
+</ul>
+<div class="idea"><b>Key idea.</b> Compare the wavelength with the size of things. Much bigger than the cabin: one pressure chamber. Similar to the cabin: standing waves. Much smaller than the head: rays, shadows and beaming.</div>
+
+<h2 id="sine">Sine waves, amplitude and phase</h2>
+<p>The simplest sound is a pure tone, a sine wave:</p>
+\[ p(t) = A\cos(2\pi f t + \varphi) \]
+<p>\(A\) is the <strong>amplitude</strong> (peak pressure), \(f\) the frequency and \(\varphi\) the <strong>phase</strong>: where in its cycle the wave is at \(t = 0\), measured in radians (\(2\pi\) = one full cycle = 360°).</p>
+<h3>Root mean square</h3>
+<p>Sound pressure swings positive and negative, so its plain average is zero. To describe "how strong", we use the <strong>root mean square</strong> (rms): square it, average over time, take the square root.</p>
+\[ p_{\mathrm{rms}} = \sqrt{\frac{1}{T}\int_0^T p^2(t)\,dt} \qquad\text{for a sine: } p_{\mathrm{rms}} = \frac{A}{\sqrt 2} \approx 0.707\,A \]
+<p>The rms value is what matters for loudness and for power, since power goes with the square of pressure. The ratio of peak to rms is the <strong>crest factor</strong>: \(\sqrt 2\) (3 dB) for a sine, about 4 (12 dB) for pink noise, and 10 to 20 dB for music. The crest factor decides how much headroom an amplifier needs (Lecture 16).</p>
+<h3>Phase is time</h3>
+<p>Delaying a sine by a time \(\tau\) shifts its phase by</p>
+\[ \Delta\varphi = 2\pi f \tau \quad\text{radians} \;=\; 360°\cdot f\tau \]
+<p>The same delay means a different phase at every frequency. A delay of 1 ms is 36° at 100 Hz but 360° (a whole cycle) at 1 kHz. This is why a time misalignment between two speakers sounds fine at some frequencies and cancels at others.</p>
+
+<h2 id="add">Adding sounds: superposition</h2>
+<p>When two sounds meet at your ear, their pressures simply add at every instant: \(p(t) = p_1(t) + p_2(t)\). This is <strong>superposition</strong>, and it holds because sound pressures are so small that air behaves linearly. Superposition is the reason sound can cancel, and it is the principle behind crossovers, sound zones and noise cancellation.</p>
+<p>For two tones of the same frequency, the result is again a tone of that frequency. Its amplitude depends on the phase difference. Represent each tone by an arrow (a <strong>phasor</strong>) of length \(A\) at angle \(\varphi\); the sum is the arrow you get by placing them tip to tail:</p>
+\[ A_{\Sigma}^2 = A_1^2 + A_2^2 + 2A_1A_2\cos(\varphi_1 - \varphi_2) \]
+<ul>
+<li><strong>In phase</strong> (\(\Delta\varphi = 0\)): amplitudes add. Two equal sources give twice the pressure: <strong>+6 dB</strong>.</li>
+<li><strong>Opposite phase</strong> (\(\Delta\varphi = 180°\)): amplitudes subtract. Two equal sources cancel completely.</li>
+<li><strong>90° apart</strong>: the powers add, \(A_\Sigma^2 = A_1^2 + A_2^2\): <strong>+3 dB</strong>.</li>
+<li><strong>Unrelated sources</strong> (two different noises, two instruments): the phase difference wanders randomly, \(\cos\) averages to zero, and on average the <em>powers</em> add: <strong>+3 dB</strong>.</li>
+</ul>
+
+<div class="lab" id="two">
+  <h4>Lab: two speakers playing the same tone</h4>
+  <svg id="twoSvg" role="img" aria-label="Two sine waves and their sum"></svg>
+  <div class="controls">
+    <label>Frequency <output for="tf"></output><input id="tf" type="range" min="50" max="2000" step="10" value="500" data-unit=" Hz"></label>
+    <label>Second speaker level <output for="tl"></output><input id="tl" type="range" min="-20" max="0" step="0.5" value="0" data-unit=" dB"></label>
+    <label>Its extra delay <output for="td"></output><input id="td" type="range" min="0" max="3" step="0.01" value="0" data-unit=" ms"></label>
+  </div>
+  <div class="readout" id="twoRead"></div>
+  <p>Find the delay that makes them cancel at 500 Hz (half a period: 1 ms), then change the frequency and watch the cancellation disappear. One delay cannot align all frequencies unless it is zero.</p>
+</div>
+
+<h3>A reflection is a second source: comb filtering</h3>
+<p>Sound also reaches you after bouncing off the windscreen or a side window. The reflection is a delayed, weaker copy of the direct sound. If it travels a path \(\Delta\) metres longer and arrives with relative strength \(r\), the combined response at frequency \(f\) is</p>
+\[ H(f) = 1 + r\,e^{-j 2\pi f \Delta / c} \]
+<p>At frequencies where the delay is half a period, an odd number of half periods in general, the two arrive in opposite phase and partly cancel:</p>
+\[ f_{\text{notch},k} = \frac{(2k+1)\,c}{2\Delta}, \qquad k = 0, 1, 2, \dots \]
+<p>On a frequency plot the evenly spaced notches look like the teeth of a comb, hence <strong>comb filter</strong>. Move your head a few centimetres and \(\Delta\) changes, so the notches move. That is why notches in a car response must not be "filled" with EQ: they belong to one position only (Lecture 13).</p>
+<div class="lab" id="comb">
+  <h4>Lab: direct sound plus one reflection</h4>
+  <svg id="combSvg" role="img" aria-label="Frequency response of direct sound plus one reflection"></svg>
+  <div class="controls">
+    <label>Extra path of the reflection <output for="cd"></output><input id="cd" type="range" min="5" max="200" value="50" data-unit=" cm"></label>
+    <label>Reflection strength <output for="cr"></output><input id="cr" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+  </div>
+  <div class="readout" id="combRead"></div>
+</div>
+
+<h2 id="db">The decibel</h2>
+<p>From the quietest audible sound (20 µPa) to the threshold of pain (about 20 Pa) is a factor of a million in pressure, a factor of a million million in power. Linear numbers across that range are clumsy, and hearing does not work linearly anyway: equal <em>ratios</em> of intensity sound like roughly equal steps of loudness (the Weber–Fechner observation). So we use a logarithmic scale, the <strong>decibel</strong>.</p>
+<p>A decibel value is always a ratio to a reference. For powers (or anything proportional to power, such as intensity or squared pressure):</p>
+\[ L = 10\log_{10}\frac{P}{P_0}\ \text{dB} \]
+<p>For amplitudes (pressure, voltage), which are the square root of power, the factor becomes 20:</p>
+\[ L = 20\log_{10}\frac{p}{p_0}\ \text{dB} \]
+<p>Both give the same number for the same physical change, because \(10\log_{10}(p^2/p_0^2) = 20\log_{10}(p/p_0)\).</p>
+<h3>Sound pressure level</h3>
+\[ L_p = 20\log_{10}\frac{p_{\mathrm{rms}}}{20\ \mu\text{Pa}}\ \ \text{dB SPL} \]
+<p>So 20 µPa is 0 dB SPL, 1 Pa is 94 dB SPL (the level of a standard microphone calibrator), and 20 Pa is 120 dB SPL.</p>
+<h3>Numbers worth memorizing</h3>
+<div class="scroll"><table>
+<thead><tr><th>Change</th><th>Amplitude ratio</th><th>Power ratio</th></tr></thead>
+<tbody>
+<tr><td>+1 dB (just noticeable for steady sounds)</td><td>1.12</td><td>1.26</td></tr>
+<tr><td>+3 dB</td><td>1.41</td><td>2</td></tr>
+<tr><td>+6 dB</td><td>2</td><td>4</td></tr>
+<tr><td>+10 dB (sounds about twice as loud)</td><td>3.16</td><td>10</td></tr>
+<tr><td>+20 dB</td><td>10</td><td>100</td></tr>
+<tr><td>−∞ dB</td><td>0</td><td>0</td></tr>
+</tbody></table></div>
+<h3>Other decibels you will meet</h3>
+<ul>
+<li><strong>dBFS</strong> (decibels re full scale): digital level relative to the largest number the system can represent. 0 dBFS is the clipping point; every real signal is negative. The engine in this project limits its outputs to −1 dBFS (<code>LIMIT_DBFS</code> in <code>engine/runtime.py</code>).</li>
+<li><strong>Loudspeaker sensitivity</strong>, in dB SPL at 1 m for 1 W (or 2.83 V into 8 Ω). The 165 mm woofer module in the examples has 89 dB; the tweeter 91 dB; the headrest speaker 84 dB.</li>
+<li><strong>dB gain</strong> of a filter or amplifier: \(20\log_{10}|H|\) of its output over its input amplitude.</li>
+<li><strong>dB(A), dB(K)</strong>: levels with a frequency weighting that imitates hearing (Lecture 10).</li>
+</ul>
+<h3>Power and distance</h3>
+<p>Doubling the amplifier power adds 3 dB. A speaker of sensitivity \(S\) dB at 1 W, 1 m driven with \(P\) watts gives, at distance \(r\) in free space,</p>
+\[ L_p(r) = S + 10\log_{10}\frac{P}{1\ \text{W}} - 20\log_{10}\frac{r}{1\ \text{m}} \]
+<p>The last term is the <strong>inverse-square law</strong>: the same power spreads over a sphere of area \(4\pi r^2\), so the intensity falls as \(1/r^2\) and the level drops <strong>6 dB per doubling of distance</strong>. The safe default tune in this project uses exactly this point-source estimate to balance levels before any microphone is used (<code>tune.py</code>). Inside a car the walls reflect sound back, so the level falls more slowly than this at a distance; close to a speaker the direct sound still dominates.</p>
+<p><em>Example.</em> The woofer (89 dB/W/m) driven with 100 W gives 109 dB at 1 m. Ten times the power for +10 dB more: 1000 W. This is why big level increases are expensive, and why cabin gain at low frequencies is so welcome.</p>
+
+<h2 id="dbadd">Adding decibels</h2>
+<p>Decibels are logarithms, so they do not add like ordinary numbers. Convert to power, add, convert back. For unrelated (incoherent) sources:</p>
+\[ L_\Sigma = 10\log_{10}\left(\sum_i 10^{L_i/10}\right) \]
+<p>For identical, in-phase (coherent) sources the pressures add instead:</p>
+\[ L_\Sigma = 20\log_{10}\left(\sum_i 10^{L_i/20}\right) \]
+<div class="lab" id="add">
+  <h4>Lab: add three sources</h4>
+  <div class="controls">
+    <label>Source 1 <output for="a1"></output><input id="a1" type="range" min="40" max="100" value="70" data-unit=" dB"></label>
+    <label>Source 2 <output for="a2"></output><input id="a2" type="range" min="40" max="100" value="70" data-unit=" dB"></label>
+    <label>Source 3 <output for="a3"></output><input id="a3" type="range" min="40" max="100" value="40" data-unit=" dB"></label>
+  </div>
+  <div class="bars" id="addBars"></div>
+  <p>Two equal unrelated sources: +3 dB. A source 10 dB quieter than the loudest adds only 0.4 dB. Quiet sources hardly matter in a sum, which is why only the loudest noise sources in a car need attention.</p>
+</div>
+
+<h2 id="levels">Everyday levels</h2>
+<div class="bars" id="levelBars"></div>
+<p class="dim">Typical values, about ±5 dB. The car at 100 km/h is the "typical cabin" of this project's road-noise model (<code>roadnoise.py</code>), which reproduces a speed law in that range.</p>
+<p>Hearing damage depends on level and time. A common occupational rule allows 85 dB(A) for 8 hours, and every +3 dB halves the allowed time. Long drives with loud music are a real exposure; the speed-dependent volume in this project raises music only as much as road noise masks it (Lecture 18).</p>
+
+<h2 id="bands">Octaves, bands and the logarithmic frequency axis</h2>
+<p>Hearing treats frequency ratios, not differences, as equal steps. 100 to 200 Hz sounds like the same musical interval (an <strong>octave</strong>) as 1000 to 2000 Hz. So frequency axes in audio are logarithmic, and we group frequencies in bands of constant <em>ratio</em>:</p>
+<ul>
+<li><strong>Octave bands</strong>: each band twice as wide as the one below. Audible range, 20 Hz to 20 kHz, is about 10 octaves.</li>
+<li><strong>Third-octave bands</strong> (IEC 61260): three per octave, centre frequencies \(f_k = 1000 \cdot 2^{k/3}\) Hz, nominally 20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250 ... Hz. Each band runs from \(f_k\,2^{-1/6}\) to \(f_k\,2^{1/6}\), a width of 23% of its centre. The seat analysis in this project (<code>analysis.py</code>) and the road-noise spectra use them.</li>
+<li><strong>Fractional-octave smoothing</strong>: averaging a response over a sliding band of fixed ratio width, for example 1/12 octave in the bass and 1/3 octave in the treble (<code>eqfit.py</code>, Lecture 13).</li>
+</ul>
+<p>The project's speaker modules each cover part of the range:</p>
+<div class="bars" id="rangeBars"></div>
+<p class="dim">Usable bands (−6 dB) from the module descriptors in <code>examples/modules/</code>, on a logarithmic axis from 20 Hz to 20 kHz.</p>
+<h3>White and pink noise</h3>
+<p>Test signals are often noise. <strong>White noise</strong> has equal power in every hertz, so each octave holds twice the power of the one below: on a log axis it rises 3 dB per octave and sounds hissy. <strong>Pink noise</strong> has equal power in every octave, falling 3 dB per octave per hertz; it sounds balanced and is the standard signal for level matching (Lecture 19) and for measuring seat responses in the app.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>core/src/ics_core/cabin.py</code>: <code>SPEED_OF_SOUND_M_S = 343.0</code>; every delay and phase in the cabin model.</li>
+<li><code>core/src/ics_core/tune.py</code>: the safe default tune: delays from distance / 343 m/s, levels from sensitivity − 20 log10(distance).</li>
+<li><code>core/src/ics_core/measure.py</code>: <code>REF_SENSITIVITY_DB = 90</code>, the level at which modules are compared.</li>
+<li><code>core/src/ics_core/analysis.py</code>: third-octave seat analysis; summation of outputs (in phase, power, or cancelling).</li>
+<li><code>examples/modules/*.json</code>: each module's band, sensitivity and power.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper: the wave equation</h2>
+<p>Everything above follows from three laws applied to a thin slab of air, for small disturbances (pressure \(p\), particle velocity \(u\), density change \(\rho'\) around the resting density \(\rho_0\)):</p>
+<ol class="steps">
+<li><strong>Conservation of mass.</strong> If more air flows into the slab than out, its density rises: \(\dfrac{\partial \rho'}{\partial t} = -\rho_0\,\dfrac{\partial u}{\partial x}\).</li>
+<li><strong>Newton's second law.</strong> A pressure difference across the slab accelerates it: \(\rho_0\dfrac{\partial u}{\partial t} = -\dfrac{\partial p}{\partial x}\).</li>
+<li><strong>The gas law, for fast (adiabatic) compression.</strong> Sound is too quick for heat to flow, so \(p = c^2 \rho'\) with \(c^2 = \gamma P_0/\rho_0\).</li>
+</ol>
+<p>Differentiate the first law in time and the second in space, and eliminate \(u\) and \(\rho'\):</p>
+\[ \frac{\partial^2 p}{\partial x^2} = \frac{1}{c^2}\frac{\partial^2 p}{\partial t^2} \qquad\text{(in 3-D: } \nabla^2 p = \tfrac{1}{c^2}\,\ddot p\text{)} \]
+<p>This is the <strong>wave equation</strong>. Any shape \(p = f(x - ct)\) solves it: a pattern that travels unchanged at speed \(c\). Putting \(p = A e^{j(\omega t - kx)}\) in gives \(\omega = ck\), with wavenumber \(k = 2\pi/\lambda\): that is \(\lambda = c/f\) again. Newton's law then gives \(u = p/(\rho_0 c)\), the characteristic impedance. With \(P_0 = 101\,325\) Pa and \(\rho_0 = 1.204\) kg/m³ at 20 °C, \(c = \sqrt{1.4 \times 101\,325/1.204} = 343\) m/s. (Newton himself assumed isothermal compression, \(\gamma = 1\), and got 290 m/s; Laplace corrected him in 1816.)</p>
+<h3>Spherical waves and the near field</h3>
+<p>A small source radiates equally in all directions. In spherical coordinates the wave equation has the solution</p>
+\[ p(r, t) = \frac{A}{r}\,e^{j(\omega t - kr)}, \qquad u(r,t) = \frac{p}{\rho_0 c}\left(1 + \frac{1}{jkr}\right) \]
+<p>The \(1/r\) in pressure is the inverse-square law in intensity. The extra term in the velocity matters when \(kr \lesssim 1\), within about \(\lambda/2\pi\) of the source: in this <strong>near field</strong> the air sloshes back and forth without carrying power away, pressure and velocity are out of phase, and simple level rules fail. At 50 Hz the near field reaches about 1.1 m, so a subwoofer in a car never has a "far field" at all; in a car most bass listening happens in the near field and in the pressure-chamber regime of Lecture 7.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>How long does sound take to travel from a tweeter on the far A-pillar (1.3 m away) and from one on the near A-pillar (0.75 m away) to the driver's ear? What delay must the near tweeter get?
+<details><summary>Answer</summary>1.3 / 343 = 3.79 ms and 0.75 / 343 = 2.19 ms. Delay the near tweeter by the difference, 1.60 ms, so both arrive together.</details></li>
+<li>What is the wavelength of the 80 Hz bass-management crossover? Is the cabin "big" at that frequency?
+<details><summary>Answer</summary>343 / 80 = 4.3 m, about 1.5 times the 2.85 m cabin. The cabin is smaller than one wavelength but larger than half of one, so the lowest standing wave (along the length, near 60 Hz) is active: 80 Hz is in the modal region.</details></li>
+<li>A speaker plays at 80 dB SPL at the driver's ear. A second, unrelated speaker adds 74 dB. What is the total? What if the second carried the same signal, perfectly in phase?
+<details><summary>Answer</summary>Incoherent: 10 log10(10^8 + 10^7.4) = 81.0 dB. Coherent: 20 log10(10^4 + 10^3.7) = 83.5 dB.</details></li>
+<li>A reflection from the side window travels 0.4 m further than the direct sound. Where is the first notch? The second?
+<details><summary>Answer</summary>343 / (2 × 0.4) = 429 Hz, then 3 × 429 = 1286 Hz, then 2144 Hz, and so on.</details></li>
+<li>A car parked in the sun reaches 50 °C inside. By how much does the speed of sound change, and does the time alignment still hold?
+<details><summary>Answer</summary>c ≈ 331.3 + 0.606 × 50 = 361.6 m/s, 5.4% faster than at 20 °C. Every arrival is 5.4% earlier, so the differences between arrivals shrink by 5.4% too: a 1.6 ms alignment becomes 0.09 ms too long. At a 3.7 kHz crossover that is a phase error of about 115°, audible as a slightly different blend until the cabin cools.</details></li>
+<li>An amplifier goes from 50 W to 200 W. How much louder can the speaker play (ignoring its limits)?
+<details><summary>Answer</summary>10 log10(200/50) = 6 dB.</details></li>
+<li><em>(Harder.)</em> A small source radiates 10 mW of acoustic power uniformly. What SPL does it produce at 1 m in free space? What electrical power does that take for a driver of 1% efficiency, and what is its sensitivity in dB/W/m?
+<details><summary>Answer</summary>I = W / (4πr²) = 0.01 / 12.57 = 7.96 × 10⁻⁴ W/m². p_rms = √(Iρc) = √(7.96e−4 × 413) = 0.573 Pa → 89.1 dB SPL. Electrical power 1 W; sensitivity 89 dB/W/m, like the woofer module. In half space (mounted in a large baffle) the same power gives +3 dB.</details></li>
+<li><em>(Harder.)</em> Starting from \(p = \frac{A}{r}e^{j(\omega t - kr)}\) and Newton's law \(
+ho_0\,\partial u/\partial t = -\partial p/\partial r\), derive the particle velocity and show that \(p/u \to \rho_0 c\) as \(kr \to \infty\).
+<details><summary>Answer</summary>∂p/∂r = −(1/r + jk) p. With ∂u/∂t = jωu: jωρ₀u = (1/r + jk)p, so u = p (1 + 1/(jkr)) / (ρ₀ c) using ω = ck. As kr → ∞ the bracket → 1 and p/u → ρ₀c.</details></li>
+<li><em>(Harder.)</em> N identical speakers play the same signal. At the ear their arrivals have random, uniformly distributed phases. What is the expected level relative to one speaker? What if all are in phase?
+<details><summary>Answer</summary>Random phases: E|Σ e^{jφᵢ}|² = N (cross terms average to zero), so +10 log10 N dB. In phase: |N|² = N², so +20 log10 N dB. Four speakers: +6 dB versus +12 dB. In a car, low frequencies tend to the coherent case and high frequencies to the random one.</details></li>
+</ol>
+
+<h2 id="sum">Summary</h2>
+<ul>
+<li>Sound is a travelling pressure disturbance; the measured quantity is the tiny sound pressure \(p\). It travels at 343 m/s, 2.9 ms per metre.</li>
+<li>\(\lambda = c/f\). Comparing the wavelength with the cabin and the head explains pressure-chamber bass, modes and high-frequency beaming.</li>
+<li>Pressures add (superposition). Equal in-phase sources: +6 dB. Unrelated sources: +3 dB. Opposite phase: cancellation. A reflection makes a comb filter.</li>
+<li>Decibels are logarithmic ratios: 10 log for power, 20 log for amplitude. SPL is relative to 20 µPa; dBFS to digital full scale.</li>
+<li>Frequency is perceived logarithmically: octaves, third-octave bands, log axes, pink noise.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>L. E. Kinsler, A. R. Frey, A. B. Coppens, J. V. Sanders, <em>Fundamentals of Acoustics</em>, 4th ed., Wiley, 2000: chapters 5–7 (the wave equation, plane and spherical waves, intensity and levels).</li>
+<li>A. D. Pierce, <em>Acoustics: An Introduction to Its Physical Principles and Applications</em>, 3rd ed., Springer, 2019: a rigorous graduate treatment.</li>
+<li>L. L. Beranek, T. J. Mellow, <em>Acoustics: Sound Fields, Transducers and Vibration</em>, 2nd ed., Academic Press, 2019: radiation, near fields and loudspeakers, used again in Lecture 5.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  // hero: wavelength against the cabin
+  const heroSvg = document.getElementById("heroSvg");
+  const hf = () => 20 * 1000 ** (C.val("hf") / 1000);
+  const cabin = [[-1.65, 0.15], [1.2, 0.15], [1.2, 0.72], [0.55, 1.28], [-0.85, 1.28], [-1.35, 0.95], [-1.65, 0.95]];
+  let t0 = performance.now();
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function drawHero(now = performance.now()) {
+    const f = hf(), lam = 343 / f;
+    const W = Math.max(heroSvg.clientWidth, 260), H = Math.round(W * 0.42);
+    heroSvg.setAttribute("viewBox", `0 0 ${W} ${H}`); heroSvg.style.height = `${H}px`;
+    heroSvg.replaceChildren();
+    const s = (W - 24) / 2.95, X = x => 12 + (x + 1.70) * s, Z = z => H - 18 - (z - 0.15) * s;
+    const pts = cabin.map(([x, z]) => `${X(x).toFixed(1)},${Z(z).toFixed(1)}`).join(" ");
+    const cp = C.el("clipPath", { id: "cab" }, C.el("defs", {}, heroSvg));
+    C.el("polygon", { points: pts }, cp);
+    C.el("polygon", { points: pts, fill: "#0d1a40" }, heroSvg);
+    const g = C.el("g", { "clip-path": "url(#cab)" }, heroSvg);
+    const phase = still ? 0 : ((now - t0) / 1500) * 2 * Math.PI;
+    const step = Math.max(1, Math.min(4, (lam * s) / 8));
+    for (let px = X(-1.65); px < X(1.2); px += step) {
+      const x = (px - 12) / s - 1.70;
+      const p = Math.cos(2 * Math.PI * x / lam - phase);
+      C.el("rect", { x: px.toFixed(1), y: 0, width: step + 0.6, height: H, fill: "#4fc1c6", opacity: (0.45 * (p + 1) / 2).toFixed(3) }, g);
+    }
+    let d = "";
+    for (let px = X(-1.65); px <= X(1.2); px += 1) {
+      const x = (px - 12) / s - 1.70;
+      d += `${d ? "L" : "M"}${px.toFixed(1)},${(Z(0.7) - 0.18 * s * Math.cos(2 * Math.PI * x / lam - phase)).toFixed(1)}`;
+    }
+    C.el("path", { d, fill: "none", stroke: "#f7e463", "stroke-width": 2 }, g);
+    C.el("polygon", { points: pts, fill: "none", stroke: "#e9edf9", "stroke-width": 2, "stroke-linejoin": "round" }, heroSvg);
+    for (const [x, z, lab] of [[0.35, 0.8, "driver"], [-0.55, 0.82, "rear"]]) {
+      C.el("circle", { cx: X(x), cy: Z(z), r: 0.0875 * s, fill: "none", stroke: "#e9edf9", "stroke-width": 1.5 }, heroSvg);
+      C.el("text", { x: X(x), y: Z(z) - 0.0875 * s - 6, "text-anchor": "middle", fill: "#a3aed3", "font-size": 12, text: lab }, heroSvg);
+    }
+    C.el("text", { x: X(-1.6), y: Z(0.15) - 6, fill: "#a3aed3", "font-size": 12, text: "cabin 2.85 m" }, heroSvg);
+    const r = document.getElementById("heroRead");
+    const ratio = lam / 2.85;
+    r.innerHTML = `<span><b>${C.fmt(f, f < 100 ? 1 : 0)} Hz</b>frequency</span><span><b>${lam >= 1 ? C.fmt(lam, 2) + " m" : C.fmt(lam * 100, 1) + " cm"}</b>wavelength</span><span><b>${C.fmt(1000 / f, 2)} ms</b>period</span><span><b>${ratio >= 1 ? C.fmt(ratio, 1) + "×" : "1/" + C.fmt(1 / ratio, 0)}</b>of the cabin length</span>`;
+    document.querySelector('output[for="hf"]').textContent = `${C.fmt(f, 0)} Hz`;
+  }
+  C.lab("hero", () => drawHero());
+  if (!still) { const tick = now => { drawHero(now); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+
+  // two sources
+  const twoSvg = document.getElementById("twoSvg");
+  C.lab("two", () => {
+    const f = C.val("tf"), g = 10 ** (C.val("tl") / 20), tau = C.val("td") / 1000;
+    const T = 2.5 / 500, t = C.linspace(0, Math.max(T, 3 / f), 600);
+    const a = t.map(x => Math.cos(2 * Math.PI * f * x)), b = t.map(x => g * Math.cos(2 * Math.PI * f * (x - tau)));
+    const s = a.map((v, i) => v + b[i]);
+    C.plot(twoSvg, [
+      { x: t.map(x => x * 1000), y: a, color: C.col.teal, width: 1.5, label: "Speaker 1" },
+      { x: t.map(x => x * 1000), y: b, color: C.col.blue, width: 1.5, dash: "5 4", label: "Speaker 2" },
+      { x: t.map(x => x * 1000), y: s, color: C.col.yellow, width: 2.5, label: "Sum at the ear" },
+    ], { xmin: 0, xmax: t[t.length - 1] * 1000, ymin: -2.2, ymax: 2.2, xlabel: "time (ms)", ylabel: "pressure", h: 230 });
+    const ph = 2 * Math.PI * f * tau, amp = Math.hypot(1 + g * Math.cos(ph), g * Math.sin(ph));
+    document.getElementById("twoRead").innerHTML = `<span><b>${C.fmt(((ph * 180 / Math.PI) % 360), 0)}°</b>phase difference</span><span><b>${amp < 1e-6 ? "−∞" : C.fmt(C.db(amp), 1)} dB</b>sum, relative to speaker 1 alone</span><span><b>${C.fmt(10 * Math.log10(1 + g * g), 1)} dB</b>if they were unrelated</span>`;
+  });
+
+  // comb filter
+  const combSvg = document.getElementById("combSvg");
+  C.lab("comb", () => {
+    const D = C.val("cd") / 100, r = C.val("cr"), f = C.logspace(20, 20000, 900);
+    const H = f.map(x => C.db(Math.hypot(1 + r * Math.cos(2 * Math.PI * x * D / 343), r * Math.sin(2 * Math.PI * x * D / 343))));
+    const f0 = 343 / (2 * D);
+    C.plot(combSvg, [{ x: f, y: H, color: C.col.teal, label: "Direct + reflection" }], { xmin: 20, xmax: 20000, xlog: true, ymin: -24, ymax: 8, xlabel: "frequency (Hz)", ylabel: "dB", h: 220, legend: false, marks: [{ x: f0, label: "first notch" }] });
+    document.getElementById("combRead").innerHTML = `<span><b>${C.fmt(f0, 0)} Hz</b>first notch c / 2Δ</span><span><b>${C.fmt(343 / D, 0)} Hz</b>notch spacing c / Δ</span><span><b>${r < 1 ? C.fmt(C.db(1 - r), 1) : "−∞"} dB</b>notch depth</span><span><b>+${C.fmt(C.db(1 + r), 1)} dB</b>peak</span>`;
+  });
+
+  // decibel adder
+  C.lab("add", () => {
+    const L = [C.val("a1"), C.val("a2"), C.val("a3")];
+    const inc = 10 * Math.log10(L.reduce((s, x) => s + 10 ** (x / 10), 0));
+    const coh = 20 * Math.log10(L.reduce((s, x) => s + 10 ** (x / 20), 0));
+    const rows = [["Source 1", L[0]], ["Source 2", L[1]], ["Source 3", L[2]], ["Unrelated sum", inc], ["In-phase sum", coh]];
+    document.getElementById("addBars").innerHTML = rows.map(([n, v], i) =>
+      `<div><span>${n}</span><i style="width:${Math.max(0, (v - 30) / 80 * 100)}%;background:${i < 3 ? "#4fc1c6" : i === 3 ? "#f7e463" : "#e8452c"}"></i><span>${C.fmt(v, 1)} dB</span></div>`).join("");
+  });
+
+  // static bars
+  const lv = [["Threshold of hearing", 0], ["Quiet bedroom", 25], ["Conversation at 1 m", 60], ["Car at 100 km/h", 67], ["Music in a car", 80], ["Calibrator (1 Pa)", 94], ["Loud concert", 105], ["Pain threshold", 125]];
+  document.getElementById("levelBars").innerHTML = lv.map(([n, v]) => `<div><span>${n}</span><i style="width:${v / 130 * 100}%"></i><span>${v} dB</span></div>`).join("");
+  const mods = [["Subwoofer 250", 25, 200], ["Woofer 165", 45, 5000], ["Coax 165", 50, 20000], ["Coax 100", 95, 20000], ["Height 100", 110, 20000], ["Center 90", 130, 18000], ["Mid 80", 180, 9000], ["Headrest 50", 220, 18000], ["Tweeter 25", 1500, 20000]];
+  const lx = f => Math.log(f / 20) / Math.log(1000) * 100;
+  document.getElementById("rangeBars").innerHTML = mods.map(([n, a, b]) => `<div><span>${n}</span><i style="margin-left:${lx(a)}%;width:${lx(b) - lx(a)}%;border-radius:4px"></i><span>${C.fmtHz(a)}–${C.fmtHz(b)}</span></div>`).join("");
+}
+</script>

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A plug-and-play sound system</title>
+<meta name="claude:search" content="Lecture on the architecture of a modular plug-and-play car audio system: requirements, separating module, topology, cabin and listener, smart modules on an A2B bus, the control plane and audio plane, module descriptors and signed or generic mode, vehicle profiles and slots, the topology solver (tiers, crossovers, bass management, allpass compensation), the virtual channel bed and fold-down rules, the DSP graph, the safe default tune, and how the hub reacts when a module is plugged in. Lab: plug modules into a car and see the topology the solver computes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 12 of 23</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>A plug-and-play sound system</h1>
+      <p class="lede">Plug a tweeter into the pillar, a subwoofer into the trunk, take a speaker out of the rear door: every time, the hub must work out who plays what, with which filters, at which delay and level, in under half a second and without a click. This lecture is the system's blueprint.</p>
+      <ul>
+        <li>What belongs to the module, to the topology, to the cabin and to the listener</li>
+        <li>How a self-describing module tells the hub everything it needs</li>
+        <li>How the solver turns a set of modules into groups, crossovers, bass routing and a DSP graph</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 4–6, 9, 11.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: build a car, watch the solver</h4>
+      <div class="controls">
+        <label>Front left/right <select id="tf"><option value="3way" selected>3-way: woofer + mid + tweeter</option><option value="2way">2-way: woofer + tweeter</option><option value="c165">Coaxial 165 mm</option><option value="c100">Coaxial 100 mm</option><option value="none">None</option></select></label>
+        <label>Rear doors <select id="ts"><option value="none">None</option><option value="c165" selected>Coaxial 165 mm</option><option value="c100">Coaxial 100 mm</option></select></label>
+        <label>Rear deck <select id="tb"><option value="none" selected>None</option><option value="c165">Coaxial 165 mm</option><option value="c100">Coaxial 100 mm</option></select></label>
+        <label>Height <select id="th"><option value="none" selected>None</option><option value="front">Front pair</option><option value="all">All four</option></select></label>
+        <label style="flex:0 0 auto">Centre <input id="tc" type="checkbox" checked></label>
+        <label style="flex:0 0 auto">Subwoofer <input id="tsub" type="checkbox" checked></label>
+        <label style="flex:0 0 auto">Driver headrest <input id="thr" type="checkbox"></label>
+        <label style="flex:0 0 auto">Unsigned modules <input id="tg" type="checkbox"></label>
+      </div>
+      <div class="scroll"><table id="tGroups"></table></div>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#goal">The goal</a><a href="#split">The core rule</a><a href="#hw">Hardware and planes</a><a href="#desc">The module descriptor</a><a href="#slots">Vehicles, slots and discovery</a><a href="#topo">The topology solver</a><a href="#bed">The channel bed</a><a href="#graph">The DSP graph</a><a href="#safe">The safe default tune</a><a href="#hub">When a module is plugged in</a><a href="#project">In the project</a><a href="#deep">Going deeper</a><a href="#ex">Exercises</a><a href="#summary">Summary</a><a href="#read">Reading</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="goal">The goal</h2>
+<p>A conventional premium car audio system is designed once, for one car and one fixed set of speakers, and tuned by engineers over weeks. This project asks a different question: what if the speakers were <strong>modules</strong> that an owner could add, remove or upgrade, and the system configured itself? The requirements follow (from <code>docs/architecture/system-architecture.md</code>):</p>
+<ul>
+<li>Modules are discovered at power-up and when hot-plugged, report what they are and where they are mounted, and get crossovers, bass management and routing with no manual setup.</li>
+<li>Acceptable sound immediately after any change (a <strong>safe default tune</strong>), and better sound after a guided microphone calibration.</li>
+<li>Stereo is upmixed to whatever spatial speakers exist; presets for the driver, the front seats or all seats.</li>
+<li>Safety sounds (chimes, alerts) always have a path to the listeners.</li>
+<li>Main-path latency under 10 ms (lip sync, chimes); a change applied in under 500 ms and without clicks; the same inputs always give the bit-identical configuration; and no configuration can ever send a module energy outside its safe band.</li>
+</ul>
+
+<h2 id="split">The core rule: separate what is portable</h2>
+<p>Everything in the design follows from one decision, which knowledge lives where:</p>
+<div class="scroll"><table>
+<thead><tr><th>Belongs to</th><th>Examples</th><th>Lives in</th><th>Changes when</th></tr></thead>
+<tbody>
+<tr><td><strong>The module</strong></td><td>Driver flattening EQ, protection limits, usable band, sensitivity, latency</td><td>The module itself</td><td>Never (factory)</td></tr>
+<tr><td><strong>The topology</strong></td><td>Crossovers, bass management, channel routing, fold-down</td><td>Computed by the hub</td><td>A module is added, removed, swapped or moved</td></tr>
+<tr><td><strong>The cabin</strong></td><td>Multi-seat EQ, delays, levels, target curve</td><td>Measured or loaded by the hub</td><td>Topology change, new car, recalibration</td></tr>
+<tr><td><strong>The listener</strong></td><td>Seat preset, tone, volume, source</td><td>The hub, via the app</td><td>Any time</td></tr>
+</tbody></table></div>
+<p>The module layer is the key to plug-and-play. A module flattens its own driver's response with its own DSP (measured at the factory, on a test baffle) and carries its own protection. Then the hub never needs to know the driver's quirks: it can treat every module as a flat, well-behaved source with a declared band, and spend its effort on what only it can know, the car.</p>
+<div class="idea"><b>Key idea.</b> Each layer only knows what it can know. The module knows its driver, the hub knows which modules are where, the calibration knows the cabin, and the listener knows what they like. A change in one layer recomputes only that layer and those after it.</div>
+
+<h2 id="hw">Hardware and the two planes</h2>
+<p>The proposed hardware: one hub box (application processor plus a real-time DSP) and smart modules, each with its own amplifier and small DSP, daisy-chained on <strong>A2B</strong> buses (Automotive Audio Bus, a twisted pair carrying audio, control and discovery; up to 16 nodes per bus). Modules draw power from the car's 12 V harness, because amplifiers need more than the bus supplies. Passive speakers can still be driven by amplifiers in the hub, in a reduced mode.</p>
+<p>Inside the hub, two worlds with very different rules:</p>
+<ul>
+<li>The <strong>control plane</strong> (Linux on the application processor, best effort, milliseconds to seconds): discovery, topology solving, calibration mathematics, storage, the phone app. It compiles everything into a <strong>DSP graph config</strong>.</li>
+<li>The <strong>audio plane</strong> (a DSP core or a real-time thread, hard deadlines every 32–64-sample block): executes a fixed signal graph of filters, delays, gains and a matrix, and swaps to a new graph at a block boundary with short ramps (Lecture 15).</li>
+</ul>
+<p>The planes talk only through the graph config. That keeps the hard real-time part small, simple and testable, and lets all the clever (and slow) work happen where a missed deadline costs nothing.</p>
+
+<h2 id="desc">The module descriptor</h2>
+<p>When a module joins the bus it reports a <strong>descriptor</strong>: a small JSON document (schema <code>ics.module/1</code>). The reference 165 mm woofer's:</p>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Value</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td><code>kind</code></td><td>woofer</td><td>Tier ordering; which slots accept it; protection defaults</td></tr>
+<tr><td><code>band.fMinHz / fMaxHz</code></td><td>45 / 5000 (−6 dB, after the module's own correction)</td><td>Crossover planning (Lecture 6), bass management</td></tr>
+<tr><td><code>hpMinHz</code></td><td>40</td><td>The lowest high-pass the hub may ever apply: a protection floor</td></tr>
+<tr><td><code>lpMaxHz</code></td><td>none</td><td>A highest low-pass, for drivers that must not play high</td></tr>
+<tr><td><code>sensitivityDb</code>, <code>powerW</code></td><td>89 dB, 100 W</td><td>Levels in the safe default tune; gain staging</td></tr>
+<tr><td><code>latencySamples</code></td><td>24</td><td>The module's own processing delay, included in alignment</td></tr>
+<tr><td><code>acousticOffsetMm</code></td><td>25</td><td>Acoustic centre behind the mounting face (Lecture 6)</td></tr>
+<tr><td><code>protection</code></td><td>xmax 5.5 mm, fs 55 Hz, Qtc 0.9, 9 mm at full scale, τ 5 s / 90 s</td><td>Excursion and thermal models (Lecture 16)</td></tr>
+<tr><td><code>signature</code></td><td>ed25519:…</td><td>Proof that the descriptor comes from the maker</td></tr>
+</tbody></table></div>
+<p>A wrong descriptor could destroy a driver (a tweeter that claims to reach 200 Hz) or make a cheap module sound like an expensive one. So descriptors are signed by their maker. A module whose descriptor is unsigned still plays, in <strong>generic mode</strong>: the hub raises its high-pass floor by half an octave (\(\times\sqrt2\)) and trims it by 3 dB (<code>registry.py</code>). Try "unsigned modules" in the lab: crossover and bass frequencies move up. (The current code checks only that a signature is present; cryptographic verification is planned.)</p>
+
+<h2 id="slots">Vehicles, slots and discovery</h2>
+<p>The hub also needs to know the car. A <strong>vehicle profile</strong> (schema <code>ics.vehicle/1</code>) lists the seats (ear positions), the cabin (box, surface materials, seat material, leak corner; Lectures 7–8) and the <strong>slots</strong>: mounting positions, each with coordinates, the channel <strong>group</strong> it belongs to (FL, C, SL, TFL, HR_driver_L, LFE, …) and the module kinds it accepts. The example sedan has 20 placed slots, plus free ones.</p>
+<p>The <strong>module registry</strong> records which descriptor sits in which slot and flags oddities (a kind the slot does not list, a non-subwoofer in the subwoofer slot). A module in a <strong>free slot</strong> has no position: it stays muted until the first calibration locates it acoustically (multilateration, Lecture 9) and <code>locate.assign_group()</code> gives it a role from its position. In simulation, a virtual installation file stands in for what the bus would report (<code>install.py</code>).</p>
+
+<h2 id="topo">The topology solver</h2>
+<p><code>solve_topology()</code> is a pure function: the same modules and vehicle always give the same plan and the same hash. Its steps:</p>
+<ol class="steps">
+<li><strong>Groups.</strong> Collect the placed modules of each group.</li>
+<li><strong>Tiers.</strong> Within a group, modules of one kind form a tier; tiers are sorted by the centre of their band (woofer, midrange, tweeter).</li>
+<li><strong>Crossovers</strong> between neighbouring tiers by the rule of Lecture 6 (LR4 in the window, LR8 if narrow, a warning on a gap, never below <code>hpMinHz</code>). A group whose top tier is a woofer or midrange gets an info: reduced high frequencies.</li>
+<li><strong>Bass management.</strong> Each group's lowest tier gets a high-pass at its lower edge (at least 80 Hz if there is a subwoofer). What it removes is redirected: to the subwoofer for the front mains or when the corner is at most 150 Hz; otherwise to a larger same-side front group (headrests to FL/FR); the centre's bass is split to FL and FR at −3 dB. Without a target the high-pass is purely protective.</li>
+<li><strong>Per-output filters.</strong> With crossovers \(x_1 < x_2 < \dots\), tier \(i\) gets a high-pass for every crossover below it, a low-pass at its own upper crossover, and an <strong>allpass</strong> for every crossover above it. Then the sum over all tiers is exactly an allpass (proved in "Going deeper"). Every path that receives redirected bass gets the allpass chain of the paths it joins (Lecture 6, "Matching phase").</li>
+<li><strong>Routing</strong> of the channel bed to the groups present (next section).</li>
+</ol>
+
+<h2 id="bed">The virtual channel bed</h2>
+<p>Whatever the source (stereo, 5.1, 7.1.4), the renderer always produces the same fixed <strong>bed</strong> of twelve channels, plus headrest channels for headrest groups that exist:</p>
+\[ \text{FL, FR, C, LFE, SL, SR, BL, BR, TFL, TFR, TBL, TBR} \]
+<p>a 7.1.4 layout following common multichannel practice [ITU-R-BS775], [ITU-R-BS2051]. Each bed channel plays on its own group if that group exists. If not, it <strong>folds down</strong> into neighbours by fixed rules, tried in priority order (<code>channels.py</code>):</p>
+<div class="scroll"><table>
+<thead><tr><th>Channel</th><th>If its group is missing, play it on…</th></tr></thead>
+<tbody>
+<tr><td>C</td><td>FL and FR at −3 dB each; else FL; else FR</td></tr>
+<tr><td>FL / FR</td><td>C at −3 dB</td></tr>
+<tr><td>LFE</td><td>FL and FR at −3 dB each; else C</td></tr>
+<tr><td>SL / SR</td><td>BL / BR; else FL / FR at −3 dB</td></tr>
+<tr><td>BL / BR</td><td>SL / SR; else FL / FR at −6 dB</td></tr>
+<tr><td>TFL / TFR</td><td>SL / SR, else BL / BR, else FL / FR, all at −3 dB</td></tr>
+<tr><td>TBL / TBR</td><td>BL / BR or SL / SR at −3 dB; else FL / FR at −6 dB</td></tr>
+</tbody></table></div>
+<p>Why −3 dB when one channel is split into two groups? The content of one channel is coherent in both, so at a point equidistant from both the pressures add (+6 dB); but averaged over the cabin, with path differences, the powers add (+3 dB). −3 dB per side keeps the total power, the usual downmix convention. A dropped FL, FR or C is an error; anything else a warning. In the lab, remove the rear speakers and watch SL, SR, BL and BR fold forward.</p>
+<div class="lab" id="rt">
+  <h4>Routing of the bed for the car above</h4>
+  <div class="scroll"><table id="tRoute"></table></div>
+  <ul id="tIssues"></ul>
+</div>
+
+<h2 id="graph">The DSP graph</h2>
+<p>The control plane compiles topology and tune into a plain JSON graph (schema <code>ics.graph/1</code>, <code>graph.py</code>), deterministic for identical inputs:</p>
+<ul>
+<li><strong>Buses</strong>: <code>v:&lt;channel&gt;</code> (virtual bed inputs), <code>g:&lt;group&gt;</code> (group buses), <code>o:&lt;slot&gt;</code> (physical outputs).</li>
+<li><strong>Master</strong>: filters on every virtual input (tone controls, loudness compensation).</li>
+<li><strong>Edges</strong>, evaluated in order: <code>v → g</code> (routing and fold-down gains), then <code>g → g</code> (bass redirects, sources before targets).</li>
+<li><strong>Outputs</strong> <code>g → o</code>: band filters (crossovers, bass high-pass, allpasses), cabin EQ, polarity, and per-preset delay and gain.</li>
+</ul>
+<p>The audio plane needs to know nothing else: a graph is a list of biquads, delays and gains. That is what makes a hot-plug change cheap and safe: compute the new graph, swap it at a block boundary with a crossfade.</p>
+
+<h2 id="safe">The safe default tune</h2>
+<p>Before any microphone measurement, the hub already has the geometry: slot positions and seat ear positions. The safe default (<code>tune.py</code>) uses only that:</p>
+<ul>
+<li><strong>Delays</strong>: every output's sound should arrive at the preset's reference point at the same time. With distance \(r_k\), module latency \(L_k\) samples and acoustic offset \(o_k\), the arrival is \(t_k = (r_k + o_k)/c + L_k/f_s\); each output is delayed by \(\max_j t_j - t_k\).</li>
+<li><strong>Levels</strong>: a point-source estimate \(S_k - 20\log_{10}r_k\) (sensitivity at 1 m minus spreading) per output; the louder outputs are attenuated to match the quietest. It never boosts, so it never costs headroom.</li>
+</ul>
+<p>This is crude (it knows nothing about reflections, modes or the mounting), but it is safe, immediate and already centres the image for the preset seat as well as geometry allows. Calibration (Lectures 13–14) replaces it with measured values.</p>
+
+<h2 id="hub">When a module is plugged in</h2>
+<p>On every bus event the hub (<code>hub.py</code>) does, in order:</p>
+<ol class="steps">
+<li>Locate modules in free slots acoustically and assign their roles.</li>
+<li>Re-solve the topology.</li>
+<li>Measure what is new (in simulation, through the virtual car's microphones).</li>
+<li>Re-calibrate.</li>
+<li>Compile the DSP graphs: the safe default and the calibrated tune, for A/B listening.</li>
+<li>Render binaural responses for every seat, for the headphone app (Lecture 18).</li>
+</ol>
+<p>Steps 3 and 6 are cached per module model and position, so a change only costs the new parts. In a real car, step 2's result plays immediately with the safe default tune; calibration follows when the owner runs it.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>spec/module-descriptor.schema.json</code>, <code>spec/vehicle-profile.schema.json</code>; <code>descriptor.py</code>, <code>vehicle.py</code>, <code>schemas.py</code>.</li>
+<li><code>registry.py</code>: slots, checks, generic mode (<code>GENERIC_HP_FACTOR = √2</code>, <code>GENERIC_TRIM_DB = −3</code>).</li>
+<li><code>crossover.py</code>, <code>topology.py</code>: tiers, crossovers, bass management, per-output filter chains, topology hash.</li>
+<li><code>channels.py</code>: <code>BED</code>, <code>FOLD_RULES</code>, <code>resolve_routing()</code>.</li>
+<li><code>graph.py</code>: the DSP graph; <code>tune.py</code>: the safe default tune.</li>
+<li><code>install.py</code>, <code>hub.py</code>: virtual installations and the hub's reaction to changes.</li>
+<li><code>examples/modules/*.json</code>, <code>examples/vehicles/generic-sedan.yaml</code>, <code>examples/installs/*.yaml</code>.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Why the tier filters sum to an allpass</h3>
+<p>Write \(L_i, H_i\) for the LR low- and high-pass at crossover \(i\), and \(A_i = L_i + H_i\) for their allpass sum (Lecture 6). For three tiers with crossovers 1 and 2 the rule gives: tier 0: \(L_1A_2\); tier 1: \(H_1L_2\); tier 2: \(H_1H_2\). Summing,</p>
+\[ L_1A_2 + H_1(L_2 + H_2) = L_1A_2 + H_1A_2 = (L_1 + H_1)A_2 = A_1A_2 \]
+<p>an allpass. By induction the same holds for any number of tiers: the allpass factors on the lower tiers make every partial sum look like "one tier" to the crossovers above it. Without them (tier 0 as plain \(L_1\)), the sum would be \(L_1 + H_1A_2\), which is not allpass: the woofer and the mid/tweeter pair would be out of phase around \(x_2\).</p>
+<h3>Determinism</h3>
+<p>The solver sorts everything it iterates over (slots, groups, tiers) and rounds frequencies to 0.1 Hz before they enter the graph. The graph is serialized as canonical JSON and hashed, so two hubs given the same car produce the same hash, and a field report can be reproduced exactly from the installation file. This is a requirement, not a nicety: without it, a bug seen in one car could not be replayed in simulation.</p>
+<h3>Cost of the graph</h3>
+<p>A 3-way group's tweeter output carries an LR4 high-pass at each of two crossovers (two biquads each), plus the bass allpass for the redirect (two biquads): about six biquads before EQ, plus up to eight EQ biquads. Twenty outputs at about 14 biquads each is 280 biquads; at 5 multiply-adds per biquad and 48 000 samples per second that is 67 million multiply-adds per second. Comfortable for a modern automotive DSP, and the reason the main path uses IIR filters, not long FIRs (Lecture 15).</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>The front groups have a 2-way woofer + tweeter. Compute the crossover.
+<details><summary>Answer</summary>f_H = 5000 (woofer), f_L = max(1500, 1600) = 1600 (tweeter). Window [2263, 3536]: LR4 at √(2263·3536) = 2828 Hz.</details></li>
+<li>A car has only front coaxials and a centre. Which bed channels fold where?
+<details><summary>Answer</summary>LFE → FL and FR at −3 dB; SL/SR → FL/FR at −3 dB (no BL/BR); BL/BR → FL/FR at −6 dB (no SL/SR); TFL/TFR → FL/FR at −3 dB; TBL/TBR → FL/FR at −6 dB. Nothing is dropped.</details></li>
+<li>With a subwoofer, why does a headrest's bass go to FL/FR and not to the subwoofer?
+<details><summary>Answer</summary>The headrest's lower edge is 220 Hz (above 80, so the corner stays 220). Redirecting 220 Hz to a trunk subwoofer would be localizable (above 150 Hz), and headrests are not front mains, so the rule sends it to the larger same-side front group instead.</details></li>
+<li>An unsigned tweeter declares hpMin 1600 Hz. What crossover does it get with the mid-80?
+<details><summary>Answer</summary>Generic mode: hpMin × √2 = 2263 Hz, so f_L = 2263. Window [3200, 6364] → LR4 at √(3200·6364) = 4513 Hz (versus 3795 Hz signed).</details></li>
+<li><em>(Harder.)</em> Extend the allpass proof to four tiers and write each tier's filter product.
+<details><summary>Answer</summary>Tier 0: L₁A₂A₃; tier 1: H₁L₂A₃; tier 2: H₁H₂L₃; tier 3: H₁H₂H₃. Sum: tiers 2+3 = H₁H₂A₃; plus tier 1 = H₁A₃(L₂+H₂) = H₁A₂A₃; plus tier 0 = A₂A₃(L₁+H₁) = A₁A₂A₃.</details></li>
+<li><em>(Harder.)</em> Why must the safe default tune never boost, while calibration may (up to 3 dB)?
+<details><summary>Answer</summary>The safe default works blind: a boost based on an estimate could push a module into clipping or beyond its excursion with no measurement to justify it, and it would reduce the headroom the limiter relies on. Calibration has measured the actual response and accounts for boosts in gain staging (Lecture 16), so a small, justified boost is safe.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Separate module (portable, on the module), topology (hub, per set of modules), cabin (hub, measured) and listener (app). Each change recomputes only its layer and later ones.</li>
+<li>Smart modules on A2B; a control plane that thinks and an audio plane that executes a graph.</li>
+<li>Signed descriptors declare band, protection floor, sensitivity, latency, offset and protection parameters; unsigned ones run in generic mode (+½ octave high-pass, −3 dB).</li>
+<li>The solver: groups, tiers, crossovers, bass management, allpass-compensated filter chains, a fixed 7.1.4 bed with fold-down rules. Pure and deterministic.</li>
+<li>The safe default tune aligns arrivals and levels from geometry, never boosting; the hub re-solves on every hot-plug.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>The project's <code>docs/architecture/system-architecture.md</code> and <code>component-map.md</code>.</li>
+<li>Analog Devices, <em>A2B Transceiver Technical Reference</em> (AD2420/AD2430 families): the bus.</li>
+<li>ITU-R BS.775-3 and BS.2051-2: multichannel layouts and downmixing [ITU-R-BS775], [ITU-R-BS2051].</li>
+<li>F. E. Toole, <em>Sound Reproduction</em> [Toole2018]: bass management in multichannel systems.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const MOD = { woofer: ["woofer", 45, 5000, 40, null], mid: ["midrange", 180, 9000, 150, null], tweeter: ["tweeter", 1500, 20000, 1600, null], c165: ["coax2way", 50, 20000, 45, null], c100: ["coax2way", 95, 20000, 70, null], center: ["fullrange", 130, 18000, 120, null], height: ["coax2way", 110, 20000, 100, null], headrest: ["fullrange", 220, 18000, 200, null], sub: ["subwoofer", 25, 200, 22, 200] };
+  const FOLD = { FL: [[["C", -3]]], FR: [[["C", -3]]], C: [[["FL", -3], ["FR", -3]], [["FL", 0]], [["FR", 0]]], LFE: [[["FL", -3], ["FR", -3]], [["C", 0]]], SL: [[["BL", 0]], [["FL", -3]]], SR: [[["BR", 0]], [["FR", -3]]], BL: [[["SL", 0]], [["FL", -6]]], BR: [[["SR", 0]], [["FR", -6]]], TFL: [[["SL", -3]], [["BL", -3]], [["FL", -3]]], TFR: [[["SR", -3]], [["BR", -3]], [["FR", -3]]], TBL: [[["BL", -3]], [["SL", -3]], [["FL", -6]]], TBR: [[["BR", -3]], [["SR", -3]], [["FR", -6]]] };
+  const BED = ["FL", "FR", "C", "LFE", "SL", "SR", "BL", "BR", "TFL", "TFR", "TBL", "TBR"];
+  function solve() {
+    const g = {}, add = (grp, key) => (g[grp] = g[grp] || []).push(key);
+    const f = document.getElementById("tf").value, s = document.getElementById("ts").value, b = document.getElementById("tb").value, h = document.getElementById("th").value;
+    const front = { "3way": ["woofer", "mid", "tweeter"], "2way": ["woofer", "tweeter"], c165: ["c165"], c100: ["c100"], none: [] }[f];
+    for (const side of ["FL", "FR"]) front.forEach(k => add(side, k));
+    if (document.getElementById("tc").checked) add("C", "center");
+    if (s !== "none") { add("SL", s); add("SR", s); }
+    if (b !== "none") { add("BL", b); add("BR", b); }
+    if (h !== "none") { add("TFL", "height"); add("TFR", "height"); if (h === "all") { add("TBL", "height"); add("TBR", "height"); } }
+    if (document.getElementById("thr").checked) { add("HR_driver_L", "headrest"); add("HR_driver_R", "headrest"); }
+    if (document.getElementById("tsub").checked) add("LFE", "sub");
+    const generic = document.getElementById("tg").checked, issues = [];
+    const tier = k => { const [kind, fmin, fmax, hp, lp] = MOD[k]; const hpm = generic ? hp * Math.SQRT2 : hp; return { k, kind, fmin, fmax, hp: hpm, lo: Math.max(hpm, fmin), hi: lp ? Math.min(fmax, lp) : fmax, c: Math.sqrt(fmin * fmax) }; };
+    const plans = {};
+    for (const [name, keys] of Object.entries(g)) {
+      const tiers = keys.map(tier).sort((x, y) => x.c - y.c), xos = [];
+      for (let i = 0; i + 1 < tiers.length; i++) {
+        const lo = tiers[i + 1].lo, hi = tiers[i].hi, wl = lo * Math.SQRT2, wh = hi / Math.SQRT2; let fc, ord, st;
+        if (wl <= wh) { fc = Math.sqrt(wl * wh); ord = 4; st = "ok"; } else if (lo <= hi) { fc = Math.sqrt(lo * hi); ord = 8; st = "narrow"; issues.push(["warning", `${name}: ${tiers[i].kind}/${tiers[i + 1].kind} overlap is narrow; LR8`]); } else { fc = Math.sqrt(lo * hi); ord = 4; st = "gap"; issues.push(["warning", `${name}: ${tiers[i].kind}/${tiers[i + 1].kind} bands do not overlap`]); }
+        xos.push({ fc: Math.max(fc, tiers[i + 1].hp), ord, st, a: tiers[i].kind, b: tiers[i + 1].kind });
+      }
+      if (name !== "LFE" && ["woofer", "midrange"].includes(tiers[tiers.length - 1].kind)) issues.push(["info", `${name}: no tweeter, reduced high frequencies`]);
+      plans[name] = { tiers, xos };
+    }
+    const hasSub = "LFE" in plans, bassFc = {};
+    for (const [n, p] of Object.entries(plans)) if (n !== "LFE") bassFc[n] = hasSub ? Math.max(p.tiers[0].lo, 80) : p.tiers[0].lo;
+    const side = n => (n === "C" ? "center" : n.endsWith("L") ? "left" : "right");
+    const usable = (t, fc) => t in bassFc && bassFc[t] < fc;
+    for (const [n, p] of Object.entries(plans)) {
+      if (n === "LFE") { p.hp = p.tiers[0].hp; p.role = "protect"; continue; }
+      const fc = bassFc[n]; let tg = [];
+      if (hasSub && (n === "FL" || n === "FR" || fc <= 150)) { tg = [["LFE", 0]]; if (fc > 150) issues.push(["warning", `${n}: bass below ${Math.round(fc)} Hz to the subwoofer may be localizable`]); }
+      else if (n !== "FL" && n !== "FR") {
+        const sd = side(n);
+        if (sd === "left" && usable("FL", fc)) tg = [["FL", 0]]; else if (sd === "right" && usable("FR", fc)) tg = [["FR", 0]];
+        else if (sd === "center") { if (usable("FL", fc) && usable("FR", fc)) tg = [["FL", -3], ["FR", -3]]; else if (usable("FL", fc)) tg = [["FL", 0]]; else if (usable("FR", fc)) tg = [["FR", 0]]; }
+      }
+      p.hp = fc; p.role = tg.length ? "bass" : "protect"; p.to = tg;
+    }
+    // routing
+    const present = new Set(Object.keys(plans)), route = {};
+    const chans = BED.concat([...present].filter(x => x.startsWith("HR_")).sort());
+    for (const ch of chans) {
+      if (present.has(ch)) { route[ch] = [[ch, 0]]; continue; }
+      const opt = (FOLD[ch] || []).find(o => o.every(([t]) => present.has(t)));
+      if (opt) { route[ch] = opt; issues.push(["info", `fold-down: ${ch} → ${opt.map(([t, gg]) => `${t} ${gg >= 0 ? "+" : "−"}${Math.abs(gg)} dB`).join(", ")}`]); }
+      else { route[ch] = null; issues.push([["FL", "FR", "C"].includes(ch) ? "error" : "warning", `no group can play ${ch}`]); }
+    }
+    return { plans, route, issues };
+  }
+  const name = k => ({ woofer: "woofer 165", mid: "mid 80", tweeter: "tweeter 25", c165: "coax 165", c100: "coax 100", center: "centre 90", height: "height 100", headrest: "headrest 50", sub: "sub 250" })[k];
+  function render() {
+    const { plans, route, issues } = solve();
+    const order = ["FL", "FR", "C", "LFE", "SL", "SR", "BL", "BR", "TFL", "TFR", "TBL", "TBR", "HR_driver_L", "HR_driver_R"];
+    let html = "<thead><tr><th>Group</th><th>Modules (tiers)</th><th>Crossovers</th><th>Bass high-pass</th><th>Bass goes to</th></tr></thead><tbody>";
+    for (const n of order) { const p = plans[n]; if (!p) continue;
+      html += `<tr><td>${n}</td><td>${p.tiers.map(t => name(t.k)).join(" → ")}</td><td>${p.xos.map(x => `${Math.round(x.fc)} Hz LR${x.ord}${x.st !== "ok" ? " (" + x.st + ")" : ""}`).join(", ") || "–"}</td><td>${Math.round(p.hp)} Hz ${p.role === "protect" ? "(protect)" : "LR4"}</td><td>${n === "LFE" ? "–" : p.to.length ? p.to.map(([t, gg]) => t + (gg ? ` ${gg} dB` : "")).join(", ") : "nowhere"}</td></tr>`; }
+    document.getElementById("tGroups").innerHTML = html + "</tbody>";
+    let r = "<thead><tr><th>Bed channel</th><th>Plays on</th></tr></thead><tbody>";
+    for (const [ch, opt] of Object.entries(route)) r += `<tr><td>${ch}</td><td>${opt ? opt.map(([t, gg]) => t === ch ? "its own group" : `${t} ${gg >= 0 ? "+" : "−"}${Math.abs(gg)} dB`).join(", ") : "<b>dropped</b>"}</td></tr>`;
+    document.getElementById("tRoute").innerHTML = r + "</tbody>";
+    document.getElementById("tIssues").innerHTML = issues.length ? issues.map(([lv, m]) => `<li><b>${lv}</b>: ${m}</li>`).join("") : "<li>No issues.</li>";
+  }
+  document.querySelectorAll("#hero select, #hero input").forEach(e => e.addEventListener("change", render));
+  render();
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="11-spatial.html"><small>Previous · Lecture 11</small>How we hear direction</a><a href="13-eq.html"><small>Next · Lecture 13</small>Calibration I: the target and the EQ</a></div></footer>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+</body>
+</html>

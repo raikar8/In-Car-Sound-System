@@ -1,0 +1,260 @@
+<!--{"search": "Lecture on loudspeakers for car audio: how a moving-coil driver works, the electro-mechanical model, Thiele-Small parameters, the closed box, cone excursion and xmax, sensitivity and efficiency, directivity and beaming, voice-coil heating and nonlinear distortion, and the module descriptors of a plug-and-play system. Labs show closed-box response and excursion, piston directivity polar plots and a two-time-constant thermal model.", "toc": [["anatomy", "Anatomy"], ["model", "The electro-mechanical model"], ["ts", "Thiele–Small parameters"], ["radiate", "Why the response is flat"], ["box", "The closed box"], ["exc", "Excursion"], ["sens", "Sensitivity and power"], ["dir", "Directivity"], ["heat", "Heat"], ["nonlin", "Nonlinearity"], ["module", "The module descriptor"], ["deep", "Going deeper"], ["ex", "Exercises"], ["sum", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Loudspeakers</h1>
+      <p class="lede">A loudspeaker is a motor that pushes air. Its physics fits in two equations, and those two equations explain why bass needs big cones, why tweeters beam, why speakers break, and what a DSP must do to protect them.</p>
+      <ul>
+        <li>The mass-spring-motor model and the Thiele–Small parameters</li>
+        <li>Why the response is flat above resonance and falls below it</li>
+        <li>Excursion, heat and distortion: the three ways a speaker fails</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 1, 3–4.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>A closed-box driver: level and cone travel</h4>
+      <svg id="spSpl" role="img" aria-label="Sound pressure level of a closed-box driver"></svg>
+      <svg id="spX" role="img" aria-label="Cone excursion against frequency with the xmax limit"></svg>
+      <div class="controls">
+        <label>Module <select id="spm"><option value="woofer">Woofer 165 (55 Hz, Qtc 0.9)</option><option value="sub">Subwoofer 250 (38 Hz, Qtc 0.71)</option><option value="coax">Coax 100 (90 Hz, Qtc 1.0)</option></select></label>
+        <label>Drive level <output for="spd"></output><input id="spd" type="range" min="-30" max="0" step="0.5" value="-6" data-unit=" dBFS"></label>
+        <label>High-pass at <output for="sph"></output><input id="sph" type="range" min="0" max="120" value="0" data-unit=" Hz"></label>
+      </div>
+      <div class="readout" id="spRead"></div>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="anatomy">Anatomy of a moving-coil driver</h2>
+<p>Almost every car loudspeaker is a <strong>moving-coil</strong> (electrodynamic) driver, the design patented by Rice and Kellogg in 1925:</p>
+<ul>
+<li>A <strong>diaphragm</strong> (cone or dome) pushes the air. Cones of paper, polypropylene or aluminium for woofers and mids; small fabric or metal domes for tweeters.</li>
+<li>A <strong>voice coil</strong> of fine copper or aluminium wire is glued to the diaphragm and sits in the narrow gap of a permanent <strong>magnet</strong> (ferrite or neodymium).</li>
+<li>A <strong>suspension</strong>, the flexible surround at the rim and the corrugated spider behind the cone, centres the cone and pulls it back to rest. It acts as a spring.</li>
+<li>A <strong>basket</strong> (frame) holds it all; an <strong>enclosure</strong> (a box, or the door cavity) keeps the sound from the back of the cone from cancelling the front.</li>
+</ul>
+<p>Current through the coil in the magnetic field produces a force (the Lorentz force); the cone moves; the air moves. The project's modules span the usual family: a 25 mm tweeter, an 80 mm midrange, a 90 mm centre, 100 mm and 165 mm coaxials (a tweeter mounted in the middle of a woofer), a 165 mm woofer, a 50 mm headrest speaker and a 250 mm subwoofer (<code>examples/modules/</code>).</p>
+
+<h2 id="model">The electro-mechanical model</h2>
+<p>Two laws couple the electrical and mechanical sides, both through the <strong>force factor</strong> \(Bl\): the magnetic flux density in the gap times the length of wire in it, in tesla·metres (equivalently newtons per ampere).</p>
+<ul>
+<li><strong>Motor</strong>: a current \(i\) produces a force \(F = Bl\,i\) on the coil.</li>
+<li><strong>Generator</strong>: a coil moving at velocity \(u\) produces a voltage \(e = Bl\,u\), the back-EMF, which opposes the current.</li>
+</ul>
+<p>The mechanical side is a mass on a spring with friction. The moving mass \(M_{ms}\) (cone, coil and the air that moves with them), the suspension compliance \(C_{ms}\) (the inverse of stiffness) and the mechanical loss \(R_{ms}\) obey Newton's law:</p>
+\[ M_{ms}\,\ddot x + R_{ms}\,\dot x + \frac{x}{C_{ms}} = Bl\; i \]
+<p>The electrical side is the coil's resistance \(R_e\) and inductance \(L_e\), plus the back-EMF:</p>
+\[ v = R_e\, i + L_e \frac{di}{dt} + Bl\,\dot x \]
+<p>An amplifier drives a voltage \(v\). Everything a speaker does at low and mid frequencies follows from these two coupled equations. A key consequence: the back-EMF term acts like extra mechanical damping, \((Bl)^2/R_e\), because a moving coil in a magnet is a generator that dumps energy into the amplifier's low output impedance. Most of a woofer's damping is electrical, which is why a speaker sounds "tighter" on a good amplifier and why a broken connection makes the cone flap freely.</p>
+
+<h2 id="ts">Thiele–Small parameters</h2>
+<p>In the early 1970s Neville Thiele and Richard Small showed that a handful of parameters, now named after them, predict a driver's low-frequency behaviour in any box [Small1973]:</p>
+<div class="scroll"><table>
+<thead><tr><th>Parameter</th><th>Meaning</th><th>Formula</th></tr></thead>
+<tbody>
+<tr><td>\(f_s\)</td><td>Free-air resonance: where mass and suspension spring balance</td><td>\(\dfrac{1}{2\pi\sqrt{M_{ms}C_{ms}}}\)</td></tr>
+<tr><td>\(Q_{ms}\)</td><td>Mechanical damping (how sharp the resonance would be from friction alone)</td><td>\(\dfrac{2\pi f_s M_{ms}}{R_{ms}}\)</td></tr>
+<tr><td>\(Q_{es}\)</td><td>Electrical damping (from the back-EMF)</td><td>\(\dfrac{2\pi f_s M_{ms} R_e}{(Bl)^2}\)</td></tr>
+<tr><td>\(Q_{ts}\)</td><td>Total damping</td><td>\(\dfrac{Q_{ms}Q_{es}}{Q_{ms}+Q_{es}}\)</td></tr>
+<tr><td>\(V_{as}\)</td><td>Volume of air with the same stiffness as the suspension</td><td>\(\rho c^2 S_d^2 C_{ms}\)</td></tr>
+<tr><td>\(S_d\)</td><td>Effective cone area</td><td>165 mm woofer ≈ 0.013 m²</td></tr>
+<tr><td>\(x_{\max}\)</td><td>Largest linear excursion (one way)</td><td>woofer 5.5 mm, sub 13 mm</td></tr>
+</tbody></table></div>
+
+<h2 id="radiate">Why the response is flat above resonance</h2>
+<p>A small source radiates a pressure proportional to the rate of change of the air it displaces, that is, to its volume acceleration: \(p \propto \rho\, S_d\, \ddot x\) (in "Going deeper" this falls out of the spherical wave of Lecture 1). Now compare the driver's mechanical regimes for a sinusoidal force of fixed size:</p>
+<ul>
+<li><strong>Well below resonance</strong> the spring dominates: displacement \(x\) is constant, so acceleration \(\ddot x = -\omega^2 x\) rises with \(f^2\). The sound pressure rises 12 dB per octave: a 2nd-order high-pass.</li>
+<li><strong>Well above resonance</strong> the mass dominates: \(F = M\ddot x\), so acceleration is constant and the pressure is flat. This <strong>mass-controlled</strong> region is the driver's useful band.</li>
+<li><strong>At resonance</strong> the spring and mass cancel and only damping limits the motion: a peak (Q > 0.7) or a gentle shoulder (Q ≤ 0.7).</li>
+</ul>
+<p>So a driver is a 2nd-order high-pass filter at its resonance with quality factor \(Q_{ts}\), exactly the analog section of Lecture 4. At the top of its range the flat region ends too: the coil inductance reduces the current, the cone stops moving as a rigid piston (it "breaks up" into ripples, causing peaks and dips), and the driver beams. Each module descriptor states its usable band as the −6 dB points after its own factory correction (<code>band</code> in the JSON), and the simulation models each module as a 2nd-order high-pass and low-pass at those edges (<code>measure.driver_model</code>).</p>
+
+<h2 id="box">The closed box</h2>
+<p>Without an enclosure, the back of the cone radiates the same sound in opposite phase, and at low frequencies (where the path around the driver is short compared with the wavelength) the two cancel. A <strong>closed (sealed) box</strong> traps the back wave. The air inside acts as a second spring, in parallel with the suspension. With box volume \(V_b\) and compliance ratio \(\alpha = V_{as}/V_b\):</p>
+\[ f_c = f_s\sqrt{1 + \alpha}, \qquad Q_{tc} = Q_{ts}\sqrt{1+\alpha} \]
+<p>The box raises both the resonance and the Q by the same factor. The response is a 2nd-order high-pass at \(f_c\):</p>
+\[ \frac{p(s)}{p_{\text{passband}}} = \frac{s^2}{s^2 + \dfrac{\omega_c}{Q_{tc}}\,s + \omega_c^2} \]
+<p>\(Q_{tc} = 0.707\) gives the flattest response (Butterworth); 0.5 is overdamped and "tight"; around 1 it has a 1.25 dB bump at resonance and is often chosen for small boxes. The project's subwoofer has \(f_c = 38\) Hz, \(Q_{tc} = 0.71\); the 165 mm woofer in a door 55 Hz and 0.9; the small 100 mm coax 90 Hz and 1.0 (the <code>protection</code> block of each descriptor). A car door is not a sealed box (it leaks, and its panels flex), so real door woofers deviate; the descriptor values are the effective ones.</p>
+<p>Alternatives exist. A <strong>vented (bass-reflex)</strong> box adds a port tuned to a frequency near \(f_s\): the air in the port resonates with the box, the port does the radiating, and the cone barely moves at the tuning frequency. More output near tuning, a 4th-order (24 dB/octave) roll-off below it, and the cone "unloads" below tuning, so it must be protected with a high-pass. Car subwoofers use both types.</p>
+
+<h2 id="exc">Excursion: the first way a speaker fails</h2>
+<p>For a fixed drive voltage, what does the cone's <em>displacement</em> do? Since pressure goes with acceleration and the pressure is flat above \(f_c\), the displacement must fall 12 dB per octave above \(f_c\). Below \(f_c\) the box and suspension springs hold it to a constant. So displacement versus frequency is a 2nd-order <em>low-pass</em> at \(f_c\) with the same \(Q_{tc}\):</p>
+\[ \frac{x(s)}{x_{\text{DC}}} = \frac{\omega_c^2}{s^2 + \dfrac{\omega_c}{Q_{tc}}\,s + \omega_c^2} \]
+<p>This is the excursion model the project's engine uses to protect every woofer in real time (<code>engine/dynamics.py</code>, after [Small1973], [Klippel]): the drive signal goes through this low-pass, scaled so a full-scale signal below resonance gives the descriptor's <code>excursionMmAtFullScale</code> (9 mm for the woofer, against an \(x_{\max}\) of 5.5 mm). Look at the lab at the top:</p>
+<ul>
+<li>At a given drive level, excursion is largest at and below resonance, exactly where the response is already falling. Bass that the speaker barely reproduces still moves the cone the most.</li>
+<li>Halving the frequency while keeping the same <em>sound pressure</em> needs four times the excursion (above resonance). Deep bass at high level needs a large cone area \(S_d\) and a long \(x_{\max}\): that is what a subwoofer is.</li>
+<li>A high-pass filter in the DSP below the driver's band removes most of the excursion for almost no audible loss. Try 60 Hz on the woofer. This is the protective high-pass every module declares (<code>hpMinHz</code>), and the topology never crosses a driver over below it (Lecture 6).</li>
+</ul>
+<p>Beyond \(x_{\max}\) the coil leaves the uniform magnetic field and the suspension stiffens: distortion rises steeply. Further still the coil hits the back plate, or the suspension tears. The limiter of Lecture 16 keeps the predicted excursion below 90% of \(x_{\max}\).</p>
+
+<h2 id="sens">Sensitivity, efficiency and power</h2>
+<p><strong>Sensitivity</strong> is the SPL at 1 m on axis for 1 W (or 2.83 V into 8 Ω, which is 1 W). Typical car drivers: 84–91 dB. The <strong>reference efficiency</strong> of a driver in its piston band follows from the Thiele–Small parameters:</p>
+\[ \eta_0 = \frac{4\pi^2}{c^3}\,\frac{f_s^3\,V_{as}}{Q_{es}} \]
+<p>A typical value is 0.5%: 99.5% of the electrical power becomes heat. 1 W at 1% efficiency radiates 10 mW, about 89 dB at 1 m in half-space. Two practical consequences: amplifier power is mostly spent heating voice coils, and every 3 dB more level doubles that heat.</p>
+<p>The amplifier drives a voltage; the power is \(P = V^2/|Z|\), where \(Z\) is the driver's impedance (nominally 4 Ω in cars, but it has a peak at resonance and rises with inductance at high frequencies). Car amplifiers are class-D chips like the TAS6424 [TI-TAS6424]: four channels from the 14 V supply, or more with a boost converter.</p>
+
+<h2 id="dir">Directivity: why tweeters beam</h2>
+<p>A cone is not a point. When its size is comparable with the wavelength, sound from different parts of the cone reaches an off-axis listener with different delays and partly cancels. For a rigid circular piston of radius \(a\) in a flat baffle, the far-field pressure at angle \(\theta\) off axis is</p>
+\[ D(\theta) = \frac{2J_1(ka\sin\theta)}{ka\sin\theta}, \qquad k = \frac{2\pi f}{c} \]
+<p>where \(J_1\) is the Bessel function of the first kind. The single number that matters is \(ka\), the circumference of the piston in wavelengths:</p>
+<ul>
+<li>\(ka < 1\): nearly omnidirectional.</li>
+<li>\(ka = 1\) (\(f = c/2\pi a\)): beaming begins. For the 165 mm woofer (effective radius about 6.5 cm) that is 840 Hz; for the 25 mm tweeter (about 1.2 cm), 4.5 kHz.</li>
+<li>\(ka = 3.83\): the first null appears at 90°; above it the beam narrows and side lobes appear.</li>
+</ul>
+<div class="lab" id="dirLab">
+  <h4>Lab: the directivity of a piston</h4>
+  <svg id="dirSvg" role="img" aria-label="Polar plot of piston directivity"></svg>
+  <div class="controls">
+    <label>Piston radius <output for="dra"></output><input id="dra" type="range" min="0.5" max="12" step="0.1" value="6.5" data-unit=" cm"></label>
+    <label>Frequency <output for="drf"></output><input id="drf" type="range" min="0" max="1000" value="600"></label>
+  </div>
+  <div class="readout" id="dirRead"></div>
+  <p>Rings at −6, −12 and −18 dB. A woofer used up to 3 kHz beams strongly; a tweeter crossed over at 3.7 kHz is still wide. That is one reason crossover frequencies are chosen where the two drivers have similar directivity (Lecture 6), and why a pillar tweeter must be aimed towards the listeners.</p>
+</div>
+<p>Directivity also explains why in a car the woofers in the doors near your feet sound fine at low frequencies, but anything above about 1 kHz should come from drivers high up and aimed at the heads: the dash midrange and pillar tweeter in the project's 3-way front.</p>
+
+<h2 id="heat">Heat: the second way a speaker fails</h2>
+<p>The coil dissipates \(P = i^2 R_e\) as heat. It has little thermal mass, so it heats up in seconds; the heat then flows into the magnet and frame, which heat up over minutes. A first-order model for each stage:</p>
+\[ \tau_{\text{coil}}\,\frac{dT_c}{dt} = R_c P - (T_c - T_m), \qquad \tau_{\text{mag}}\,\frac{dT_m}{dt} = R_m P - (T_m - T_{\text{amb}}) \]
+<p>Too hot and the glue softens, the coil deforms and rubs, the insulation burns. Before that, <strong>power compression</strong> sets in: copper's resistance rises 0.39% per kelvin, so at a 100 K rise \(R_e\) is 39% higher and the same voltage gives 1.4 dB less power; loud passages get quieter and the response shifts. The project's engine averages the delivered power with each module's two time constants (<code>tauCoilS</code>, 3–8 s; <code>tauMagnetS</code>, 60–150 s) and turns the driver down just enough to keep the coil average within twice the rating and the magnet average within the rating (<code>engine/dynamics.py</code>, Lecture 16). A cold driver can take a short burst; it can never take more heat than it can shed.</p>
+<div class="lab" id="th">
+  <h4>Lab: five minutes of loud music, through a two-stage thermal model</h4>
+  <svg id="thSvg" role="img" aria-label="Coil and magnet heat over time against their budgets"></svg>
+  <div class="controls">
+    <label>Average power <output for="thp"></output><input id="thp" type="range" min="0.2" max="2" step="0.05" value="1.2" data-unit=" × rating"></label>
+    <label>Bursts <output for="thb"></output><input id="thb" type="range" min="1.5" max="6" step="0.5" value="3" data-unit=" × average"></label>
+    <label style="flex:0 0 auto">Protection <input id="thx" type="checkbox" checked></label>
+  </div>
+  <div class="readout" id="thRead"></div>
+  <p>Woofer time constants (coil 5 s, magnet 90 s). Heat is shown as the averaged power relative to the rating. With protection on, the gain drops only when an average would cross its budget.</p>
+</div>
+
+<h2 id="nonlin">Nonlinearity: the third limit</h2>
+<p>The linear model assumes \(Bl\), the suspension stiffness and the inductance are constants. In reality they depend on the cone position: \(Bl(x)\) falls as the coil leaves the gap, \(K_{ms}(x)\) rises as the suspension stretches, \(L_e(x)\) changes as the coil moves relative to the iron. The result is <strong>harmonic distortion</strong> (new frequencies at multiples of the signal) and <strong>intermodulation distortion</strong> (sum and difference frequencies between two notes; a bass note modulating a voice). Distortion grows quickly as the excursion approaches \(x_{\max}\). Klippel's large-signal measurement and control methods [Klippel] are the industry tools for this; Lecture 9 shows how the measurement chain separates harmonics from the linear response.</p>
+
+<h2 id="module">The module descriptor</h2>
+<p>A plug-and-play system needs each speaker to describe itself. The descriptor of the 165 mm woofer (<code>examples/modules/woofer-165.json</code>) contains:</p>
+<pre><code>"kind": "woofer",
+"band": { "fMinHz": 45, "fMaxHz": 5000, "ref": "-6dB, after layer-1 correction" },
+"hpMinHz": 40,            // never send it anything below this
+"sensitivityDb": 89, "powerW": 100, "impedanceOhm": 4,
+"latencySamples": 24,     // the module's own processing delay
+"acousticOffsetMm": 25,   // acoustic centre behind the mounting face
+"directivity": "medium",
+"protection": { "xmaxMm": 5.5, "fsHz": 55.0, "qtc": 0.9,
+                "excursionMmAtFullScale": 9.0, "ampPowerW": 120.0,
+                "tauCoilS": 5.0, "tauMagnetS": 90.0 }</code></pre>
+<p>"Layer-1 correction" is the module's own factory EQ, which flattens the driver on its own before it ever reaches a car. The hub (the central DSP) then only has to deal with the car: crossovers, levels, delays and cabin EQ. The acoustic offset matters for timing: sound appears to come from a point inside the driver, not from its front face, and 25 mm is 73 µs. The protection block lets the hub protect a driver it has never seen before, from the same models you met above.</p>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Pressure from a small piston</h3>
+<p>A small sphere pulsating with volume velocity \(Q = S_d\,\dot x\) radiates (from the spherical wave of Lecture 1, matching velocities at its surface for \(ka \ll 1\)) \(p(r) = \frac{j\omega\rho_0 Q}{4\pi r}e^{-jkr}\). The factor \(j\omega Q\) is the volume <em>acceleration</em>: hence flat pressure where the cone acceleration is constant. Mounted in a large baffle (half space), the same source gives twice the pressure.</p>
+<h3>Deriving the closed-box response</h3>
+<p>Drive with voltage \(V\), ignore \(L_e\). From the electrical equation, \(i = (V - Bl\,u)/R_e\). Substituting into the mechanical one (with box stiffness added, \(1/C_{mt} = 1/C_{ms} + \rho c^2S_d^2/V_b\)):</p>
+\[ \left(j\omega M_{ms} + R_{ms} + \frac{(Bl)^2}{R_e} + \frac{1}{j\omega C_{mt}}\right)u = \frac{Bl}{R_e}V \]
+<p>Multiply by \(j\omega\) and divide by \(M_{ms}\): the acceleration is \(\frac{Bl V}{R_e M_{ms}}\cdot\frac{s^2}{s^2 + s\,\omega_c/Q_{tc} + \omega_c^2}\), with \(\omega_c^2 = 1/(M_{ms}C_{mt})\) and \(1/Q_{tc} = (R_{ms} + (Bl)^2/R_e)/(\omega_c M_{ms})\). Flat acceleration above \(\omega_c\) with level \(Bl\,V/(R_e M_{ms})\): a strong motor (\(Bl\)) and a light cone make an efficient driver. Divide by \(s^2\) to get the displacement low-pass used for protection.</p>
+<h3>Where the efficiency formula comes from</h3>
+<p>Radiated power in half space is \(W = \rho_0 (S_d\ddot x)^2/(2\pi c)\); input power is \(V^2/R_e\). With the acceleration level above, \(\eta_0 = \frac{\rho_0 (Bl)^2 S_d^2}{2\pi c R_e M_{ms}^2}\). Rewriting with the Thiele–Small definitions gives \(\eta_0 = \frac{4\pi^2}{c^3}\frac{f_s^3 V_{as}}{Q_{es}}\). Hoffman's "iron law" follows: for a given efficiency, lower bass (\(f_s\)) needs a bigger box (\(V_{as}\)) or accepts a different Q. You cannot have small, deep and loud at once.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>A driver has \(f_s = 40\) Hz, \(Q_{ts} = 0.4\), \(V_{as} = 30\) L. What box volume gives \(Q_{tc} = 0.707\), and what is \(f_c\) then?
+<details><summary>Answer</summary>√(1+α) = 0.707/0.4 = 1.768, α = 2.125, V_b = 30/2.125 = 14.1 L. f_c = 40 × 1.768 = 70.7 Hz.</details></li>
+<li>The woofer module gives 9 mm at full scale below resonance and has xmax 5.5 mm. What is the largest drive level, in dBFS, it can take at 30 Hz without protection? With a 2nd-order Butterworth high-pass at 60 Hz?
+<details><summary>Answer</summary>At 30 Hz the excursion low-pass (f_c = 55 Hz, Q 0.9) is |1/(1 − 0.298 + j·0.606)| = 1.078, +0.65 dB: 9 × 1.078 = 9.7 mm at 0 dBFS, so the limit is 20 log10(5.5/9.7) = −4.9 dBFS. A Butterworth high-pass at 60 Hz is −12.3 dB at 30 Hz, leaving 2.35 mm at full scale: no limit at 30 Hz (xmax would be reached only at +7.4 dBFS, beyond full scale).</details></li>
+<li>At what frequency does a 250 mm subwoofer (effective radius 10.5 cm) start to beam? Does it matter in a car?
+<details><summary>Answer</summary>c/(2πa) = 343/(0.66) = 520 Hz. It plays below 80–120 Hz, so no.</details></li>
+<li>A driver of 89 dB/W/m must reach 105 dB at the listener 1 m away (ignoring cabin gain). How much power? Its coil resistance rises by 60 K; how much level is lost?
+<details><summary>Answer</summary>16 dB above 89 → 10^1.6 = 40 W. Resistance +23.4%, so power at the same voltage −0.9 dB.</details></li>
+<li><em>(Harder.)</em> Show that for a closed-box driver driven at constant SPL (not constant voltage) above resonance, the excursion rises 12 dB per octave as the frequency falls. Why does cabin gain change this picture in a car?
+<details><summary>Answer</summary>Constant SPL means constant acceleration |ẍ| = ω²|x|, so |x| ∝ 1/f²: +12 dB per octave down. In a sealed cabin below its first mode, pressure for a given volume displacement is roughly constant (it compresses the cabin air; Lecture 7), so the SPL rises 12 dB/octave below ~60 Hz for constant excursion: the cabin cancels the 1/f² law, and a small sub can produce deep bass in a car that it never could in a room.</details></li>
+<li><em>(Harder.)</em> Using the thermal model, a driver at 2× its rating for a burst: how long before the coil average reaches 2× rating if τ = 5 s and it starts cold? What if it starts at 1× steady state?
+<details><summary>Answer</summary>The average approaches 2 as 2(1 − e^{−t/τ}); it reaches 2 only asymptotically, so a cold driver can take 2× indefinitely as far as the coil is concerned, but the magnet average (τ = 90 s) reaches its 1× budget after τ ln 2 = 62 s. Starting at 1×: coil average 1 + (2 − 1)(1 − e^{−t/5}), again below 2; the magnet is already at budget, so protection acts at once. The slow stage sets the long-term limit, the fast stage the short-term one.</details></li>
+</ol>
+
+<h2 id="sum">Summary</h2>
+<ul>
+<li>A moving-coil driver is a motor (\(F = Bl\,i\)) and a generator (\(e = Bl\,u\)) coupled to a mass on a spring. Thiele–Small parameters capture it.</li>
+<li>Pressure follows cone acceleration: flat above resonance, a 2nd-order high-pass below. A closed box raises \(f_c\) and \(Q_{tc}\) by \(\sqrt{1+\alpha}\).</li>
+<li>Excursion is a 2nd-order low-pass: bass moves the cone most. High-passing below the band protects it cheaply.</li>
+<li>Efficiency is about 1%: power becomes heat, with fast (coil) and slow (magnet) time constants. Beyond \(x_{\max}\) and with heat, distortion and compression rise.</li>
+<li>Pistons beam above \(ka = 1\). Each module's descriptor carries its band, sensitivity, latency, acoustic offset and protection models so a hub can use and protect it.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>R. H. Small, "Closed-box loudspeaker systems, Parts I and II" [Small1973]; A. N. Thiele, "Loudspeakers in vented boxes," <em>J. Audio Eng. Soc.</em> 19, 1971.</li>
+<li>L. L. Beranek, T. J. Mellow, <em>Acoustics: Sound Fields, Transducers and Vibration</em>, chapters 3–7 (electro-mechano-acoustical circuits, radiation, directivity).</li>
+<li>W. Klippel, "Tutorial: Loudspeaker nonlinearities—causes, parameters, symptoms," <em>J. Audio Eng. Soc.</em> 54(10):907–939, 2006 [Klippel].</li>
+<li>F. E. Toole, <em>Sound Reproduction</em>, 3rd ed., Routledge, 2018 [Toole2018]: what loudspeaker measurements mean for listeners.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const MOD = { woofer: { fc: 55, q: 0.9, x0: 9, xmax: 5.5 }, sub: { fc: 38, q: 0.71, x0: 22, xmax: 13 }, coax: { fc: 90, q: 1.0, x0: 14, xmax: 2.5 } };
+  const f = C.logspace(10, 1000, 400);
+  const so = (fq, fc, q) => { const s = [0, fq / fc]; return C.cx.add(C.cx.add(C.cx.mul(s, s), C.cx.scale(s, 1 / q)), [1, 0]); };
+  C.lab("hero", () => {
+    const m = MOD[document.getElementById("spm").value], g = 10 ** (C.val("spd") / 20), hp = C.val("sph");
+    const hpH = fq => { if (!hp) return [1, 0]; const s = [0, fq / hp]; const s2 = C.cx.mul(s, s); return C.cx.div(s2, so(fq, hp, Math.SQRT1_2)); };
+    const spl = f.map(fq => { const s = [0, fq / m.fc]; return C.db(C.cx.abs(C.cx.mul(C.cx.div(C.cx.mul(s, s), so(fq, m.fc, m.q)), hpH(fq))) * g); });
+    const x = f.map(fq => m.x0 * g * C.cx.abs(C.cx.div(C.cx.mul([1, 0], hpH(fq)), so(fq, m.fc, m.q))));
+    C.plot(document.getElementById("spSpl"), [{ x: f, y: spl, color: C.col.teal, label: "Level (dB re full-scale passband)" }], { xmin: 10, xmax: 1000, xlog: true, ymin: -48, ymax: 6, h: 170, marks: [{ x: m.fc, label: "fc" }] });
+    const xm = Math.max(m.xmax * 1.6, ...x);
+    C.plot(document.getElementById("spX"), [{ x: f, y: x, color: C.col.yellow, label: "Cone excursion (mm)" }, { x: [10, 1000], y: [m.xmax, m.xmax], color: C.col.red, dash: "6 4", label: "xmax" }], { xmin: 10, xmax: 1000, xlog: true, ymin: 0, ymax: xm * 1.05, xlabel: "frequency (Hz)", h: 170 });
+    const over = f.filter((_, i) => x[i] > m.xmax);
+    document.getElementById("spRead").innerHTML = `<span><b>${C.fmt(Math.max(...x), 1)} mm</b>peak excursion</span><span><b style="color:${over.length ? "#e8452c" : "#4fc1c6"}">${over.length ? `over xmax below ${C.fmt(over[over.length - 1], 0)} Hz` : "within xmax"}</b>at this drive level</span>`;
+  });
+
+  // directivity (J1 by series)
+  const J1 = x => { let s = 0, t = x / 2; for (let k = 0; k < 40; k++) { s += t; t *= -(x * x / 4) / ((k + 1) * (k + 2)); } return s; };
+  const D = u => (Math.abs(u) < 1e-6 ? 1 : 2 * J1(u) / u);
+  C.lab("dirLab", () => {
+    const a = C.val("dra") / 100, fq = 100 * 200 ** (C.val("drf") / 1000), ka = 2 * Math.PI * fq / 343 * a;
+    document.querySelector('output[for="drf"]').textContent = `${C.fmt(fq, 0)} Hz`;
+    const svg = document.getElementById("dirSvg"), W = Math.max(svg.clientWidth, 260), H = Math.min(W * 0.62, 360);
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = `${H}px`; svg.replaceChildren();
+    const cx0 = W / 2, cy0 = H - 24, R = Math.min(W / 2 - 30, H - 44), rr = dbv => Math.max(0, (dbv + 30) / 30) * R;
+    for (const lv of [0, -6, -12, -18]) C.el("path", { d: `M${cx0 - rr(lv)},${cy0}A${rr(lv)},${rr(lv)} 0 0 1 ${cx0 + rr(lv)},${cy0}`, fill: "none", stroke: C.col.grid }, svg);
+    for (const deg of [-90, -60, -30, 0, 30, 60, 90]) { const t = deg * Math.PI / 180; C.el("line", { x1: cx0, y1: cy0, x2: cx0 + R * Math.sin(t), y2: cy0 - R * Math.cos(t), stroke: C.col.grid }, svg); C.el("text", { x: cx0 + (R + 10) * Math.sin(t), y: cy0 - (R + 10) * Math.cos(t) + 4, "text-anchor": "middle", fill: C.col.dim, "font-size": 11, text: `${deg}°` }, svg); }
+    let d = "";
+    for (let deg = -90; deg <= 90; deg += 1) { const t = deg * Math.PI / 180, v = C.db(D(ka * Math.sin(t))), r = rr(v); d += `${d ? "L" : "M"}${(cx0 + r * Math.sin(t)).toFixed(1)},${(cy0 - r * Math.cos(t)).toFixed(1)}`; }
+    C.el("path", { d, fill: "rgba(79,193,198,.18)", stroke: C.col.teal, "stroke-width": 2 }, svg);
+    C.el("text", { x: cx0 + 4, y: cy0 - rr(-6) + 12, fill: C.col.dim, "font-size": 11, text: "−6" }, svg);
+    let beam = 90; for (let deg = 0; deg <= 90; deg++) { if (C.db(D(ka * Math.sin(deg * Math.PI / 180))) < -6) { beam = deg; break; } }
+    document.getElementById("dirRead").innerHTML = `<span><b>${C.fmt(ka, 2)}</b>ka</span><span><b>${beam < 90 ? `±${beam}°` : "> ±90°"}</b>−6 dB beamwidth</span><span><b>${C.fmt(C.db(D(ka)), 1)} dB</b>at 90°</span>`;
+  });
+
+  // thermal
+  C.lab("th", () => {
+    const Pavg = C.val("thp"), burst = C.val("thb"), prot = document.getElementById("thx").checked;
+    const dt = 0.05, T = 300, n = T / dt, tc = 5, tm = 90;
+    let c = 0, mg = 0, gain = 1, minG = 1;
+    const ts = [], cs = [], ms = [], gs = [];
+    for (let i = 0; i < n; i++) {
+      const t = i * dt, ph = (t % 8) / 8;
+      const p0 = ph < 1 / burst ? Pavg * burst * 0.9 : 0.1 * Pavg / (1 - 1 / burst);   // average stays Pavg
+      let g2 = 1;
+      if (prot) {
+        const ac = Math.exp(-dt / tc), am = Math.exp(-dt / tm);
+        const gc = (2 - c * ac) / ((1 - ac) * p0 + 1e-12), gm = (1 - mg * am) / ((1 - am) * p0 + 1e-12);
+        g2 = Math.max(0.01, Math.min(1, gc, gm));
+      }
+      gain = g2; minG = Math.min(minG, gain);
+      const p = p0 * gain;
+      c += (p - c) * (1 - Math.exp(-dt / tc)); mg += (p - mg) * (1 - Math.exp(-dt / tm));
+      if (i % 4 === 0) { ts.push(t); cs.push(c); ms.push(mg); gs.push(10 * Math.log10(gain)); }
+    }
+    C.plot(document.getElementById("thSvg"), [
+      { x: ts, y: cs, color: C.col.yellow, width: 1.6, label: "Coil heat" }, { x: [0, T], y: [2, 2], color: C.col.yellow, dash: "6 4", width: 1.2, label: "coil budget" },
+      { x: ts, y: ms, color: C.col.red, width: 2, label: "Magnet heat" }, { x: [0, T], y: [1, 1], color: C.col.red, dash: "6 4", width: 1.2, label: "magnet budget" },
+    ], { xmin: 0, xmax: T, ymin: 0, ymax: Math.max(2.4, Pavg * burst * 0.95), xlabel: "time (s)", ylabel: "× rating", h: 230 });
+    document.getElementById("thRead").innerHTML = `<span><b>${C.fmt(10 * Math.log10(minG), 1)} dB</b>largest gain reduction</span><span><b>${C.fmt(Math.max(...cs), 2)}×</b>peak coil heat</span><span><b>${C.fmt(Math.max(...ms), 2)}×</b>peak magnet heat</span>`;
+  });
+}
+</script>

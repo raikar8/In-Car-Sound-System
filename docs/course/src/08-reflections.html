@@ -1,0 +1,251 @@
+<!--{"search": "Lecture on car cabin acoustics at high frequencies: rays and specular reflection, the image-source method, absorption coefficients of interior materials, seats and occupants, Sabine and Eyring reverberation time, the diffuse field and critical distance, early reflections, and measuring decay by Schroeder backward integration. Labs show image sources and a reflectogram in a cabin, compute reverberation time from materials, and fit decay curves.", "toc": [["rays", "Sound as rays"], ["images", "The image-source method"], ["absorb", "Absorption"], ["rt", "Reverberation time"], ["diffuse", "Direct and diffuse sound"], ["early", "Early reflections in a car"], ["tail", "The statistical tail"], ["measure", "Measuring decay"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["summary", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>The cabin at high frequencies</h1>
+      <p class="lede">Above a few hundred hertz, sound in a car behaves more like light in a hall of mirrors: it travels in straight lines, bounces off glass, and is soaked up by seats, carpet and people. Two simple ideas, mirror images and energy balance, predict most of it.</p>
+      <ul>
+        <li>The image-source method: every reflection is a virtual loudspeaker behind a wall</li>
+        <li>How materials and passengers set the reverberation time</li>
+        <li>Why the windscreen matters so much, and how decay is measured</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 1, 3, 7.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Image sources in the cabin, seen from above</h4>
+      <svg id="isSvg" role="img" aria-label="Top view of the cabin with the source, its mirror images and the listener"></svg>
+      <svg id="rgSvg" role="img" aria-label="Reflectogram: arrival time and level of each reflection"></svg>
+      <div class="controls">
+        <label>Source <select id="iss"><option value="fl">Left pillar tweeter</option><option value="fr" selected>Right pillar tweeter</option><option value="c">Centre (dash)</option></select></label>
+        <label>Reflection order <output for="iso"></output><input id="iso" type="range" min="1" max="3" value="2"></label>
+        <label>Wall absorption α <output for="isa"></output><input id="isa" type="range" min="0" max="0.9" step="0.05" value="0.3"></label>
+      </div>
+      <div class="readout" id="isRead"></div>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="rays">Sound as rays</h2>
+<p>When the wavelength is much smaller than the surfaces around it (above about 1 kHz, where \(\lambda < 34\) cm), sound can be treated like light: it travels in straight lines (<strong>rays</strong>) and reflects from large flat surfaces like a mirror, angle of reflection equal to angle of incidence (<strong>specular reflection</strong>). This is <strong>geometric acoustics</strong>. It is an approximation: it ignores diffraction (sound bending around edges, important near headrests and seat backs) and scattering from small objects, but it captures the timing and strength of the early reflections that shape what we hear.</p>
+<p>Each reflection loses part of its energy into the surface. A surface with <strong>absorption coefficient</strong> \(\alpha\) absorbs that fraction of the incident energy and reflects the rest, so the reflected pressure is scaled by</p>
+\[ |R| = \sqrt{1 - \alpha} \]
+<p>A ray that has bounced \(N\) times off surfaces with coefficients \(\alpha_i\) arrives with pressure \(\prod_i \sqrt{1-\alpha_i}\) times what it would have had over the same path length in free space, which itself falls as \(1/r\).</p>
+
+<h2 id="images">The image-source method</h2>
+<p>Here is the beautiful trick (Allen and Berkley, 1979 [AllenBerkley1979]). A reflection from a flat wall sounds exactly as if it came from a <strong>mirror image</strong> of the source behind the wall, at the same distance on the other side. The reflected path from source to wall to listener has the same length as the straight line from the image to the listener. So a reflection is just another source:</p>
+<ul>
+<li>Its <strong>delay</strong> is the image-to-listener distance divided by \(c\).</li>
+<li>Its <strong>level</strong> falls as \(1/r\) with that distance, times \(\sqrt{1-\alpha}\) for the wall.</li>
+<li>Its <strong>direction</strong> is the direction from which the image is seen, which matters for the binaural rendering of Lecture 18.</li>
+</ul>
+<p>Second-order reflections (two bounces) come from images of images: mirror the first-order image in another wall. In a rectangular box the images form a regular lattice: in each dimension, positions \(\pm(x_s - x_0) + 2mL_x + x_0\) for integers \(m\). The impulse response from the source to the listener is then simply the sum of delayed, scaled impulses, one per image:</p>
+\[ h(t) = \sum_{\text{images } i} \frac{\prod_{w} R_w^{\,n_{i,w}}}{r_i}\;\delta\!\left(t - \frac{r_i}{c}\right) \]
+<p>where \(n_{i,w}\) counts how many times image \(i\) has reflected from wall \(w\). Because each wall's reflection factor depends on frequency (glass reflects treble, carpet absorbs it), the project applies a reflection <em>filter</em> per wall per bounce rather than a single number (<code>cabin.py</code>, image order 2). Look at the lab at the top: the six first-order images (four walls drawn, plus floor and ceiling in the reflectogram), then the second-order ones.</p>
+<div class="idea"><b>Key idea.</b> A reflection is a virtual loudspeaker behind the wall. The image-source method turns a room into a cloud of virtual sources, each with its own delay, level and direction.</div>
+<p>The number of images grows quickly with order (in 3-D about \(\frac{4}{3}\pi N^3\) for order \(N\)), and their reflections arrive ever denser. Exact image sources are therefore used only for the first few orders (the early reflections), and the late part is modelled statistically.</p>
+
+<h2 id="absorb">Absorption: what the cabin is made of</h2>
+<p>The absorption coefficient depends on the material and the frequency. Porous materials (carpet, headliner, seat fabric, people's clothes) absorb by friction as air moves through their fibres, which works best when the material is thick compared with a quarter wavelength: they absorb treble well and bass poorly. Glass and hard plastic reflect almost everything, except that thin glass can vibrate at low frequencies and absorb a little bass (a panel absorber). The project's library uses representative values in octave bands (<code>materials.py</code>):</p>
+<div class="scroll"><table>
+<thead><tr><th>Material</th><th>125</th><th>250</th><th>500</th><th>1k</th><th>2k</th><th>4k Hz</th></tr></thead>
+<tbody>
+<tr><td>Windscreen</td><td>0.18</td><td>0.06</td><td>0.04</td><td>0.03</td><td>0.02</td><td>0.02</td></tr>
+<tr><td>Side glass</td><td>0.30</td><td>0.20</td><td>0.12</td><td>0.08</td><td>0.05</td><td>0.04</td></tr>
+<tr><td>Dashboard plastic</td><td>0.06</td><td>0.05</td><td>0.05</td><td>0.05</td><td>0.06</td><td>0.07</td></tr>
+<tr><td>Door trim</td><td>0.10</td><td>0.10</td><td>0.12</td><td>0.15</td><td>0.18</td><td>0.20</td></tr>
+<tr><td>Automotive carpet</td><td>0.08</td><td>0.24</td><td>0.57</td><td>0.69</td><td>0.71</td><td>0.73</td></tr>
+<tr><td>Headliner</td><td>0.10</td><td>0.30</td><td>0.60</td><td>0.75</td><td>0.80</td><td>0.80</td></tr>
+<tr><td>Cloth seat (m² per seat)</td><td>0.10</td><td>0.25</td><td>0.40</td><td>0.50</td><td>0.55</td><td>0.55</td></tr>
+<tr><td>Leather seat (m² per seat)</td><td>0.06</td><td>0.10</td><td>0.13</td><td>0.16</td><td>0.18</td><td>0.18</td></tr>
+<tr><td>Occupant (m² per person)</td><td>0.15</td><td>0.25</td><td>0.35</td><td>0.42</td><td>0.46</td><td>0.46</td></tr>
+</tbody></table></div>
+<p>Seats and people are counted as objects with an <strong>absorption area</strong> in square metres (the way concert-hall acousticians count audience seats [Beranek2004]), not as surfaces. The total absorption of the cabin in each band is</p>
+\[ A = \sum_i S_i\,\alpha_i + \sum_{\text{seats}} A_{\text{seat}} + \sum_{\text{people}} A_{\text{person}}\quad [\text{m}^2] \]
+<p>For the example sedan (cloth seats, the driver aboard) at 1 kHz: walls 8.0 m², four seats 2.0 m², the driver 0.42 m², total 10.4 m² over a surface of 18.5 m²: a mean absorption coefficient \(\bar\alpha = 0.56\). More than half the sound energy is lost at every bounce. Values are representative, not measured; a real project replaces them with supplier data measured to ISO 354.</p>
+
+<h2 id="rt">Reverberation time</h2>
+<p>After a sound stops, the energy in the cabin decays as it is absorbed. Model it as a diffuse field: energy evenly spread, travelling in all directions. A ray travels on average a distance \(4V/S\) between reflections (the <strong>mean free path</strong>, 1.06 m in the example cabin, about 3 ms), so it meets \(cS/(4V)\) surfaces per second and loses a fraction \(\bar\alpha\) at each. Energy decays exponentially, and the time for a 60 dB drop is</p>
+\[ T_{60} = \frac{24\ln 10}{c}\,\frac{V}{-S\ln(1 - \bar\alpha)} \approx \frac{0.161\,V}{-S\ln(1-\bar\alpha)} \qquad\text{(Eyring)} \]
+<p>For small \(\bar\alpha\), \(-\ln(1-\bar\alpha) \approx \bar\alpha\) and this becomes <strong>Sabine's formula</strong>, \(T_{60} = 0.161\,V/A\), found experimentally by Wallace Sabine around 1900 [Sabine1922]. In a car the absorption is large and Sabine overestimates: at 1 kHz it gives 0.076 s against Eyring's 0.052 s [Eyring1930]. The project uses Eyring. The example cabin's reverberation time:</p>
+<div class="bars" id="rtBars"></div>
+<p class="dim">From the example sedan's materials, computed by <code>CabinModel.summary()</code> (Eyring).</p>
+<div class="lab" id="rtLab">
+  <h4>Lab: change the interior, compute the reverberation</h4>
+  <svg id="rtSvg" role="img" aria-label="Reverberation time per octave band for the chosen interior and for the reference"></svg>
+  <div class="controls">
+    <label>Seats <select id="rs"><option value="cloth">Cloth</option><option value="leather">Leather</option></select></label>
+    <label>Roof <select id="rr"><option value="headliner">Headliner</option><option value="glass">Panoramic glass</option></select></label>
+    <label>People aboard <output for="rp"></output><input id="rp" type="range" min="0" max="4" value="1"></label>
+  </div>
+  <div class="readout" id="rtRead"></div>
+  <p>Leather and a glass roof make the cabin livelier (longer, brighter decay); every passenger makes it deader. That is why a tune calibrated with only the driver aboard must also be checked with passengers (Lecture 14).</p>
+</div>
+
+<h2 id="diffuse">Direct and diffuse sound: the critical distance</h2>
+<p>At a listener, the direct sound falls as \(1/r^2\) in energy, while the reverberant energy is roughly the same everywhere. The distance at which they are equal is the <strong>critical distance</strong>:</p>
+\[ r_c = \sqrt{\frac{Q_{\text{dir}}\,A'}{16\pi}}, \qquad A' = \frac{S\bar\alpha}{1-\bar\alpha} \]
+<p>(\(Q_{\text{dir}}\) is the source's directivity factor, 1 for an omnidirectional source; \(A'\) the "room constant"). In the example cabin \(r_c\) is about 0.3 m at 125 Hz and 0.7 m at 1–4 kHz. Listeners sit 0.5 to 1.5 m from most speakers: near or beyond the critical distance. So in a car the reverberant field is as strong as the direct sound for distant speakers, while close speakers (headrests, near-side door) are dominated by their direct sound. That balance changes with seat and speaker, and it is part of why each seat sounds different.</p>
+
+<h2 id="early">Early reflections in a car</h2>
+<p>Cars have their own reflection signature:</p>
+<ul>
+<li><strong>The windscreen</strong> is large, hard (α ≈ 0.03 at 1 kHz) and close to the dash speakers. A dash centre speaker produces a strong windscreen reflection within 1–2 ms of the direct sound: a comb filter (Lecture 1) and a pull of the image upward. Speakers are often aimed to avoid the glass.</li>
+<li><strong>The side windows</strong> reflect the far-side tweeter towards the near-side listener: a reflection that can be nearly as strong as the direct sound and arrives only a few milliseconds later.</li>
+<li><strong>Asymmetry</strong>: the driver sits close to the left door speakers and far from the right ones. Path differences of 0.5 m and more (1.5 ms) are normal, which the delays of Lecture 14 correct for one seat at a time.</li>
+<li>The precedence effect (Lecture 11) makes us localize the first arrival, so early reflections within a few milliseconds colour the sound rather than being heard as echoes.</li>
+</ul>
+
+<h2 id="tail">The statistical tail</h2>
+<p>After the first few reflections, arrivals become so dense that individual reflections are irrelevant. The number of reflections arriving per second grows as</p>
+\[ \frac{dN}{dt} = \frac{4\pi c^3 t^2}{V} \]
+<p>In a 4.9 m³ cabin it passes 1000 per second within about 2 ms and 10 000 per second within about 6 ms. The late response is then modelled as noise with an exponentially decaying envelope, with the decay rate of each band set by its reverberation time, and with the right level for the diffuse field. For binaural rendering the tail must also be partly decorrelated between the two ears, the way a diffuse field is (Lecture 18). The project's simulator adds such a tail after the image sources (<code>cabin.py</code>).</p>
+
+<h2 id="measure">Measuring decay: Schroeder backward integration</h2>
+<p>Given a measured impulse response, how do you read off \(T_{60}\)? The squared response fluctuates wildly; fitting a line to it is unreliable. Manfred Schroeder (1965) [Schroeder1965] showed that integrating the energy <em>backwards</em> from the end gives a smooth curve, the <strong>energy decay curve</strong>:</p>
+\[ \mathrm{EDC}(t) = \int_t^{\infty} h^2(\tau)\,d\tau, \qquad L(t) = 10\log_{10}\frac{\mathrm{EDC}(t)}{\mathrm{EDC}(0)} \]
+<p>It equals the ensemble average of many noise-burst decays. The standard (ISO 3382 [ISO3382]) fits a line between −5 and −25 dB (\(T_{20}\)) or −5 and −35 dB (\(T_{30}\)) and extrapolates to 60 dB. Background noise is the trap: integrating noise from the end adds a floor that bends the curve, so measurements must truncate the integral where the decay meets the noise. The project's scorecard checks the simulated cabin's reverberation this way (the "reverb-time" check).</p>
+<div class="lab" id="sd">
+  <h4>Lab: an impulse response and its decay curve</h4>
+  <svg id="sdSvg" role="img" aria-label="Squared impulse response and the Schroeder decay curve"></svg>
+  <div class="controls">
+    <label>True T₆₀ <output for="st"></output><input id="st" type="range" min="0.03" max="0.5" step="0.01" value="0.08" data-unit=" s"></label>
+    <label>Noise floor <output for="sn"></output><input id="sn" type="range" min="-90" max="-30" value="-50" data-unit=" dB"></label>
+    <label style="flex:0 0 auto">Truncate at the noise <input id="sx" type="checkbox"></label>
+  </div>
+  <div class="readout" id="sdRead"></div>
+  <p>With the floor at −50 dB and no truncation, the integrated noise holds the curve up near −35 dB and the estimate is ten times too long. Tick "truncate" and it is right again. Lower the floor to −80 dB and truncation hardly matters.</p>
+</div>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>cabin.py</code>: <code>_images()</code> (image positions and wall counts, order 2), per-wall reflection filters from the materials, the diffuse tail, Eyring reverberation (<code>t60()</code>), and the cross-fade from the modal model between 120 and 250 Hz.</li>
+<li><code>materials.py</code>: octave-band absorption of surfaces, seats and occupants.</li>
+<li><code>examples/vehicles/generic-sedan.yaml</code>: which material covers what fraction of each wall.</li>
+<li><code>evals/</code>: the reverb-time check against Schroeder integration.</li>
+<li><code>robustness.py</code>: re-simulates the cabin with passengers aboard.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Deriving Sabine and Eyring</h3>
+<p>Let \(E(t)\) be the sound energy density. In a diffuse field the energy striking unit area of wall per second is \(cE/4\) (a quarter of \(cE\), from averaging \(\cos\theta\) over a hemisphere). A source of power \(W\) gives \(V\,dE/dt = W - \frac{cA}{4}E\). Switching the source off: \(E(t) = E_0 e^{-cAt/(4V)}\), and a 60 dB drop takes \(T = \frac{4V\ln 10^6}{cA} = \frac{55.3\,V}{cA} = 0.161\,V/A\): Sabine. Eyring argued that energy is lost in discrete steps: after each mean free path \(4V/S\) the energy is multiplied by \((1-\bar\alpha)\), so \(E(t) = E_0(1-\bar\alpha)^{cSt/(4V)} = E_0 e^{cS\ln(1-\bar\alpha)t/(4V)}\), which gives the Eyring formula. They agree for small \(\bar\alpha\); for \(\bar\alpha \to 1\) (an anechoic room) Eyring correctly gives \(T \to 0\) while Sabine does not.</p>
+<h3>Critical distance</h3>
+<p>Steady state of the energy balance: \(E_{\text{rev}} = 4W/(cA')\) (using the room constant to discount the first reflection). The direct field gives \(E_{\text{dir}} = Q_{\text{dir}}W/(4\pi r^2 c)\). Setting them equal gives \(r_c^2 = Q_{\text{dir}}A'/(16\pi)\).</p>
+<h3>Why the EDC is the average decay</h3>
+<p>Schroeder's insight: the decay of a noise burst switched off at \(t = 0\), \(\int_0^\infty n(\tau)h(t-\tau)\,d\tau\) restricted to past excitation, has expected squared value proportional to \(\int_t^\infty h^2\,d\tau\) when the noise is white. One backward integral of one impulse response therefore replaces averaging dozens of noisy decays.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>Compute the reverberation time at 4 kHz of the example cabin with Sabine and Eyring, given \(V = 4.9\) m³, \(S = 18.54\) m², \(\bar\alpha = 0.61\).
+<details><summary>Answer</summary>Sabine: 0.161 × 4.9/(18.54 × 0.61) = 0.070 s. Eyring: −ln(0.39) = 0.942, 0.161 × 4.9/(18.54 × 0.942) = 0.045 s (the project's value).</details></li>
+<li>The right pillar tweeter is 1.06 m from the driver's head. Its first reflection off the left side window travels 1.60 m. When does it arrive relative to the direct sound, and how strong is it (side glass α = 0.08 at 1 kHz)?
+<details><summary>Answer</summary>Extra path 0.54 m → 1.57 ms later. Level: √0.92 × 1.06/1.60 = 0.636 → −3.9 dB. A strong reflection: a comb filter with notches every 635 Hz starting at 318 Hz.</details></li>
+<li>Three passengers join the driver. By how much does the 1 kHz reverberation time change (occupant 0.42 m² each)?
+<details><summary>Answer</summary>A rises from 10.42 to 11.68 m², ᾱ from 0.562 to 0.630. Eyring: 0.161 × 4.9/(18.54 × 0.994) = 0.043 s, against 0.052 s: about 18% shorter.</details></li>
+<li>What is the mean free path in the example cabin, and how many reflections does a ray undergo in 50 ms?
+<details><summary>Answer</summary>4V/S = 1.06 m. In 50 ms a ray travels 17.2 m: about 16 reflections. At 56% absorption each, that is a factor 0.44¹⁶ ≈ 2 × 10⁻⁶ in energy, −57 dB: consistent with T₆₀ ≈ 52 ms.</details></li>
+<li><em>(Harder.)</em> In 1-D, show that the image positions of a source at \(x_s\) between walls at 0 and \(L\) are \(\pm x_s + 2mL\), and that the number of reflections of image \(+x_s + 2mL\) is \(2|m|\) while for \(-x_s + 2mL\) it is \(|2m - 1|\).
+<details><summary>Answer</summary>Mirroring in x = 0 maps x → −x, in x = L maps x → 2L − x. Compositions of an even number of mirrors are translations by multiples of 2L (2|m| reflections); odd numbers are a mirror followed by a translation, −x_s + 2mL, needing |2m − 1| reflections (e.g. m = 0: one bounce off x = 0; m = 1: one bounce off x = L).</details></li>
+<li><em>(Harder.)</em> Derive \(dN/dt = 4\pi c^3t^2/V\) from the image lattice.
+<details><summary>Answer</summary>Images fill space with density 1/V (one per cabin-sized cell). Those arriving between t and t + dt lie in a spherical shell of radius ct and thickness c dt: count 4π(ct)²c dt / V.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>At high frequencies sound travels as rays and reflects specularly; each reflection loses a fraction α of its energy.</li>
+<li>Image sources turn reflections into virtual sources with their own delay, level and direction; early orders are computed exactly, the late part statistically.</li>
+<li>Total absorption \(A = \sum S\alpha\) + seats + people. Eyring's \(T_{60} = 0.161V/(-S\ln(1-\bar\alpha))\) suits damped cabins: about 0.05 s above 1 kHz, 0.25 s at 125 Hz in the example.</li>
+<li>Critical distance about 0.3–0.7 m: car listeners are near the balance of direct and reverberant sound. Windscreen and side windows give strong early reflections.</li>
+<li>Decay is measured by Schroeder backward integration, truncated at the noise floor.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>H. Kuttruff, <em>Room Acoustics</em> [Kuttruff2016]: chapters 4–5 (geometrical acoustics, image sources, reverberation, Sabine and Eyring).</li>
+<li>J. B. Allen, D. A. Berkley, "Image method for efficiently simulating small-room acoustics," <em>J. Acoust. Soc. Am.</em> 65(4):943–950, 1979 [AllenBerkley1979].</li>
+<li>M. R. Schroeder, "New method of measuring reverberation time," <em>J. Acoust. Soc. Am.</em> 37:409–412, 1965 [Schroeder1965]; ISO 3382-1/2 [ISO3382].</li>
+<li>L. L. Beranek, <em>Concert Halls and Opera Houses</em> [Beranek2004]: audience and seat absorption.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const lo = [-1.65, -0.76, 0.15], hi = [1.20, 0.76, 1.28], dims = [2.85, 1.52, 1.13];
+  const SRC = { fl: [1.0, -0.62, 1.0], fr: [1.0, 0.62, 1.0], c: [1.10, 0, 0.88] }, RCV = [0.35, -0.37, 0.80];
+  const imgs1d = (xs, d, N) => { const out = []; for (let m = -N; m <= N; m++) { out.push({ x: xs - lo[d] + 2 * m * dims[d] + lo[d], n: 2 * Math.abs(m) }); out.push({ x: -(xs - lo[d]) + 2 * m * dims[d] + lo[d], n: Math.abs(2 * m - 1) }); } return out.filter(o => o.n <= N); };
+  C.lab("hero", () => {
+    const s = SRC[document.getElementById("iss").value], N = C.val("iso"), a = C.val("isa"), R = Math.sqrt(1 - a);
+    const svg = document.getElementById("isSvg"), W = Math.max(svg.clientWidth, 260);
+    const span = [dims[0] * (2 * N + 1), dims[1] * (2 * N + 1)], sc = Math.min((W - 16) / span[0], 300 / span[1]), H = span[1] * sc + 16;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = `${H}px`; svg.replaceChildren();
+    const cxm = (lo[0] + hi[0]) / 2, X = x => W / 2 + (x - cxm) * sc, Y = y => H / 2 + y * sc;
+    for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) C.el("rect", { x: X(lo[0] + i * dims[0]), y: Y(lo[1] + j * dims[1]), width: dims[0] * sc, height: dims[1] * sc, fill: i || j ? "none" : "#0d1a40", stroke: i || j ? "rgba(233,237,249,.10)" : "rgba(233,237,249,.6)", "stroke-width": i || j ? 1 : 2 }, svg);
+    const ix = imgs1d(s[0], 0, N), iy = imgs1d(s[1], 1, N), iz = imgs1d(s[2], 2, N);
+    const list2 = [];
+    for (const u of ix) for (const v of iy) if (u.n + v.n <= N) list2.push({ x: u.x, y: v.x, n: u.n + v.n });
+    for (const im of list2) if (im.n) {
+      C.el("line", { x1: X(im.x), y1: Y(im.y), x2: X(RCV[0]), y2: Y(RCV[1]), stroke: im.n === 1 ? "rgba(247,228,99,.55)" : "rgba(127,140,255,.25)", "stroke-width": 1 }, svg);
+      C.el("circle", { cx: X(im.x), cy: Y(im.y), r: im.n === 1 ? 5 : im.n === 2 ? 3.5 : 2.5, fill: im.n === 1 ? C.col.yellow : C.col.blue }, svg);
+    }
+    C.el("circle", { cx: X(s[0]), cy: Y(s[1]), r: 6, fill: C.col.red }, svg);
+    C.el("circle", { cx: X(RCV[0]), cy: Y(RCV[1]), r: 0.0875 * sc, fill: "none", stroke: C.col.teal, "stroke-width": 2 }, svg);
+    C.el("text", { x: X(RCV[0]), y: Y(RCV[1]) + 0.0875 * sc + 12, "text-anchor": "middle", fill: C.col.teal, "font-size": 11, text: "driver" }, svg);
+    // 3-D reflectogram
+    const arr = [];
+    for (const u of ix) for (const v of iy) for (const w of iz) { const n = u.n + v.n + w.n; if (n > N) continue; const r = Math.hypot(u.x - RCV[0], v.x - RCV[1], w.x - RCV[2]); arr.push({ t: r / 343 * 1000, r, n }); }
+    const dir = arr.find(q => q.n === 0);
+    const tt = arr.map(q => q.t - 0), lv = arr.map(q => C.db(R ** q.n * dir.r / q.r));
+    C.plot(document.getElementById("rgSvg"), [
+      { x: arr.filter(q => q.n === 0).map(q => q.t), y: [0], type: "stem", color: C.col.red, label: "direct" },
+      { x: arr.filter(q => q.n === 1).map(q => q.t), y: arr.filter(q => q.n === 1).map(q => C.db(R * dir.r / q.r)), type: "stem", color: C.col.yellow, label: "1st order" },
+      { x: arr.filter(q => q.n >= 2).map(q => q.t), y: arr.filter(q => q.n >= 2).map(q => C.db(R ** q.n * dir.r / q.r)), type: "stem", color: C.col.blue, r: 2.5, width: 1.2, label: "higher orders" },
+    ], { xmin: 0, xmax: Math.min(25, Math.max(...tt) + 1), ymin: -30, ymax: 2, xlabel: "arrival (ms)", ylabel: "dB re direct", h: 190 });
+    const first = arr.filter(q => q.n === 1).sort((p, q) => q.r ** -1 - p.r ** -1)[0];
+    document.getElementById("isRead").innerHTML = `<span><b>${C.fmt(dir.t, 2)} ms</b>direct sound</span><span><b>${arr.length - 1}</b>reflections up to order ${N}</span><span><b>+${C.fmt(first.t - dir.t, 2)} ms, ${C.fmt(C.db(R * dir.r / first.r), 1)} dB</b>strongest first reflection</span>`;
+  });
+
+  // RT bars (from the project's summary)
+  const bands = [125, 250, 500, 1000, 2000, 4000], t60 = [0.252, 0.136, 0.069, 0.052, 0.046, 0.045];
+  document.getElementById("rtBars").innerHTML = bands.map((b, i) => `<div><span>${C.fmtHz(b)} Hz</span><i style="width:${t60[i] / 0.3 * 100}%"></i><span>${Math.round(t60[i] * 1000)} ms</span></div>`).join("");
+
+  // RT lab
+  const M = { windshield: [0.18, 0.06, 0.04, 0.03, 0.02, 0.02], dash: [0.06, 0.05, 0.05, 0.05, 0.06, 0.07], rearglass: [0.28, 0.18, 0.1, 0.07, 0.05, 0.04], parcel: [0.1, 0.2, 0.4, 0.55, 0.6, 0.6], trunk: [0.12, 0.3, 0.55, 0.65, 0.7, 0.7], side: [0.3, 0.2, 0.12, 0.08, 0.05, 0.04], door: [0.1, 0.1, 0.12, 0.15, 0.18, 0.2], pillar: [0.08, 0.1, 0.15, 0.25, 0.35, 0.4], carpet: [0.08, 0.24, 0.57, 0.69, 0.71, 0.73], headliner: [0.1, 0.3, 0.6, 0.75, 0.8, 0.8], glass: [0.25, 0.12, 0.06, 0.04, 0.03, 0.02] };
+  const seatA = { cloth: [0.1, 0.25, 0.4, 0.5, 0.55, 0.55], leather: [0.06, 0.1, 0.13, 0.16, 0.18, 0.18] }, occA = [0.15, 0.25, 0.35, 0.42, 0.46, 0.46];
+  const fr = 1.52 * 1.13, sd = 2.85 * 1.13, fl = 2.85 * 1.52, S = 2 * (fr + sd + fl), V = 2.85 * 1.52 * 1.13;
+  const rt = (seat, roof, people) => bands.map((_, b) => {
+    const walls = fr * (0.45 * M.windshield[b] + 0.55 * M.dash[b]) + fr * (0.3 * M.rearglass[b] + 0.2 * M.parcel[b] + 0.5 * M.trunk[b]) + 2 * sd * (0.35 * M.side[b] + 0.5 * M.door[b] + 0.15 * M.pillar[b]) + fl * M.carpet[b] + fl * (roof === "glass" ? 0.6 * M.glass[b] + 0.4 * M.headliner[b] : M.headliner[b]);
+    const A = walls + 4 * seatA[seat][b] + people * occA[b], al = Math.min(0.99, A / S);
+    return 0.161 * V / (-S * Math.log(1 - al));
+  });
+  C.lab("rtLab", () => {
+    const seat = document.getElementById("rs").value, roof = document.getElementById("rr").value, p = C.val("rp");
+    const a = rt(seat, roof, p), ref = rt("cloth", "headliner", 1);
+    C.plot(document.getElementById("rtSvg"), [{ x: bands, y: ref.map(v => v * 1000), color: "rgba(233,237,249,.5)", dash: "5 4", label: "Reference (cloth, headliner, driver)" }, { x: bands, y: a.map(v => v * 1000), color: C.col.yellow, label: "This interior" }],
+      { xmin: 100, xmax: 5000, xlog: true, ymin: 0, ymax: Math.max(320, ...a.map(v => v * 1000)) * 1.05, xticks: bands, ylabel: "T60 (ms)", xlabel: "octave band (Hz)", h: 220 });
+    document.getElementById("rtRead").innerHTML = `<span><b>${C.fmt(a[3] * 1000, 0)} ms</b>at 1 kHz</span><span><b>${C.fmt(a[0] * 1000, 0)} ms</b>at 125 Hz</span><span><b>${C.fmt(100 * (a[3] / ref[3] - 1), 0)}%</b>vs reference at 1 kHz</span>`;
+  });
+
+  // Schroeder decay lab
+  C.lab("sd", () => {
+    const T = C.val("st"), nf = 10 ** (C.val("sn") / 10), trunc = document.getElementById("sx").checked;
+    const fs = 8000, n = Math.round(fs * 0.6), r = C.rng(11), h2 = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const g = C.gauss(r); h2[i] = g * g * Math.exp(-13.82 * i / fs / T) + nf * C.gauss(r) ** 2; }
+    let end = n;
+    if (trunc) { // crude truncation: where the smoothed envelope meets the floor
+      const win = Math.round(fs * 0.005);
+      for (let i = 0; i + win < n; i += win) { let m = 0; for (let k = i; k < i + win; k++) m += h2[k]; if (m / win < 2 * nf) { end = i; break; } }
+    }
+    const edc = new Float64Array(n); let acc = 0;
+    for (let i = end - 1; i >= 0; i--) { acc += h2[i]; edc[i] = acc; }
+    const t = [], e = [], d = [];
+    for (let i = 0; i < n; i += 4) { t.push(i / fs * 1000); e.push(C.dbp(h2[i])); d.push(i < end ? C.dbp(edc[i] / edc[0]) : NaN); }
+    // T20 fit between -5 and -25 dB
+    let a = -1, b = -1; for (let i = 0; i < n; i++) { if (i >= end) break; const L = C.dbp(edc[i] / edc[0]); if (a < 0 && L <= -5) a = i; if (L <= -35) { b = i; break; } }
+    const t20 = b > a && a >= 0 ? 2 * (b - a) / fs : NaN;
+    C.plot(document.getElementById("sdSvg"), [{ x: t, y: e, color: "rgba(127,140,255,.45)", width: 1, label: "squared response" }, { x: t, y: d, color: C.col.yellow, width: 2.5, label: "Schroeder decay curve" }, { x: [0, T * 1000], y: [0, -60], color: C.col.teal, dash: "5 4", label: "true decay" }],
+      { xmin: 0, xmax: 600, ymin: -100, ymax: 5, xlabel: "time (ms)", ylabel: "dB", h: 230 });
+    document.getElementById("sdRead").innerHTML = `<span><b>${isFinite(t20) ? C.fmt(t20 * 1000, 0) + " ms" : "n/a"}</b>T₃₀ estimate (2 × the −5…−35 dB time)</span><span><b>${C.fmt(T * 1000, 0)} ms</b>true</span>`;
+  });
+}
+</script>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Personal sound zones</title>
+<meta name="claude:search" content="Lecture on personal sound zones: driving all speakers as an array so music adds up at one seat and cancels at the others. Acoustic contrast, pressure matching and regularized least squares (Tikhonov), the normal equations, array effort and the regularization trade-off, robustness to head movement, why control fails below 80 Hz and above about 1.6 kHz, modelling delay and causal FIR filters, the seat&#x27;s own speakers as a fallback, and the project&#x27;s results. A lab solves the zone filters live and draws the sound field over the cabin.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 20 of 23</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Personal sound zones</h1>
+      <p class="lede">The driver wants the navigation prompt; the passenger is on a call; the child in the back is asleep. Without walls, the only tool is interference: drive every speaker so that the sound adds up at one seat and cancels at the others. This lecture shows how far that can go in a car, and where physics stops it.</p>
+      <ul>
+        <li>How a least-squares problem turns twenty speakers into one directional source</li>
+        <li>Why the solution must be kept from trying too hard</li>
+        <li>Why zones work from 100 Hz to about 1.5 kHz and not below or above</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 3, 7, 14, 18.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: a bright seat and three dark ones</h4>
+      <canvas id="zMap" style="width:100%;border-radius:8px;display:block" role="img" aria-label="Sound pressure level over the cabin, top view"></canvas>
+      <div class="controls">
+        <label>Frequency <output for="zf"></output><input id="zf" type="range" min="80" max="3000" step="10" value="400" data-unit=" Hz"></label>
+        <label>Regularization log₁₀ β <output for="zb"></output><input id="zb" type="range" min="-4" max="1" step="0.1" value="-1.5"></label>
+        <label>Heads moved by <output for="zm"></output><input id="zm" type="range" min="0" max="0.12" step="0.01" value="0" data-unit=" m"></label>
+        <label>Drive <select id="zd"><option value="zone" selected>Zone filters (all speakers)</option><option value="own">Driver's own speakers only</option></select></label>
+      </div>
+      <div class="readout" id="zRead"></div>
+      <p class="dim">Top view, front of the car at the top; colour is the level relative to the driver's head: yellow as loud, teal about 10 dB quieter, blue 20 dB, near-black 40 dB. Eleven speakers as point sources with reflections from the six walls up to second order (image sources, Lecture 8); the wall reflection factor follows the cabin's reverberation time at each frequency. Six microphones per head. Filters are designed at the nominal heads; moving the heads tests them where they were not designed.</p>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#idea">The idea</a><a href="#contrast">Measuring a zone</a><a href="#pm">Pressure matching</a><a href="#reg">Regularization</a><a href="#limits">Where zones work</a><a href="#filters">From frequencies to filters</a><a href="#results">What the project achieves</a><a href="#project">In the project</a><a href="#deep">Going deeper</a><a href="#ex">Exercises</a><a href="#summary">Summary</a><a href="#read">Reading</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="idea">The idea</h2>
+<p>Each speaker's sound reaches every seat. At one frequency, the pressure at a point is a sum of complex contributions, one per speaker: \(p = \sum_l G_l q_l\), with \(G_l\) the transfer function from speaker \(l\) to the point and \(q_l\) the complex drive (gain and phase) of that speaker. With many speakers we can choose the drives so that the contributions add in phase at one place and cancel at others. This is beamforming, as in sonar or radio arrays, but in a small, reflective room with listeners close to the sources. In a car it is called a <strong>personal sound zone</strong>: a bright zone where the programme plays, and dark zones where it should be as quiet as possible [Druyvesteyn1997], [Cheer2013].</p>
+
+<h2 id="contrast">Measuring a zone</h2>
+<p>The figure of merit is the <strong>acoustic contrast</strong>: the mean energy at the bright seat's microphones over the mean energy at the dark seats',</p>
+\[ C = 10\log_{10}\frac{\frac{1}{M_b}\|\mathbf G_b\mathbf q\|^2}{\frac{1}{M_d}\|\mathbf G_d\mathbf q\|^2} \text{ dB} \]
+<p>with \(\mathbf G_b\) (\(M_b \times L\)) and \(\mathbf G_d\) (\(M_d \times L\)) the matrices of transfer functions from the \(L\) speakers to the bright and dark microphones. Even without any processing a car has some contrast: the driver is closer to the driver's own speakers. That <em>natural</em> contrast is the baseline a zone must beat. Contrast at the design microphones flatters the design; the honest measure is at ears of heads that have moved, as real passengers do.</p>
+
+<h2 id="pm">Pressure matching</h2>
+<p>Maximizing contrast alone would accept any sound at the bright seat, even a badly coloured one. The project instead uses <strong>pressure matching</strong>: reproduce a target pressure \(\mathbf p_t\) at the bright microphones (what the calibrated tune plays there through the seat's own speakers), while keeping the dark seats quiet and the drives reasonable [Cheer2013], [Elliott2012]:</p>
+\[ \min_{\mathbf q}\ \|\mathbf G_b\mathbf q - \mathbf p_t\|^2 + \kappa\|\mathbf G_d\mathbf q\|^2 + \beta\|\mathbf q\|^2 \]
+<p>Setting the gradient with respect to \(\mathbf q^*\) to zero gives the normal equations, an \(L \times L\) linear system per frequency:</p>
+\[ \left(\mathbf G_b^H\mathbf G_b + \kappa\,\mathbf G_d^H\mathbf G_d + \beta\,\mathbf I\right)\mathbf q = \mathbf G_b^H\mathbf p_t \]
+<p>The project weights the dark seats \(\kappa = 100\) times more than an error at the bright seat. That costs some level at the bright seat; since contrast is a ratio, a gain per frequency then restores the level without changing the contrast, as far as the effort limit allows. The lab solves exactly this system for 11 speakers.</p>
+
+<h2 id="reg">Regularization</h2>
+<p>Without \(\beta\), the solution can drive speakers hard against each other: two neighbours with large, almost opposite drives produce a tiny net sound at the microphones and a perfect-looking result. Such solutions waste excursion and amplifier power, and they fall apart as soon as a head moves, because they rely on precise cancellation. Mathematically, the matrix \(\mathbf A = \mathbf G_b^H\mathbf G_b + \kappa\mathbf G_d^H\mathbf G_d\) is ill-conditioned: some directions in the space of drives barely change the pressure at the microphones, and a solution may use them freely. Adding \(\beta\mathbf I\) (Tikhonov regularization) raises every eigenvalue by \(\beta\), so directions with eigenvalues much smaller than \(\beta\) are suppressed.</p>
+<p>The project chooses \(\beta\) per frequency as the smallest value, relative to the trace of \(\mathbf A\) and no smaller than 0.03, that keeps the total drive \(\|\mathbf q\|^2\) within <strong>+6 dB</strong> of the reference drive (the seat's own speakers alone). Try it in the lab: lower \(\beta\) and the contrast at the design heads rises, along with the effort; then move the heads 5 cm and watch the contrast of the low-\(\beta\) solution collapse.</p>
+<div class="idea"><b>Key idea.</b> A zone is a least-squares fit, and like any fit to a few points, it can over-fit. Regularization trades a little contrast at the microphones for a solution that uses little effort and still works when the listener moves.</div>
+
+<h2 id="limits">Where zones work</h2>
+<p><strong>Low frequencies.</strong> Below about 80 Hz the cabin is smaller than half a wavelength: it moves as one pressure chamber (Lecture 7), and every seat hears the same bass. No arrangement of drives can make one seat loud and another quiet, because the field has no spatial variation to work with [Cheer2013]. Zones leave the bass alone.</p>
+<p><strong>High frequencies.</strong> A cancellation is only as wide as the region over which the field is coherent. In a diffuse field the correlation between two points falls as \(\sin kd/kd\) (Lecture 18), with its first zero at \(d = \lambda/2\): 21 cm at 800 Hz, 11 cm at 1.6 kHz, 4 cm at 4 kHz. Above about 1.5 kHz, filters fitted at the microphones stop working a few centimetres away. Fortunately, there the seat's own nearby speakers (headrests) already give a natural contrast by being close [Druyvesteyn1997].</p>
+<p>So the project controls 80–1600 Hz (<code>CONTROL_HZ</code>) and fades, over half an octave, to the seat's own speakers outside it, equalized to the target's level.</p>
+
+<h2 id="filters">From frequencies to filters</h2>
+<p>The solution is computed on a grid of 2049 frequencies (11.7 Hz apart) and turned into one FIR filter per speaker by an inverse FFT: 2048 taps, 43 ms. The ideal solution is not causal (some speakers would have to start before the music arrives), so the target includes a <strong>modelling delay</strong> of 8 ms: the filters may "look ahead" by that much, and the whole zone plays 8 ms late. Each module's protective high-pass is part of the plant, so the solver never asks a tweeter for bass, and part of the final filter, so the protection check still passes (Lecture 12). The engine then plays these filters as ordinary FIR stages; the check confirms the engine output matches the designed filters to −56 dB.</p>
+
+<h2 id="results">What the project achieves</h2>
+<p>For the driver as the bright seat in the example sedan, 100–1250 Hz (check <code>sound-zones</code>):</p>
+<table>
+<thead><tr><th>Configuration</th><th>Contrast</th></tr></thead>
+<tbody>
+<tr><td>No zone (the tune at all seats)</td><td>2.9 dB</td></tr>
+<tr><td>Driver's own speakers alone</td><td>6.9 dB</td></tr>
+<tr><td>Zone filters, at the design microphones</td><td>21.4 dB</td></tr>
+<tr><td>Zone filters, heads moved (forward, back, lean, taller)</td><td><strong>15.8 dB</strong> (worst 13.7)</td></tr>
+</tbody></table>
+<p>The bright seat stays within 1.8 dB of the tune's level, the drive is +3.8 dB above the reference, and protection passes. A contrast of 15 dB is not silence: speech at a dark seat is still audible, but much less intelligible and less distracting, which is the realistic goal. Published in-car systems report similar figures [Cheer2013].</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>zones.py</code>: <code>Plant</code> (transfer functions to six microphones per head, with high-passes), <code>reference()</code> (the target), <code>design()</code> (regularized pressure matching, effort limit, fade, FIR), <code>contrast()</code>, <code>evaluate()</code> (nominal and moved heads), <code>zone_graph()</code> (filters into the engine graph), <code>SecondProgramme</code> (a different source for another seat).</li>
+<li>Constants: <code>CONTROL_HZ</code> (80, 1600), <code>EFFORT_MAX_DB</code> 6, <code>BETA_MIN</code> 0.03, <code>DARK_WEIGHT</code> 100, <code>MODEL_DELAY_S</code> 8 ms, <code>TAPS</code> 2048.</li>
+<li><code>robustness.py</code>: the head movements used for validation.</li>
+<li>Check: <code>sound-zones</code>.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Deriving the normal equations</h3>
+<p>Write \(J(\mathbf q) = (\mathbf G_b\mathbf q - \mathbf p_t)^H(\mathbf G_b\mathbf q - \mathbf p_t) + \kappa\,\mathbf q^H\mathbf G_d^H\mathbf G_d\mathbf q + \beta\,\mathbf q^H\mathbf q\). Treating \(\mathbf q\) and \(\mathbf q^*\) as independent (Wirtinger calculus), \(\partial J/\partial\mathbf q^* = \mathbf G_b^H(\mathbf G_b\mathbf q - \mathbf p_t) + \kappa\mathbf G_d^H\mathbf G_d\mathbf q + \beta\mathbf q = 0\), which rearranges to the system above. The matrix is Hermitian and, with \(\beta > 0\), positive definite, so the solution is unique.</p>
+<h3>Acoustic contrast control</h3>
+<p>Maximizing \(C\) directly is a generalized eigenvalue problem: \(\mathbf q\) is the eigenvector of \((\mathbf G_d^H\mathbf G_d + \delta\mathbf I)^{-1}\mathbf G_b^H\mathbf G_b\) with the largest eigenvalue [ChoiKim2002]. It gives the highest contrast but no control of the bright-zone response, which then sounds coloured; pressure matching gives slightly less contrast and a response that sounds like the tune.</p>
+<h3>Why moving heads hurt more at high frequencies</h3>
+<p>A dark-zone null is a point where many contributions cancel. Its width scales with the wavelength: the pressure grows roughly as \(k\,\delta\) for a displacement \(\delta\) from a perfect null. At 1 kHz, a 5 cm move is \(k\delta = 0.92\): the null is gone. At 200 Hz it is 0.18: the null survives.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>The bright microphones receive a mean energy of 1.0 and the dark ones 0.025 (in the same units). What is the contrast?
+<details><summary>Answer</summary>10 log₁₀(1/0.025) = 16.0 dB.</details></li>
+<li>Below what frequency is the example cabin (2.85 m long) smaller than half a wavelength?
+<details><summary>Answer</summary>λ/2 = 2.85 m → λ = 5.7 m → f = 343/5.7 = 60 Hz. The first mode is at 60.2 Hz (Lecture 7); below it the cabin acts as one chamber.</details></li>
+<li>What does a modelling delay of 8 ms cost the listener, and why is it acceptable?
+<details><summary>Answer</summary>The zone's sound is 8 ms late. For music it is inaudible; for lip sync with a screen it is well within tolerance; it must be counted in the latency budget (Lecture 15) and matched by the other outputs.</details></li>
+<li>With \(L\) = 20 speakers and 6 microphones at each of 4 seats, how large is the linear system per frequency, and how many such systems are solved?
+<details><summary>Answer</summary>20 × 20 per frequency, for 2049 frequencies, and repeated for up to 25 values of β per frequency until the effort limit holds: about 51 000 small solves per design.</details></li>
+<li><em>(Harder.)</em> Show that adding \(\beta\mathbf I\) bounds the norm of the solution by \(\|\mathbf G_b^H\mathbf p_t\|/\beta\).
+<details><summary>Answer</summary>A = G_b^H G_b + κ G_d^H G_d is Hermitian positive semi-definite, so all eigenvalues of A + βI are ≥ β. Hence ‖(A + βI)⁻¹‖ ≤ 1/β and ‖q‖ = ‖(A + βI)⁻¹ G_b^H p_t‖ ≤ ‖G_b^H p_t‖/β.</details></li>
+<li><em>(Harder.)</em> Why are the dark-seat microphones also needed at the bright seat's neighbours that are not occupied?
+<details><summary>Answer</summary>They are not, if the goal is only the occupied seats; but sound reflected from an empty seat region still reaches others. The project darkens all other seats so the design does not depend on occupancy. With fewer dark seats the array has more freedom and the contrast at the remaining ones rises.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>A zone drives every speaker as an array: sound adds at the bright seat and cancels at the dark ones.</li>
+<li>Pressure matching: min ‖G_b q − p_t‖² + κ‖G_d q‖² + β‖q‖², solved per frequency by the normal equations.</li>
+<li>Regularization limits effort (+6 dB) and keeps the solution robust to moving heads.</li>
+<li>Zones work from about 80 Hz (below, the cabin is one chamber) to about 1.6 kHz (above, the field decorrelates within centimetres); outside, the seat's own speakers take over.</li>
+<li>Filters: 2048 taps with an 8 ms modelling delay; protection high-passes are part of the plant.</li>
+<li>Result: 15.8 dB contrast with moved heads, against 6.9 dB for the seat's own speakers.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>J. Cheer, S. J. Elliott, M. F. Simón Gálvez, "Design and implementation of a car cabin personal audio system," <em>J. Audio Eng. Soc.</em> 61(6):412–424, 2013 [Cheer2013].</li>
+<li>S. J. Elliott, J. Cheer, J.-W. Choi, Y. Kim, "Robustness and regularization of personal audio systems," <em>IEEE Trans. Audio Speech Lang. Process.</em> 20(7):2123–2133, 2012 [Elliott2012].</li>
+<li>J.-W. Choi, Y.-H. Kim, "Generation of an acoustically bright zone with an illuminated region using multiple sources," <em>J. Acoust. Soc. Am.</em> 111(4):1695–1700, 2002 [ChoiKim2002].</li>
+<li>W. F. Druyvesteyn, J. Garas, "Personal sound," <em>J. Audio Eng. Soc.</em> 45(9):685–701, 1997 [Druyvesteyn1997].</li>
+<li>T. Betlehem, W. Zhang, M. A. Poletti, T. D. Abhayapala, "Personal sound zones: delivering interface-free audio to multiple listeners," <em>IEEE Signal Process. Mag.</em> 32(2):81–91, 2015.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C, cx = C.cx;
+  // top view: x forward (m), y to the right (m); cabin as in the example sedan
+  const SPK = [[0.75, -0.72, 0.3], [0.75, 0.72, 0.3], [1.0, -0.55, 0.85], [1.0, 0.55, 0.85], [1.1, 0, 0.9], [0.22, -0.46, 0.8], [0.22, -0.28, 0.8], [0.22, 0.28, 0.8], [0.22, 0.46, 0.8], [-0.5, -0.72, 0.3], [-0.5, 0.72, 0.3]];
+  // shoebox image sources up to 2nd order; wall reflection factor from the cabin's reverberation time (Sabine)
+  const LO = [-1.65, -0.76, 0.15], DIM = [2.85, 1.52, 1.13], EAR_Z = 0.8, V = 2.85 * 1.52 * 1.13, S = 18.54;
+  const T60 = [[125, 0.252], [250, 0.136], [500, 0.069], [1000, 0.052], [2000, 0.046], [4000, 0.045]];
+  const refl = f => { const lf = Math.log2(Math.min(4000, Math.max(125, f))); let i = 0; while (i < T60.length - 2 && Math.log2(T60[i + 1][0]) < lf) i++;
+    const t = (lf - Math.log2(T60[i][0])) / (Math.log2(T60[i + 1][0]) - Math.log2(T60[i][0])), T = T60[i][1] + t * (T60[i + 1][1] - T60[i][1]); return Math.sqrt(1 - Math.min(0.95, 0.161 * V / (S * T))); };
+  const axisImgs = (u, L) => [[u, 0], [-u, 1], [2 * L - u, 1], [2 * L + u, 2], [-2 * L + u, 2]];
+  const IMG = SPK.map(sp => { const out = [], a = [0, 1, 2].map(i => axisImgs(sp[i] - LO[i], DIM[i]));
+    for (const ax of a[0]) for (const ay of a[1]) for (const az of a[2]) { const n = ax[1] + ay[1] + az[1]; if (n <= 2) out.push([ax[0] + LO[0], ay[0] + LO[1], az[0] + LO[2], n]); } return out; });
+  const OWN = [5, 6];
+  const HEADS = { driver: [0.35, -0.37], passenger: [0.35, 0.37], rearLeft: [-0.55, -0.38], rearRight: [-0.55, 0.38] };
+  const MIC = [[0, -0.075], [0, 0.075], [0.05, -0.04], [0.05, 0.04], [-0.05, -0.04], [-0.05, 0.04]];
+  const mics = (h, dx) => MIC.map(m => [h[0] + m[0] + dx, h[1] + m[1]]);
+  let Rw = 0.5;
+  const Gi = (l, p, k) => { let re = 0, im = 0; for (const q of IMG[l]) { const r = Math.max(Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - EAR_Z), 0.05), a = Rw ** q[3] / (4 * Math.PI * r); re += a * Math.cos(k * r); im -= a * Math.sin(k * r); } return [re, im]; };
+  const G = (s, p, k) => Gi(SPK.indexOf(s), p, k);
+  function solve(A, b) { // complex Gaussian elimination with partial pivoting
+    const n = b.length, M = A.map((row, i) => [...row.map(z => z.slice()), b[i].slice()]);
+    for (let c = 0; c < n; c++) { let piv = c; for (let r = c + 1; r < n; r++) if (cx.abs(M[r][c]) > cx.abs(M[piv][c])) piv = r; [M[c], M[piv]] = [M[piv], M[c]];
+      for (let r = c + 1; r < n; r++) { const f = cx.div(M[r][c], M[c][c]); for (let j = c; j <= n; j++) M[r][j] = cx.sub(M[r][j], cx.mul(f, M[c][j])); } }
+    const x = Array(n); for (let i = n - 1; i >= 0; i--) { let s = M[i][n]; for (let j = i + 1; j < n; j++) s = cx.sub(s, cx.mul(M[i][j], x[j])); x[i] = cx.div(s, M[i][i]); } return x;
+  }
+  const conj = z => [z[0], -z[1]];
+  function design(f, beta) {
+    const k = 2 * Math.PI * f / 343, L = SPK.length; Rw = refl(f);
+    const Pb = mics(HEADS.driver, 0), Pd = ["passenger", "rearLeft", "rearRight"].flatMap(h => mics(HEADS[h], 0));
+    const Gb = Pb.map(p => SPK.map(s => G(s, p, k))), Gd = Pd.map(p => SPK.map(s => G(s, p, k)));
+    const pt = Gb.map(row => OWN.reduce((a, l) => cx.add(a, row[l]), [0, 0]));
+    const A = Array.from({ length: L }, (_, i) => Array.from({ length: L }, (_, j) => { let z = [0, 0]; for (const r of Gb) z = cx.add(z, cx.mul(conj(r[i]), r[j])); for (const r of Gd) z = cx.add(z, cx.scale(cx.mul(conj(r[i]), r[j]), 100)); return z; }));
+    const tr = A.reduce((a, row, i) => a + row[i][0], 0) / L;
+    for (let i = 0; i < L; i++) A[i][i] = cx.add(A[i][i], [beta * tr, 0]);
+    const rhs = Array.from({ length: L }, (_, i) => Gb.reduce((a, r, m) => cx.add(a, cx.mul(conj(r[i]), pt[m])), [0, 0]));
+    let q = solve(A, rhs);
+    // restore the bright level (contrast is a ratio), as the project does
+    const eb = qq => Gb.reduce((a, r) => { const p = r.reduce((s, g, l) => cx.add(s, cx.mul(g, qq[l])), [0, 0]); return a + cx.abs(p) ** 2; }, 0);
+    const g = Math.sqrt(eb(OWN.length ? SPK.map((_, l) => OWN.includes(l) ? [1, 0] : [0, 0]) : q) / Math.max(eb(q), 1e-30));
+    return q.map(z => cx.scale(z, g));
+  }
+  const ownQ = () => SPK.map((_, l) => OWN.includes(l) ? [1, 0] : [0, 0]);
+  const energy = (q, pts, k) => pts.reduce((a, p) => { const z = SPK.reduce((s, sp, l) => cx.add(s, cx.mul(G(sp, p, k), q[l])), [0, 0]); return a + cx.abs(z) ** 2; }, 0) / pts.length;
+  function contrast(q, k, dx) { const b = energy(q, mics(HEADS.driver, dx), k); const d = ["passenger", "rearLeft", "rearRight"].map(h => energy(q, mics(HEADS[h], dx), k)); return 10 * Math.log10(b / (d.reduce((a, v) => a + v, 0) / 3)); }
+  function draw() {
+    const f = C.val("zf"), beta = 10 ** C.val("zb"), dx = C.val("zm"), mode = document.getElementById("zd").value, k = 2 * Math.PI * f / 343;
+    Rw = refl(f); const q = mode === "zone" ? design(f, beta) : ownQ();
+    const cv = document.getElementById("zMap"), W = cv.clientWidth || 600, H = Math.round(W * 0.62), dpr = window.devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px"; const g = cv.getContext("2d"); g.scale(dpr, dpr);
+    const X0 = -1.45, X1 = 1.25, Y0 = -0.8, Y1 = 0.8, toS = p => [ (p[1] - Y0) / (Y1 - Y0) * W, (X1 - p[0]) / (X1 - X0) * H ];
+    const ref = energy(q, mics(HEADS.driver, 0), k), nx = 72, ny = Math.round(nx * H / W);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      const p = [X1 - (j + 0.5) / ny * (X1 - X0), Y0 + (i + 0.5) / nx * (Y1 - Y0)];
+      const z = SPK.reduce((s, sp, l) => cx.add(s, cx.mul(G(sp, p, k), q[l])), [0, 0]), d = Math.max(-40, Math.min(5, 10 * Math.log10(cx.abs(z) ** 2 / ref + 1e-12)));
+      const t = (d + 40) / 45, st = [[0, 10, 17, 40], [0.45, 38, 70, 140], [0.75, 79, 193, 198], [1, 247, 228, 99]]; let si = 0; while (si < 2 && t > st[si + 1][0]) si++; const u = (t - st[si][0]) / (st[si + 1][0] - st[si][0]), mix = c => Math.round(st[si][c] + u * (st[si + 1][c] - st[si][c])); g.fillStyle = `rgb(${mix(1)},${mix(2)},${mix(3)})`;
+      g.fillRect(i * W / nx, j * H / ny, W / nx + 1, H / ny + 1);
+    }
+    g.strokeStyle = "rgba(233,237,249,.35)"; g.lineWidth = 2; g.strokeRect(1, 1, W - 2, H - 2);
+    SPK.forEach((s, l) => { const [a, b] = toS(s); g.fillStyle = OWN.includes(l) ? "#4fc1c6" : "#e9edf9"; g.beginPath(); g.arc(a, b, 5 + 6 * Math.min(1, Math.sqrt(cx.abs(q[l]))), 0, 2 * Math.PI); g.fill(); });
+    for (const [n, h] of Object.entries(HEADS)) { const [a, b] = toS([h[0] + dx, h[1]]); g.strokeStyle = n === "driver" ? "#f7e463" : "#e8452c"; g.lineWidth = 2; g.beginPath(); g.arc(a, b, 0.09 / (X1 - X0) * H, 0, 2 * Math.PI); g.stroke(); }
+    g.fillStyle = "#a3aed3"; g.font = "12px sans-serif"; g.fillStyle = "#e9edf9"; g.fillText("▲ front", 8, H - 8);
+    const effort = 10 * Math.log10(q.reduce((a, z) => a + cx.abs(z) ** 2, 0) / OWN.length);
+    const own = ownQ();
+    document.getElementById("zRead").innerHTML = `<span><b>${C.fmt(contrast(q, k, 0), 1)} dB</b>contrast at the design heads</span><span><b>${C.fmt(contrast(q, k, dx), 1)} dB</b>with heads moved ${C.fmt(dx * 100, 0)} cm</span><span><b>${C.fmt(contrast(own, k, dx), 1)} dB</b>own speakers alone</span><span><b>${effort >= 0 ? "+" : ""}${C.fmt(effort, 1)} dB</b>drive re own speakers</span>`;
+  }
+  C.lab("hero", draw);
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="19-evaluation.html"><small>Previous · Lecture 19</small>Judging sound fairly</a><a href="21-lms.html"><small>Next · Lecture 21</small>Active noise control I: adaptive filters</a></div></footer>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+</body>
+</html>

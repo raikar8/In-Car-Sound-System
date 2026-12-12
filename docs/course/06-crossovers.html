@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crossovers and bass management</title>
+<meta name="claude:search" content="Lecture on loudspeaker crossovers and bass management: why bands are split, Butterworth versus Linkwitz-Riley filters, summation and allpass behaviour, choosing the crossover frequency and slope, time and polarity alignment, lobing, group delay, linear-phase alternatives and redirecting bass to a subwoofer. Labs sum two filtered drivers with offsets, plan a crossover from two driver bands, and show allpass phase matching.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 6 of 23</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Crossovers and bass management</h1>
+      <p class="lede">No single driver plays from 20 Hz to 20 kHz well. A crossover gives each driver the band it is good at, and the art is to make the pieces add back up into one seamless sound at the listener.</p>
+      <ul>
+        <li>Why Linkwitz–Riley filters became the standard</li>
+        <li>How the project picks a crossover frequency and slope automatically</li>
+        <li>Why a few centimetres of misalignment can carve a hole in the response</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 1, 3–5.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Two drivers, one crossover: does it add up?</h4>
+      <svg id="xoSvg" role="img" aria-label="Low-pass, high-pass and their acoustic sum"></svg>
+      <div class="controls">
+        <label>Alignment <select id="xt"><option value="bw2">Butterworth 2nd order</option><option value="bw2i">Butterworth 2nd, tweeter inverted</option><option value="lr2i">Linkwitz–Riley 2nd, tweeter inverted</option><option value="lr4" selected>Linkwitz–Riley 4th order</option><option value="lr8">Linkwitz–Riley 8th order</option></select></label>
+        <label>Crossover <output for="xf"></output><input id="xf" type="range" min="80" max="5000" step="10" value="3800" data-unit=" Hz"></label>
+        <label>Tweeter further by <output for="xd"></output><input id="xd" type="range" min="-10" max="10" step="0.5" value="0" data-unit=" cm"></label>
+        <label>Tweeter level <output for="xl"></output><input id="xl" type="range" min="-6" max="6" step="0.5" value="0" data-unit=" dB"></label>
+      </div>
+      <div class="readout" id="xoRead"></div>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#why">Why split the band</a><a href="#ideal">What a crossover must do</a><a href="#bw">Butterworth</a><a href="#lr">Linkwitz–Riley</a><a href="#choose">Choosing frequency and slope</a><a href="#align">Time and polarity</a><a href="#lobe">Lobing</a><a href="#gd">Group delay and linear phase</a><a href="#bass">Bass management</a><a href="#match">Matching phase</a><a href="#project">In the project</a><a href="#deep">Going deeper</a><a href="#ex">Exercises</a><a href="#sum">Summary</a><a href="#read">Reading</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="why">Why split the band</h2>
+<p>Lecture 5 gave the reasons a single driver cannot do everything:</p>
+<ul>
+<li><strong>Excursion.</strong> Bass needs a large cone moving a long way. Send bass to a 25 mm tweeter and it destroys itself in a second.</li>
+<li><strong>Directivity.</strong> A 165 mm cone beams above about 1 kHz (\(ka > 1\)). Sound off to the side, where most car listeners sit relative to a door speaker, becomes dull.</li>
+<li><strong>Break-up and inductance.</strong> Large cones stop moving as a rigid piston at a few kHz and their coil inductance chokes the high frequencies.</li>
+<li><strong>Distortion.</strong> A cone moving a lot for the bass modulates the treble it plays at the same time (intermodulation). Splitting the bands keeps the large motion away from the small drivers.</li>
+</ul>
+<p>The project's front left and right are 3-way: a 165 mm woofer low in the door, an 80 mm midrange on the dash and a 25 mm tweeter on the A-pillar. Every module has its own amplifier channel and the hub filters each one digitally: an <strong>active</strong> crossover. (Passive crossovers, coils and capacitors between one amplifier and several drivers, cannot be reconfigured when a module is plugged in, so they have no place in a modular system.)</p>
+
+<h2 id="ideal">What a crossover must do</h2>
+<p>Call the low-pass \(L(s)\) and the high-pass \(H(s)\). If the two drivers were identical points at the same place, the listener would hear their sum, \(L + H\). Ideally:</p>
+<ul>
+<li>the sum is flat in magnitude (\(|L+H| = 1\)) and ideally has no phase distortion either;</li>
+<li>each filter attenuates fast enough outside its band to protect its driver and keep the overlap region narrow;</li>
+<li>the sum stays good off-axis too, where the two drivers' path lengths differ.</li>
+</ul>
+<p>"Flat sum and steep slopes and linear phase" cannot all be had with causal minimum-phase filters (only first-order filters sum perfectly, and their slopes are useless at 6 dB/octave). Every practical crossover is a compromise, and the compromise that won is Linkwitz–Riley.</p>
+
+<h2 id="bw">Butterworth crossovers and their problem</h2>
+<p>An obvious choice is a Butterworth low-pass and high-pass at the same \(f_c\) (maximally flat each; −3 dB at \(f_c\)). Normalize \(\omega_c = 1\). For 2nd order, \(B(s) = s^2 + \sqrt2\,s + 1\), \(L = 1/B\), \(H = s^2/B\):</p>
+\[ L + H = \frac{1 + s^2}{s^2 + \sqrt2 s + 1} \quad\Rightarrow\quad L + H = 0 \text{ at } s = j \]
+<p>At the crossover frequency the two outputs are exactly 180° apart and equal in size: a <strong>deep null</strong>. Inverting the tweeter's polarity turns the null into \(1 - s^2\) over \(B\): a peak of +3 dB at \(f_c\). Try both in the lab. Butterworth filters sum flat in <em>power</em> (\(|L|^2 + |H|^2 = 1\)), which would be right if the drivers were unrelated noise sources, but at the listener they are coherent and their pressures add.</p>
+
+<h2 id="lr">Linkwitz–Riley: square the Butterworth</h2>
+<p>Siegfried Linkwitz's idea (1976) [Linkwitz1976]: cascade two identical Butterworth filters. Each side is then −6 dB at \(f_c\), not −3 dB, and the two sides are exactly in phase at every frequency. For the 4th-order Linkwitz–Riley (LR4, 24 dB/octave), with \(B = s^2 + \sqrt2 s + 1\):</p>
+\[ L = \frac{1}{B^2}, \qquad H = \frac{s^4}{B^2}, \qquad L + H = \frac{1 + s^4}{B^2} = \frac{(s^2 + \sqrt2 s + 1)(s^2 - \sqrt2 s + 1)}{B^2} = \frac{B(-s)}{B(s)} \]
+<p>The sum is an <strong>allpass</strong>: perfectly flat in magnitude, with a phase that turns through 360° around \(f_c\). That is the property that made LR4 the standard: on axis, nothing is added or missing. It is exactly what <code>dsp.linkwitz_riley</code> builds (two Butterworth sections with the Butterworth Qs, applied twice) and what <code>dsp.lr_allpass</code> reproduces for paths without a crossover (below). Other members of the family: LR2 (12 dB/octave, needs the tweeter inverted, which the project avoids) and LR8 (48 dB/octave, used where two drivers barely overlap).</p>
+<div class="idea"><b>Key idea.</b> A Linkwitz–Riley crossover is two Butterworth filters in a row. Each side is −6 dB at the crossover, the two sides are in phase, and the sum is flat in magnitude. Its only "cost" on axis is the allpass phase.</div>
+<p>The power response (what the whole cabin receives, adding powers) dips by 3 dB at \(f_c\) because each side is at −6 dB. In a car, where most of the sound at the ears is direct or early, the on-axis (coherent) sum matters more.</p>
+
+<h2 id="choose">Choosing the frequency and slope</h2>
+<p>The crossover frequency must lie where both drivers work well. The project's rule (<code>crossover.plan_crossover</code>) reads it straight from the two descriptors. With the lower driver's usable upper edge \(f_H\) and the upper driver's usable lower edge \(f_L\) (the larger of its band edge <code>fMinHz</code> and its protective limit <code>hpMinHz</code>), and a margin of \(\sqrt2\) (half an octave) on each side:</p>
+<ol class="steps">
+<li>If a window remains, \(f_L\sqrt2 \le f_H/\sqrt2\): use LR4 at the geometric centre of the window, \(f_c = \sqrt{f_L\sqrt2 \cdot f_H/\sqrt2} = \sqrt{f_L f_H}\).</li>
+<li>If the bands overlap but less than an octave: LR8 at the centre of the overlap ("narrow"). Its steeper slopes keep each driver out of the region where the other is weak.</li>
+<li>If they do not overlap at all: LR4 at the centre of the gap, and a warning: there will be a hole in the response.</li>
+<li>Never below the upper driver's protective limit <code>hpMinHz</code> (already part of \(f_L\), and checked again at the end). The hub must not under-protect a driver it has never seen before.</li>
+</ol>
+<p>For the woofer (45–5000 Hz) and the midrange (180–9000 Hz): window 255–3536 Hz, \(f_c = 949\) Hz, LR4. For midrange and tweeter (band from 1500 Hz, but <code>hpMinHz</code> 1600 Hz, so \(f_L = 1600\)): window 2263–6364 Hz, \(f_c = \sqrt{1600 \cdot 9000} = 3795\) Hz, LR4. Plan your own below.</p>
+<div class="lab" id="plan">
+  <h4>Lab: the project's crossover planner</h4>
+  <div class="bars" id="planBars"></div>
+  <div class="controls">
+    <label>Lower driver top edge <output for="pH"></output><input id="pH" type="range" min="300" max="10000" step="50" value="5000" data-unit=" Hz"></label>
+    <label>Upper driver bottom edge <output for="pL"></output><input id="pL" type="range" min="100" max="6000" step="10" value="180" data-unit=" Hz"></label>
+    <label>Upper driver hpMin <output for="pM"></output><input id="pM" type="range" min="50" max="5000" step="10" value="150" data-unit=" Hz"></label>
+  </div>
+  <div class="readout" id="planRead"></div>
+</div>
+<p>Beyond the descriptors, engineers also weigh directivity (cross over before the larger driver beams much more than the smaller one starts to: the ka rule from Lecture 5), distortion (higher for the smaller driver near its low limit) and the drivers' spacing (lobing, below).</p>
+
+<h2 id="align">Time and polarity</h2>
+<p>The algebra above assumed both drivers at the same point. In a car they are not: in the example sedan the left pillar tweeter and left dash midrange happen to be equally far from the driver's head (0.72 m each), but from the passenger's head they are 1.20 m and 1.16 m away; and each driver's acoustic centre sits somewhere behind its mounting face (<code>acousticOffsetMm</code>). A path difference \(\Delta\) adds a phase difference \(2\pi f\Delta/c\) that the crossover did not expect. At 3.8 kHz the wavelength is 9.0 cm, so a 4.5 cm error is half a wavelength: the in-phase LR4 outputs are then opposite at \(f_c\) and cancel. The passenger's 4.4 cm is almost exactly that: aligned for the driver, the left side's crossover region nearly cancels at the passenger seat. Move the "tweeter further" slider in the lab and watch the hole appear.</p>
+<p>The fix is a delay on the closer driver so all arrivals match at the listening position (the safe default tune does it from geometry; calibration does it from measured arrivals, Lecture 14), plus the right polarity (calibration detects a reversed module from the sign of its direct sound). Two limits:</p>
+<ul>
+<li>Delay can align only one point exactly. The driver and passenger see different path differences; the "front" preset aligns for both seats as well as possible.</li>
+<li>Level matters too: a 3 dB level error at \(f_c\) shifts the summation by about ±1.5 dB and tilts the transition (try the level slider).</li>
+</ul>
+
+<h2 id="lobe">Lobing: the crossover off-axis</h2>
+<p>Two drivers separated by \(d\) (say vertically) are at equal distance only for listeners on the line between them (in the symmetry plane). At an angle \(\theta\) off that plane, the path difference is about \(d\sin\theta\). The combined response near \(f_c\) forms <strong>lobes</strong>: directions of full summation and directions of cancellation, the first null where \(d\sin\theta = \lambda/2\). For in-phase crossovers (LR4) the main lobe points straight ahead; for others (Butterworth 3rd order, for example) it tilts. The lesson for car installation: keep the drivers that share a crossover close together (the dash mid and pillar tweeter, or a coaxial), and aim them at the listeners. The coaxial modules mount their tweeter in the woofer's centre for exactly this reason.</p>
+
+<h2 id="gd">Group delay, and linear phase</h2>
+<p>The LR4 allpass phase turns 360° around \(f_c\), so its group delay has a broad bump. At low frequencies it tends to</p>
+\[ \tau_g(0) = \frac{2\sqrt2}{\omega_c} = \frac{\sqrt2}{\pi f_c} \]
+<p>That is 0.12 ms at 3.8 kHz (inaudible), 0.47 ms at 949 Hz, and 5.6 ms at an 80 Hz subwoofer crossover: the bass arrives a few milliseconds behind the rest. Listening studies place the audibility threshold of group delay around 1–2 ms in the midrange and higher in the bass, so this is usually acceptable. If not, the alternative is a <strong>linear-phase crossover</strong>: FIR filters with the same magnitudes \(|L|\) and \(|H|\) but symmetric impulse responses. Since the LR4 magnitudes satisfy</p>
+\[ |L| + |H| = \frac{1}{1 + (f/f_c)^4} + \frac{(f/f_c)^4}{1 + (f/f_c)^4} = 1 \]
+<p>(the magnitudes of an LR4 are \(1/|B|^2\) and \(|s|^4/|B|^2\), with \(|B|^2 = 1 + \omega^4\)), two linear-phase FIRs with these magnitudes and the same delay sum to a pure delay [Lipshitz1983]. The costs: latency (the FIR must be long enough to realize the slope at \(f_c\)) and pre-ringing (a symmetric impulse response rings <em>before</em> the main peak, which can be audible at low crossover frequencies). The project offers this as an option (<code>linphase.py</code>, Lecture 14).</p>
+
+<h2 id="bass">Bass management</h2>
+<p>Most speakers in a car cannot reproduce deep bass: the headrest speakers stop at 220 Hz, the 100 mm height speakers at 110 Hz, the centre at 130 Hz. Yet every channel of the programme can contain bass. <strong>Bass management</strong> redirects the low frequencies of channels whose speakers cannot play them to speakers that can, as home-theatre and automotive systems do [Toole2018], [ITU-R-BS775]:</p>
+<ul>
+<li>With a subwoofer, each small group is high-passed with an LR4 at <strong>80 Hz</strong> (<code>BASS_XO_HZ</code>, <code>BASS_ORDER = 4</code>) and the complementary LR4 low-pass sends its bass to the subwoofer bus. The front mains always route their bass to the subwoofer.</li>
+<li>Why 80 Hz? In a car cabin, below about 80–100 Hz the subwoofer's position is hard to hear: the pressure-chamber field and the modes (Lecture 7) wash out direction cues. Above about 150 Hz (<code>SUB_REDIRECT_MAX_HZ</code>) bass from a trunk subwoofer would be heard as coming from behind, and the topology issues a "localizable-bass" warning if a group needs redirection above that.</li>
+<li>Without a subwoofer, bass goes to a larger driver on the same side (rear-left to front-left), and the centre's bass is split between front left and front right at −3 dB each (power-preserving for uncorrelated content). If no larger driver exists, the bass is simply lost (and Lecture 16's virtual bass can help).</li>
+<li>The LFE (".1") channel of a surround programme is itself band-limited to 120 Hz (<code>LFE_BAND_HZ</code>) and goes to the subwoofer.</li>
+</ul>
+<p>One consequence to remember: bass from several channels arriving at one subwoofer adds coherently when it is the same signal (a mono bass line in left and right adds +6 dB). The gain staging of Lecture 16 counts those sums when it reserves headroom.</p>
+
+<h2 id="match">Matching phase between paths</h2>
+<p>A subtle trap. Suppose the subwoofer receives two kinds of signal: bass redirected from the mains (which passed through an LR4 low-pass, carrying its phase) and the LFE channel (which did not). Or a speaker receives its own channel through a crossover plus bass redirected from a smaller speaker that did not pass through the same filters. Paths into the same sum must carry the same phase, or they partly cancel around \(f_c\). The project inserts the matching LR allpass (<code>dsp.lr_allpass</code>: \(B(-s)/B(s)\), the same phase as LP + HP) into every path that bypasses a crossover that its partners pass through.</p>
+<div class="lab" id="ap">
+  <h4>Lab: one path through a crossover, one without</h4>
+  <svg id="apSvg" role="img" aria-label="Sum of a crossed-over path and a direct path"></svg>
+  <div class="controls">
+    <label>Crossover <output for="af"></output><input id="af" type="range" min="40" max="200" value="80" data-unit=" Hz"></label>
+    <label style="flex:0 0 auto">Add matching allpass to the direct path <input id="aa" type="checkbox"></label>
+  </div>
+  <p>Path A: low-pass plus high-pass of an LR4 (an allpass). Path B: the same signal, straight. Without matching, the paths drift apart in phase around the crossover and their sum dips by up to 3 dB over an octave; with the allpass the sum is flat.</p>
+</div>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>crossover.py</code>: <code>plan_crossover()</code>, the window / narrow / gap rule with <code>MARGIN = √2</code>.</li>
+<li><code>topology.py</code>: groups and tiers from the installed modules; bass management (<code>BASS_XO_HZ = 80</code>, <code>SUB_REDIRECT_MAX_HZ = 150</code>, <code>LFE_BAND_HZ = 120</code>); <code>solve_topology()</code> is a pure function with a hash, so the same car always gets the same plan.</li>
+<li><code>dsp.py</code>: <code>linkwitz_riley()</code>, <code>lr_allpass()</code>, <code>butterworth_qs()</code>.</li>
+<li><code>linphase.py</code>: linear-phase versions of the same crossovers.</li>
+<li><code>evals/</code>: the "crossover summation" checks of the scorecard.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Linkwitz–Riley of any order</h3>
+<p>With \(B_n\) the Butterworth polynomial of order \(n\) (\(|B_n(j\omega)|^2 = 1 + \omega^{2n}\)), the LR crossover of order \(2n\) is \(L = 1/B_n^2\), \(H = (\pm s)^{2n}/B_n^2\). The sum is \(\big(B_n(s)B_n(-s)\big)/B_n^2\) up to the sign, using \(B_n(s)B_n(-s) = 1 + (-1)^n s^{2n}\). For \(n\) even (LR4, LR8) \(H = s^{2n}/B_n^2\) gives the allpass \(B_n(-s)/B_n(s)\) directly; for \(n\) odd (LR2, LR6) the identity needs \(H = -s^{2n}/B_n^2\): the upper driver must be inverted. That is why <code>dsp.py</code> supports only LR4 and LR8.</p>
+<h3>Group delay of the LR4 allpass</h3>
+<p>The phase of \(B(-j\omega)/B(j\omega)\) is \(-2\arg B(j\omega) = -2\arctan\frac{\sqrt2\,\omega}{1 - \omega^2}\). Differentiating at \(\omega = 0\) gives \(\tau_g = 2\sqrt2\) (in units of \(1/\omega_c\)); at \(\omega = 1\) it is \(2\sqrt2 \cdot \frac{1+\omega^2}{(1-\omega^2)^2 + 2\omega^2}\big|_{1} = 2\sqrt2\) as well. Try plotting it: the group delay is nearly constant up to \(f_c\) and falls away above.</p>
+<h3>Lobing angle</h3>
+<p>For two drivers \(d\) apart, in phase at \(f_c\), the off-axis sum is \(|1 + e^{-jkd\sin\theta}|\), with the first null at \(\sin\theta = \lambda/(2d)\). A dash mid and pillar tweeter 15 cm apart crossed at 3.8 kHz (\(\lambda = 9.0\) cm) have their first null 17.5° off the symmetry plane: the listener must be near that plane, which is why the drivers are aimed at the seats.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>Plan the crossover between a woofer usable up to 3 kHz and a tweeter usable from 2.5 kHz with hpMin 1.6 kHz.
+<details><summary>Answer</summary>Window [2.5·√2, 3/√2] = [3.54, 2.12] kHz: empty. The bands overlap (2.5 ≤ 3), so "narrow": LR8 at √(2.5·3) = 2.74 kHz, above hpMin.</details></li>
+<li>The tweeter is 6 cm closer to the listener than the mid, crossed at 3.8 kHz with LR4, and not delayed. What happens at f_c?
+<details><summary>Answer</summary>6 cm is 0.175 ms, 239° at 3.8 kHz. Two −6 dB contributions 239° apart: |0.5 + 0.5e^{−j239°}| = |cos(119.5°)| = 0.49 → −6.2 dB, against 0 dB when aligned. A deep dip near f_c. Delay the tweeter by 0.175 ms.</details></li>
+<li>Compute the low-frequency group delay of the LR4 at the 80 Hz bass crossover. Is it audible?
+<details><summary>Answer</summary>√2/(π·80) = 5.6 ms. Below the audibility thresholds reported for bass (several ms at 100 Hz and below), so generally not.</details></li>
+<li>Why does the project refuse LR2?
+<details><summary>Answer</summary>LR2's sum is an allpass only with the upper driver inverted (n odd). A modular system would then have to track polarity per crossover and make every bass-managed sum consistent with it; LR4 and LR8 keep all paths in phase.</details></li>
+<li><em>(Harder.)</em> For the 2nd-order Butterworth pair, compute \(|L - H|\) at \(\omega = 1\) (tweeter inverted), and show that \(|L|^2 + |H|^2 = 1\) at every frequency. What does each result mean for the listener?
+<details><summary>Answer</summary>L − H = (1 − s²)/B. At s = j: (1+1)/(j√2) → |·| = √2, +3 dB. |L|²+|H|² = (1 + ω⁴)/|B|² = (1+ω⁴)/((1−ω²)² + 2ω²) = 1: flat power, not flat pressure: the inverted pair gives a +3 dB bump on axis, while the total power radiated into the cabin is flat.</details></li>
+<li><em>(Harder.)</em> A linear-phase FIR crossover at 80 Hz must reach the LR4 slope accuracy of about 1 dB at one octave below f_c. Estimate the FIR length and the latency at 48 kHz.
+<details><summary>Answer</summary>Resolving the transition from 40 to 80 Hz needs frequency resolution of order 10–20 Hz, i.e. an impulse response of 50–100 ms: 2400–4800 taps, latency half that, 25–50 ms. Too much for live audio with video, which is why linear phase is used for the upper crossovers (hundreds of µs of latency) and not for the subwoofer.</details></li>
+</ol>
+
+<h2 id="sum">Summary</h2>
+<ul>
+<li>Crossovers protect drivers, control directivity and reduce distortion. Active, per-driver DSP crossovers suit a modular system.</li>
+<li>Butterworth pairs null (or peak +3 dB) at f_c. Linkwitz–Riley pairs (squared Butterworths) are −6 dB and in phase: their sum is an allpass, flat on axis.</li>
+<li>The project chooses LR4 at the centre of the usable overlap with half-octave margins, LR8 when the overlap is narrow, never below the upper driver's hpMin.</li>
+<li>Delays and polarity must align the drivers at the listener; a few centimetres matter at a few kHz. Drivers sharing a crossover should be close together.</li>
+<li>Bass management sends bass below 80 Hz to the subwoofer (or larger drivers); paths into a sum get matching allpasses.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>S. H. Linkwitz, "Active crossover networks for noncoincident drivers," <em>J. Audio Eng. Soc.</em> 24(1):2–8, 1976 [Linkwitz1976].</li>
+<li>S. P. Lipshitz, J. Vanderkooy, "A family of linear-phase crossover networks of high slope derived by time delay," <em>J. Audio Eng. Soc.</em> 31(1/2):2–20, 1983 [Lipshitz1983].</li>
+<li>J. D'Appolito, <em>Testing Loudspeakers</em>, Audio Amateur Press, 1998 [D'Appolito1998]: crossover measurement and alignment in practice.</li>
+<li>F. E. Toole, <em>Sound Reproduction</em> [Toole2018], chapters on bass management and multichannel systems.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const S = w => [0, w];
+  const B2 = w => { const s = S(w); return C.cx.add(C.cx.add(C.cx.mul(s, s), C.cx.scale(s, Math.SQRT2)), [1, 0]); };
+  const B1 = w => C.cx.add(S(w), [1, 0]);
+  const B4 = w => { const s = S(w), s2 = C.cx.mul(s, s); const q1 = C.cx.add(C.cx.add(s2, C.cx.scale(s, 0.765367)), [1, 0]), q2 = C.cx.add(C.cx.add(s2, C.cx.scale(s, 1.847759)), [1, 0]); return C.cx.mul(q1, q2); };
+  const pow = (z, n) => { let r = [1, 0]; for (let i = 0; i < n; i++) r = C.cx.mul(r, z); return r; };
+  const LH = (t, w) => {
+    const s = S(w);
+    if (t === "bw2" || t === "bw2i") { const b = B2(w); return [C.cx.div([1, 0], b), C.cx.scale(C.cx.div(C.cx.mul(s, s), b), t === "bw2i" ? -1 : 1)]; }
+    if (t === "lr2i") { const b = pow(B1(w), 2); return [C.cx.div([1, 0], b), C.cx.scale(C.cx.div(C.cx.mul(s, s), b), -1)]; }
+    if (t === "lr4") { const b = pow(B2(w), 2); return [C.cx.div([1, 0], b), C.cx.div(pow(s, 4), b)]; }
+    const b = pow(B4(w), 2); return [C.cx.div([1, 0], b), C.cx.div(pow(s, 8), b)];
+  };
+  C.lab("hero", () => {
+    const t = document.getElementById("xt").value, fc = C.val("xf"), d = C.val("xd") / 100, g = 10 ** (C.val("xl") / 20);
+    const f = C.logspace(fc / 16, Math.min(fc * 16, 20000), 500);
+    const L = [], H = [], Sm = [];
+    for (const x of f) {
+      const [l, h0] = LH(t, x / fc), h = C.cx.scale(C.cx.mul(h0, C.cx.exp(-2 * Math.PI * x * d / 343)), g);
+      L.push(C.db(C.cx.abs(l))); H.push(C.db(C.cx.abs(h))); Sm.push(C.db(C.cx.abs(C.cx.add(l, h))));
+    }
+    C.plot(document.getElementById("xoSvg"), [
+      { x: f, y: L, color: C.col.teal, width: 1.6, label: "Woofer (low-pass)" }, { x: f, y: H, color: C.col.blue, width: 1.6, label: "Tweeter (high-pass)" },
+      { x: f, y: Sm, color: C.col.yellow, width: 2.6, label: "Sum at the ear" },
+    ], { xmin: f[0], xmax: f[f.length - 1], xlog: true, ymin: -30, ymax: 8, xlabel: "frequency (Hz)", ylabel: "dB", h: 250, marks: [{ x: fc, label: "fc" }] });
+    const dev = Sm.filter((_, i) => f[i] > fc / 4 && f[i] < fc * 4);
+    document.getElementById("xoRead").innerHTML = `<span><b>${C.fmt(Math.min(...dev), 1)} / +${C.fmt(Math.max(0, Math.max(...dev)), 1)} dB</b>sum, worst dip / peak within ±2 octaves</span><span><b>${C.fmt(d / 343 * 1e6, 0)} µs</b>tweeter arrival offset</span>`;
+  });
+
+  // planner
+  C.lab("plan", () => {
+    const fH = C.val("pH"), fB = C.val("pL"), hm = C.val("pM"), fL = Math.max(fB, hm), M = Math.SQRT2;
+    let fc, order, status;
+    const wl = fL * M, wh = fH / M;
+    if (wl <= wh) { fc = Math.sqrt(wl * wh); order = 4; status = "window: LR4 at its centre"; }
+    else if (fL <= fH) { fc = Math.sqrt(fL * fH); order = 8; status = "narrow overlap: LR8"; }
+    else { fc = Math.sqrt(fL * fH); order = 4; status = "gap: a hole in the response"; }
+    const raised = fc < hm; fc = Math.max(fc, hm);
+    const lx = v => Math.log(v / 20) / Math.log(1000) * 100;
+    const row = (n, a, b, col) => `<div><span>${n}</span><i style="margin-left:${lx(a)}%;width:${Math.max(0.6, lx(b) - lx(a))}%;border-radius:4px;background:${col}"></i><span>${C.fmtHz(a)}–${C.fmtHz(b)}</span></div>`;
+    document.getElementById("planBars").innerHTML = row("Lower driver", 45, fH, "#4fc1c6") + row("Upper driver", fB, 20000, "#7f8cff") + (wl <= wh ? row("Window (±½ oct)", wl, wh, "#f7e463") : "") + row("Crossover", fc / 1.03, fc * 1.03, "#e8452c").replace(`${C.fmtHz(fc / 1.03)}–${C.fmtHz(fc * 1.03)}`, `${C.fmt(fc, 0)} Hz`);
+    document.getElementById("planRead").innerHTML = `<span><b>${C.fmt(fc, 0)} Hz</b>crossover</span><span><b>LR${order}</b>${status}${raised ? "; raised to hpMin" : ""}</span>`;
+  });
+
+  // allpass matching
+  C.lab("ap", () => {
+    const fc = C.val("af"), match = document.getElementById("aa").checked, f = C.logspace(10, 1000, 400);
+    const y = f.map(x => { const w = x / fc, b = B2(w), s = S(w); const ap = C.cx.div(C.cx.add(C.cx.sub(C.cx.mul(s, s), C.cx.scale(s, Math.SQRT2)), [1, 0]), b); const direct = match ? ap : [1, 0]; return C.db(C.cx.abs(C.cx.add(ap, direct)) / 2); });
+    C.plot(document.getElementById("apSvg"), [{ x: f, y, color: C.col.yellow, label: match ? "Sum, with matching allpass" : "Sum, unmatched" }], { xmin: 10, xmax: 1000, xlog: true, ymin: -8, ymax: 2, xlabel: "frequency (Hz)", ylabel: "dB re in-phase", h: 200, marks: [{ x: fc, label: "fc" }] });
+  });
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="05-speakers.html"><small>Previous · Lecture 5</small>Loudspeakers</a><a href="07-modes.html"><small>Next · Lecture 7</small>The cabin at low frequencies</a></div></footer>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+</body>
+</html>

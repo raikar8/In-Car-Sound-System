@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Car audio from first principles</title>
+<meta name="claude:search" content="A 23-lecture course on car audio, acoustics and digital signal processing, from what sound is to sound zones and active road-noise cancellation, built around an open plug-and-play in-car sound system. Each lecture has theory, equations, interactive labs and exercises with answers. Like a university course or textbook on audio DSP and room acoustics.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>23 lectures</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Car audio from first principles</h1>
+      <p class="lede">A complete course on how a modern car sound system works, from the physics of a pressure wave to adaptive filters that cancel road noise. It follows one real project, a plug-and-play in-car sound system, from start to end.</p>
+      <p>Every lecture explains the idea in plain words first, then the mathematics, then shows you where it lives in the code. Labs let you move sliders and watch the physics respond. Exercises come with worked answers.</p>
+    </div>
+    <figure style="margin:0">
+      <svg viewBox="0 0 640 430" role="img" aria-label="The signal chain of the sound system: programme, channel bed, DSP graph, protection, modules, cabin and ears, with the calibration loop from microphones back into the DSP graph" style="color:var(--ink)">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+        <g font-family="Red Hat Text, sans-serif" font-size="13" fill="currentColor">
+          <g stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ar)">
+            <path d="M150 50H186"/><path d="M330 50H366"/><path d="M440 84V120"/><path d="M366 150H330"/><path d="M186 150H150"/>
+            <path d="M80 184V230"/><path d="M150 262H186"/><path d="M330 262H366"/>
+            <path d="M440 296V340H260" stroke-dasharray="5 4"/><path d="M186 362H120V190" stroke-dasharray="5 4"/>
+          </g>
+          <rect x="10" y="16" width="140" height="68" rx="10" fill="#15245a"/><text x="80" y="44" text-anchor="middle" font-weight="700">Programme</text><text x="80" y="64" text-anchor="middle" fill="#a3aed3">stereo · 5.1 · objects</text>
+          <rect x="190" y="16" width="140" height="68" rx="10" fill="#15245a"/><text x="260" y="44" text-anchor="middle" font-weight="700">Channel bed</text><text x="260" y="64" text-anchor="middle" fill="#a3aed3">upmix · fold-down · L17</text>
+          <rect x="370" y="16" width="140" height="68" rx="10" fill="#15245a"/><text x="440" y="44" text-anchor="middle" font-weight="700">DSP graph</text><text x="440" y="64" text-anchor="middle" fill="#a3aed3">L4 · L6 · L12 · L15</text>
+          <rect x="370" y="120" width="140" height="64" rx="10" fill="#15245a"/><text x="440" y="146" text-anchor="middle" font-weight="700">Protection</text><text x="440" y="166" text-anchor="middle" fill="#a3aed3">limiter · heat · L16</text>
+          <rect x="190" y="120" width="140" height="64" rx="10" fill="#15245a"/><text x="260" y="146" text-anchor="middle" font-weight="700">Modules</text><text x="260" y="166" text-anchor="middle" fill="#a3aed3">loudspeakers · L5</text>
+          <rect x="10" y="120" width="140" height="64" rx="10" fill="#1b3a6a"/><text x="80" y="146" text-anchor="middle" font-weight="700">Cabin</text><text x="80" y="166" text-anchor="middle" fill="#a3aed3">modes · reflections · L7–8</text>
+          <rect x="10" y="230" width="140" height="64" rx="10" fill="#1b3a6a"/><text x="80" y="256" text-anchor="middle" font-weight="700">Ears</text><text x="80" y="276" text-anchor="middle" fill="#a3aed3">hearing · L10–11</text>
+          <rect x="190" y="230" width="140" height="64" rx="10" fill="#15245a"/><text x="260" y="256" text-anchor="middle" font-weight="700">Headphones</text><text x="260" y="276" text-anchor="middle" fill="#a3aed3">binaural · L18</text>
+          <rect x="370" y="230" width="140" height="64" rx="10" fill="#15245a"/><text x="440" y="256" text-anchor="middle" font-weight="700">Judgement</text><text x="440" y="276" text-anchor="middle" fill="#a3aed3">blind tests · L19</text>
+          <rect x="190" y="330" width="140" height="64" rx="10" fill="#3a3410"/><text x="260" y="356" text-anchor="middle" font-weight="700" fill="#f7e463">Calibration</text><text x="260" y="376" text-anchor="middle" fill="#a3aed3">measure · EQ · L9, L13–14</text>
+          <text x="500" y="330" fill="#a3aed3">microphones</text>
+          <text x="20" y="420" fill="#a3aed3">Beyond playback: sound zones (L20) and road-noise cancellation (L21–22) reuse the same chain.</text>
+        </g>
+      </svg>
+      <figcaption>The path of sound through the system, with the lectures that explain each step. The dashed loop is calibration: microphones in the car tell the DSP how to correct the cabin.</figcaption>
+    </figure>
+  </div>
+</section>
+<main class="band"><div class="wrap">
+<div class="text" style="margin:0">
+<h2 style="margin-top:0">How to use this course</h2>
+<ul>
+<li><strong>Who it is for.</strong> Anyone new to acoustics and audio DSP. You need school algebra and trigonometry. Complex numbers, logarithms, sums and a little calculus are introduced when they are first needed, with the intuition first.</li>
+<li><strong>Order.</strong> Parts I to III build the foundations; Part IV is the system itself; Parts V and VI build on everything before. Each lecture says what it relies on.</li>
+<li><strong>Labs.</strong> Every lab runs in the page. Move a slider, then try to predict what will happen before you look. Some labs play sound: use headphones at a low volume.</li>
+<li><strong>The project.</strong> The code is in <code>core/src/ics_core/</code> of the In-Car-Sound-System repository. Each lecture ends with a code map, and many exercises ask you to run something. Install it with <code>cd core</code>, <code>uv sync --all-extras</code>, then try <code>uv run ics-core app ../examples/installs/sedan-full.yaml --open</code>.</li>
+<li><strong>Time.</strong> Plan for about two hours per lecture, including the labs and exercises.</li>
+</ul>
+</div>
+<h2>Part I · Foundations</h2>
+<div class="grid-cards"><a href="01-sound.html"><small>Lecture 1</small><b>Sound and decibels</b><span>Pressure waves, wavelength, the decibel, adding sources, octaves and bands.</span></a><a href="02-sampling.html"><small>Lecture 2</small><b>Sampling and the spectrum</b><span>Nyquist, aliasing, quantization, the DFT and FFT, windows and resolution.</span></a><a href="03-systems.html"><small>Lecture 3</small><b>Linear systems and the impulse response</b><span>Convolution, frequency response, phase, group delay, minimum phase.</span></a><a href="04-filters.html"><small>Lecture 4</small><b>Digital filters: the biquad</b><span>Difference equations, poles and zeros, the RBJ cookbook, Q, cascades.</span></a></div>
+<h2>Part II · Speakers and the cabin</h2>
+<div class="grid-cards"><a href="05-speakers.html"><small>Lecture 5</small><b>Loudspeakers</b><span>How a driver works, Thiele–Small parameters, the closed box, excursion and heat.</span></a><a href="06-crossovers.html"><small>Lecture 6</small><b>Crossovers and bass management</b><span>Butterworth and Linkwitz–Riley, summation, choosing the crossover, bass redirection.</span></a><a href="07-modes.html"><small>Lecture 7</small><b>The cabin at low frequencies</b><span>Standing waves, the modes of a box, the Schroeder frequency, cabin gain.</span></a><a href="08-reflections.html"><small>Lecture 8</small><b>The cabin at high frequencies</b><span>Image sources, absorption, Sabine and Eyring, reverberation, occupants.</span></a></div>
+<h2>Part III · Measuring and hearing</h2>
+<div class="grid-cards"><a href="09-measuring.html"><small>Lecture 9</small><b>Measuring sound in a car</b><span>Exponential sweeps, deconvolution, harmonics, SNR, microphone arrays, real sound cards.</span></a><a href="10-hearing.html"><small>Lecture 10</small><b>How we hear loudness and pitch</b><span>The ear, equal loudness, A- and K-weighting, critical bands, masking, the missing fundamental.</span></a><a href="11-spatial.html"><small>Lecture 11</small><b>How we hear direction</b><span>Interaural time and level, head models, HRTFs, the precedence effect, phantom images.</span></a></div>
+<h2>Part IV · The system</h2>
+<div class="grid-cards"><a href="12-architecture.html"><small>Lecture 12</small><b>A plug-and-play sound system</b><span>Modules and descriptors, discovery, topology, the channel bed, the DSP graph.</span></a><a href="13-eq.html"><small>Lecture 13</small><b>Calibration I: the target and the EQ</b><span>Target curves, spatial averaging, smoothing, minimum phase, cut-biased EQ fitting.</span></a><a href="14-alignment.html"><small>Lecture 14</small><b>Calibration II: time, level and bass</b><span>Delays, levels, polarity, subwoofer alignment, several subs, locating modules, robustness.</span></a><a href="15-realtime.html"><small>Lecture 15</small><b>The real-time engine</b><span>Blocks and latency, the CPU budget, fixed point and noise shaping, click-free changes.</span></a><a href="16-protection.html"><small>Lecture 16</small><b>Gain staging and protecting the speakers</b><span>Headroom, look-ahead limiting, excursion and thermal models, dynamic bass EQ, virtual bass.</span></a></div>
+<h2>Part V · Space, listening and judgement</h2>
+<div class="grid-cards"><a href="17-rendering.html"><small>Lecture 17</small><b>Spatial rendering in the car</b><span>Stereo imaging per seat, upmixing, the channel bed, objects and alerts.</span></a><a href="18-auralization.html"><small>Lecture 18</small><b>Hearing the car on headphones</b><span>Binaural rendering, HRTFs, headphone correction, loudness compensation, road noise.</span></a><a href="19-evaluation.html"><small>Lecture 19</small><b>Judging sound fairly</b><span>Loudness matching, blind tests, ABX statistics, the verification scorecard.</span></a></div>
+<h2>Part VI · Beyond playback</h2>
+<div class="grid-cards"><a href="20-zones.html"><small>Lecture 20</small><b>Personal sound zones</b><span>Superposition, pressure matching, regularization, contrast and robustness.</span></a><a href="21-lms.html"><small>Lecture 21</small><b>Active noise control I: adaptive filters</b><span>The Wiener filter, LMS, filtered-x LMS, step size and the 90° rule.</span></a><a href="22-anc.html"><small>Lecture 22</small><b>Active noise control II: road noise</b><span>Reference sensors, coherence, causality, multichannel control, the zone of quiet.</span></a></div>
+<h2>Capstone</h2>
+<div class="grid-cards"><a href="23-capstone.html"><small>Lecture 23</small><b>The whole system, end to end</b><span>From plugging in a module to music at the ears, and where to go next.</span></a></div>
+</div></main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+</body>
+</html>

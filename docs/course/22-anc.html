@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Active noise control II: road noise</title>
+<meta name="claude:search" content="Lecture on active road-noise cancellation: structure-borne road noise and the tyre cavity resonance, feedforward control with accelerometers on the suspension, the coherence limit NR = -10 log10(1 - gamma^2), causality and the lead-time budget, the Wiener solution, the best causal filter and the adaptive result, the zone of quiet around an error microphone, multichannel filtered-x LMS in the car, whitening and equalizers, stability margins, latency, what cannot be cancelled, and the project&#x27;s road-anc results. Labs simulate broadband feedforward cancellation with adjustable lead and coherence, and the zone of quiet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 22 of 23</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Active noise control II: cancelling road noise</h1>
+      <p class="lede">The low rumble you hear on a coarse road comes through the tyres and the suspension, not through the air. Heavy damping material can only do so much at 100 Hz. The alternative is to listen to the suspension with accelerometers and play the exact opposite sound through the woofers before the rumble arrives. This lecture explains what makes that possible, and the three things that limit it.</p>
+      <ul>
+        <li>Why accelerometers must "hear" the noise several milliseconds before the passengers do</li>
+        <li>Why even a perfect controller is limited by coherence</li>
+        <li>Why the quiet is greatest at the microphone and fades within a few decimetres</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 4, 7, 18, 21.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: feedforward cancellation of broadband road noise</h4>
+      <svg id="ancSvg" role="img" aria-label="Noise spectrum at the error microphone before and after control, with the coherence limit"></svg>
+      <div class="controls">
+        <label>Acoustic lead of the noise (primary delay) <output for="anp"></output><input id="anp" type="range" min="1" max="15" step="0.5" value="9" data-unit=" ms"></label>
+        <label>Anti-noise delay (secondary path) <output for="ans"></output><input id="ans" type="range" min="1" max="15" step="0.5" value="7" data-unit=" ms"></label>
+        <label>Sensor noise below signal <output for="ann"></output><input id="ann" type="range" min="0" max="40" step="2" value="30" data-unit=" dB"></label>
+        <label>Noise not seen by the sensor <output for="anu"></output><input id="anu" type="range" min="0" max="40" step="2" value="20" data-unit=" dB below"></label>
+      </div>
+      <div class="readout" id="ancRead"></div>
+      <p class="dim">One accelerometer, one speaker, one microphone, at a 2 kHz control rate; 64-tap controller adapted by normalized filtered-x LMS for 20 s with a perfect secondary-path model. The noise has a broad spectrum with the tyre cavity resonance at 215 Hz. Dashed: the coherence limit, what no controller can beat. With one noise process that the sensor sees well, the reduction is far larger than the 3.5 dB the project gets in the car, where four independent processes per wheel, crosstalk and several microphones lower the coherence; set the sliders to about 6 dB to see a similar limit.</p>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#noise">Where road noise comes from</a><a href="#ff">Feedforward control</a><a href="#coh">The coherence limit</a><a href="#causal">Causality</a><a href="#hier">Four levels of performance</a><a href="#zone">The zone of quiet</a><a href="#car">The system in the car</a><a href="#results">What the project achieves</a><a href="#project">In the project</a><a href="#deep">Going deeper</a><a href="#ex">Exercises</a><a href="#summary">Summary</a><a href="#read">Reading</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="noise">Where road noise comes from</h2>
+<p>As a tyre rolls over a rough surface, the road texture excites it with a broadband force. Below about 300 Hz this force travels through the wheel, the suspension and its rubber mounts into the body, and the body panels (floor, wheel arches, firewall) radiate it into the cabin as sound: <strong>structure-borne</strong> noise. Above about 500 Hz the airborne path dominates: tyre tread noise and wind, coming through glass and seals [Sandberg2002]. Lecture 18 built the full in-cabin spectrum at each speed; this lecture attacks its low-frequency, structure-borne part.</p>
+<p>One feature stands out: the <strong>tyre cavity resonance</strong>. The air inside the tyre is a ring-shaped acoustic tube; its first mode, with a wavelength equal to the ring's mean circumference, sits near \(c/(\pi d)\approx 343/(\pi\times0.5)\approx 220\) Hz for a typical tyre. It is lightly damped, so it shows up as a peak at about 215 Hz in the cabin, and it is a classic target for active control.</p>
+<p>Passive treatment (mass, damping, absorbers) works by adding weight that scales with wavelength, so it becomes heavy and costly at 100 Hz. Active control does the opposite: it is easiest at low frequencies, where wavelengths are long and the cabin field is simple.</p>
+
+<h2 id="ff">Feedforward control</h2>
+<p>An active system needs a signal that tells it what noise is coming. There are two kinds of design [Elliott2001]:</p>
+<ul>
+<li><strong>Feedback</strong>: a microphone near the ear measures the noise and the controller feeds back an inverted version, like noise-cancelling headphones. It needs no reference, but its bandwidth is limited by the delay around the loop; in a car cabin, with metres between speakers and heads, that leaves little bandwidth.</li>
+<li><strong>Feedforward</strong>: a <em>reference</em> sensor picks up the noise earlier in its path; a filter turns it into anti-noise; an <em>error</em> microphone checks the result and tunes the filter (filtered-x LMS, Lecture 21). For road noise the references are accelerometers on the suspension or the body mounts [Sutton1994], [Oh2002].</li>
+</ul>
+<pre><code>suspension accelerometers ──► control filters W ──► woofers / subwoofer
+      (reference x: what is coming)                    (anti-noise y)
+headliner microphones (error e) ──► adapt W so that e becomes small</code></pre>
+
+<h2 id="coh">The coherence limit</h2>
+<p>A feedforward controller can only cancel the part of the noise that its references can predict. Consider one reference and one microphone, and a controller that is ideal (any filter, even non-causal). At each frequency the residual is \(E = D + H X\), with \(H\) the total filter from reference to microphone. Minimizing \(E|E|^2 = S_{dd} + 2\operatorname{Re}(H S_{xd}) + |H|^2 S_{xx}\) gives \(H_o = -S_{dx}/S_{xx}\) and the residual</p>
+\[ S_{ee,\min} = S_{dd}\left(1 - \gamma^2\right), \qquad \gamma^2 = \frac{|S_{xd}|^2}{S_{xx}S_{dd}} \]
+<p>where \(\gamma^2\) is the <strong>coherence</strong> between the reference and the disturbance (Lecture 18 used the same quantity between two points). The best possible noise reduction is therefore</p>
+\[ \boxed{\ \mathrm{NR}_{\max} = -10\log_{10}\left(1 - \gamma^2\right)\ } \]
+<p>[Bendat2010]. A coherence of 0.9 allows 10 dB; 0.99 allows 20 dB; 0.5 only 3 dB. With several references, \(\gamma^2\) becomes the <em>multiple</em> coherence, \(\mathbf S_{dx}\mathbf S_{xx}^{-1}\mathbf S_{xd}/S_{dd}\). Three things reduce it in a car:</p>
+<ul>
+<li><strong>Sensor noise</strong> adds to the reference something that is not in the disturbance.</li>
+<li><strong>Unseen sources</strong>: airborne tyre noise and wind reach the microphone without passing any accelerometer.</li>
+<li><strong>Too few references</strong>: each wheel is excited by several independent force processes (vertical, fore-aft, lateral, rotational). A three-axis sensor cannot fully separate four processes, so part of the noise is never predictable.</li>
+</ul>
+<p>In the lab, lower the sensor noise and the unseen noise sliders and watch the dashed limit drop, independently of how well the controller adapts.</p>
+
+<h2 id="causal">Causality</h2>
+<p>The Wiener controller above may be non-causal: it may need to react before the reference has even moved. A real controller cannot. For broadband random noise (which cannot be predicted from its own past), feedforward control works only if the anti-noise can arrive at the microphone no later than the noise:</p>
+\[ \tau_{\text{secondary}} = \tau_{\text{converters}} + \tau_{\text{processing}} + \tau_{\text{speaker}\to\text{mic}} \;\le\; \tau_{\text{primary}} = \tau_{\text{structure}} + \tau_{\text{panel}\to\text{mic}} \]
+<p>Road noise is favourable: bending waves take a few milliseconds to cross the body from the suspension mounts, and the sound then crosses the cabin. In the project's model the noise reaches the headliner microphones 9.0 ms after the accelerometers see it; the anti-noise takes 7.2 ms (1.5 ms of converters and processing, the controller's 2 kHz decimation filters, the woofer's own response and its trip across the cabin). The margin is 1.8 ms.</p>
+<p>In the lab, make the anti-noise delay longer than the lead and watch the broadband reduction collapse. Only the tyre cavity peak keeps some reduction: a lightly damped resonance rings for many periods, so its future is partly predictable from its past. That is why narrowband noise (engine orders, the cavity mode) can be cancelled even without a causal margin, and broadband noise cannot.</p>
+<p>The <code>road-anc</code> check tests this directly: adding 10 ms of latency drops the reduction at the front microphones from 3.5 dB to 0.9 dB.</p>
+
+<h2 id="hier">Four levels of performance</h2>
+<p>To judge an adaptive system honestly, the project computes four numbers from the same model, which must come in this order:</p>
+<table>
+<thead><tr><th>Level</th><th>What limits it</th><th>Driver, 40–200 Hz at the mic</th></tr></thead>
+<tbody>
+<tr><td>Coherence limit</td><td>what the references can see</td><td>highest (by definition)</td></tr>
+<tr><td>Non-causal Wiener filter</td><td>the speakers' ability to reproduce the needed field at all microphones</td><td>13.3 dB</td></tr>
+<tr><td>Best causal filter (128 taps)</td><td>causality and filter length; found by conjugate gradients on recorded signals</td><td>6.3 dB</td></tr>
+<tr><td>Adaptive FxLMS</td><td>finite adaptation time, gradient noise, model errors</td><td>3.5 dB</td></tr>
+</tbody></table>
+<p>The gap from 13.3 to 6.3 dB is the price of causality with a 1.8 ms margin and a 64 ms filter; the gap from 6.3 to 3.5 dB is the price of learning online in 30 s. Each level is an honest upper bound for the next, which keeps the design from claiming more than physics allows.</p>
+
+<h2 id="zone">The zone of quiet</h2>
+<p>The controller minimizes the noise at the error microphones, which in a car sit in the headliner, about 40 cm above the ears. How much of the cancellation reaches the ears? Suppose the noise is perfectly cancelled at one point in a diffuse field. At distance \(r\), the primary and secondary fields are correlated only by \(\rho = \sin kr/kr\) (Lecture 18), and the residual relative to the original noise is</p>
+\[ \frac{\overline{|p_p + p_s|^2}}{\overline{|p_p|^2}} = 2\left(1 - \frac{\sin kr}{kr}\right) \approx \frac{(kr)^2}{3} \quad (kr \ll 1) \]
+<p>[Elliott1988]. A 10 dB reduction requires \((kr)^2/3 < 0.1\), so \(r < 0.087\lambda\), about a tenth of a wavelength: 30 cm at 100 Hz, 6 cm at 500 Hz. Beyond \(kr \approx 2\), the "cancellation" adds noise. In the cabin at low frequencies the field is modal rather than diffuse, so the zone is larger than this estimate, which is why the project's ears get 3.4 dB against 3.5 dB at the microphones. Use the lab below to see how frequency and distance interact.</p>
+<div class="lab" id="zq">
+  <h4>Lab: how far does the quiet reach?</h4>
+  <svg id="zqSvg" role="img" aria-label="Attenuation versus distance from the cancellation point at several frequencies"></svg>
+  <div class="controls">
+    <label>Cancellation at the microphone <output for="zqa"></output><input id="zqa" type="range" min="3" max="30" step="1" value="20" data-unit=" dB"></label>
+    <label>Distance mic to ear <output for="zqd"></output><input id="zqd" type="range" min="0.05" max="0.6" step="0.01" value="0.4" data-unit=" m"></label>
+  </div>
+  <div class="readout" id="zqRead"></div>
+  <p>Diffuse-field model: the secondary field equals the primary at the microphone up to the residual set on the slider. Below 0 dB the control makes the noise louder.</p>
+</div>
+
+<h2 id="car">The system in the car</h2>
+<p>The project's simulation (<code>anc.py</code>) contains every piece a production system has:</p>
+<ul>
+<li><strong>Sources.</strong> Each of four wheels carries four independent force processes, each with its own spectrum; the vertical one includes the 215 Hz cavity peak.</li>
+<li><strong>References.</strong> One triaxial accelerometer per wheel (12 signals), each axis a mix of its wheel's processes, 10% crosstalk from the others, and sensor noise 35 dB below the signal.</li>
+<li><strong>Primary path.</strong> Each wheel drives two radiating panels through a 4–5 ms structural delay and three body resonances; the panels radiate into the modal cabin model of Lecture 7. The level at the ears is calibrated to the road part of Lecture 18's spectrum at 100 km/h.</li>
+<li><strong>Secondary path.</strong> The speakers that reach 60 Hz (door woofers, rear decks, subwoofer), with their driver models, protective high-passes, 1.5 ms latency and the 700 Hz anti-alias filters of a 2 kHz controller.</li>
+<li><strong>Error microphones.</strong> One in the headliner above each seat; the ears are evaluated separately.</li>
+<li><strong>Controller.</strong> Block multichannel FxLMS: 128-tap filters (64 ms) from each reference to each speaker, updated every 16 samples (8 ms). The references are pre-whitened and decorrelated, and each speaker gets a fixed minimum-phase equalizer that flattens its response; both make every frequency learn at a similar rate without changing the optimum (Lecture 21). The step settles to a quarter once converged; a tiny leakage keeps unobservable directions from drifting.</li>
+<li><strong>Model.</strong> The secondary-path model is measured with only the driver in the car; the true car has all seats occupied. The stability margin (Lecture 21) stays positive: +0.375 with a 60° error, but −0.224 at 95° and −0.615 at 120°, where the simulation duly diverges.</li>
+<li><strong>Unseen noise.</strong> Airborne tyre and wind noise are added at every microphone and ear; they are in the error signal and never cancelled.</li>
+</ul>
+
+<h2 id="results">What the project achieves</h2>
+<p>From the <code>road-anc</code> check (sedan-full, 100 km/h, front seats, 40–200 Hz):</p>
+<ul>
+<li><strong>3.5 dB</strong> at the headliner microphones and <strong>3.4 dB</strong> at the ears.</li>
+<li>Within 2.8 dB of the best causal filter (6.3 dB) and well below the non-causal ideal (13.3 dB).</li>
+<li>Lead 9.0 ms against an anti-noise delay of 7.2 ms; 10 ms of extra latency drops the result to 0.9 dB.</li>
+<li>Converges with 60° of model phase error, diverges with 120°.</li>
+</ul>
+<p>A few dB of broadband reduction is realistic: it is what published production systems report, and it is clearly audible as a less tiring rumble, especially around the cavity resonance. Promises of 10 dB or more across the band ignore coherence and causality.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>anc.py</code>: <code>build()</code> (the rig: sources, accelerometers, panels, cabin, speakers, calibration), <code>lead_times()</code> (the causality budget), <code>spectra()</code> and <code>coherence()</code> (the limit), <code>wiener()</code> (non-causal ideal), <code>causal_optimum()</code> (conjugate gradients), <code>simulate()</code> (block FxLMS in time), <code>stability()</code>, <code>report()</code>.</li>
+<li>Constants: <code>FS_ANC</code> 2 kHz, <code>TAPS</code> 128, <code>BLOCK</code> 16, <code>LATENCY_S</code> 1.5 ms, <code>STRUCT_DELAY_S</code> 4 ms, <code>SENSOR_SNR_DB</code> 35, <code>REPORT_BAND</code> 40–200 Hz.</li>
+<li><code>roadnoise.py</code>: the calibrated road-noise spectrum (Lecture 18).</li>
+<li>Check: <code>road-anc</code>.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Multiple coherence</h3>
+<p>With a vector of references \(\mathbf x\), the best linear estimate of \(d\) from \(\mathbf x\) at one frequency is \(\hat d = \mathbf S_{dx}\mathbf S_{xx}^{-1}\mathbf x\), and the fraction of \(d\)'s power it explains is \(\gamma^2_{d:\mathbf x} = \mathbf S_{dx}\mathbf S_{xx}^{-1}\mathbf S_{xd}/S_{dd}\). Adding a reference can never reduce it; adding one that sees a new independent process raises it. That is why production systems use 6 to 12 accelerometer channels and choose their positions by measuring the multiple coherence on the road.</p>
+<h3>Why the 2 kHz control rate</h3>
+<p>The band of interest is below 400 Hz, so a 2 kHz rate is enough (Nyquist 1 kHz). It makes each filter tap cover 0.5 ms, so a 64 ms filter needs only 128 taps, and the update cost drops by 24 compared with 48 kHz. The price is the decimation and interpolation filters, whose delay (here part of the 7.2 ms) eats into the causal margin, so they are designed for low delay rather than a sharp cut-off.</p>
+<h3>Engine-order cancellation</h3>
+<p>Engine noise is tonal: harmonics of the crankshaft speed. A controller can synthesize references from the engine speed signal itself (a sine and a cosine per order), so causality is not an issue, and a two-weight LMS per order (exactly the FxLMS lab in Lecture 21) converges quickly. Many cars run both systems on the same woofers and microphones.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>The coherence between the accelerometers and the noise at 120 Hz is 0.8. What is the best possible reduction there?
+<details><summary>Answer</summary>−10 log₁₀(1 − 0.8) = 7.0 dB, whatever the controller.</details></li>
+<li>A tyre has an inner diameter of 0.55 m for its air ring. Estimate the cavity resonance.
+<details><summary>Answer</summary>Wavelength = circumference = π × 0.55 = 1.73 m; f = 343/1.73 = 199 Hz. (Real tyres shift slightly with load, speed and temperature, which the controller must follow.)</details></li>
+<li>The converters and processing take 1.5 ms, the woofer-to-mic trip 3 ms, and the decimation filters add 2.5 ms. The structural delay is 4.5 ms and the panel-to-mic trip 3.5 ms. Is broadband control causal?
+<details><summary>Answer</summary>Secondary 1.5 + 3 + 2.5 = 7.0 ms; primary 4.5 + 3.5 = 8.0 ms. Yes, with a 1.0 ms margin.</details></li>
+<li>How far from a point of perfect cancellation is the attenuation still 10 dB at 150 Hz, in a diffuse field?
+<details><summary>Answer</summary>r = 0.087λ = 0.087 × 343/150 = 0.20 m.</details></li>
+<li><em>(Harder.)</em> Derive the coherence-limited residual \(S_{dd}(1 - \gamma^2)\) and show it does not depend on the secondary path, if the secondary path is invertible.
+<details><summary>Answer</summary>With E = D + S W X, the total filter is H = S W; any H can be realized with W = H/S if S ≠ 0. Minimizing over H gives H = −S_dx/S_xx and residual S_dd − |S_xd|²/S_xx = S_dd(1 − γ²). The secondary path affects only whether the optimum is causal and realizable (and with several microphones, whether the speakers can produce the needed field at all), not the coherence limit.</details></li>
+<li><em>(Harder.)</em> Why does the project measure the secondary-path model with only the driver in the car, and test it with all seats occupied?
+<details><summary>Answer</summary>A production system cannot re-measure for every occupancy. Passengers absorb sound and shift the cabin modes, changing the true secondary path. Designing with one occupancy and testing with another checks that the phase error stays within the 90° stability limit in realistic use; the check's stability margins quantify how much headroom remains.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Road noise below 300 Hz is structure-borne; the tyre cavity resonance near 215 Hz is a key target.</li>
+<li>Feedforward control: accelerometers as references, woofers for anti-noise, headliner microphones as error sensors, FxLMS to adapt.</li>
+<li>The coherence limit NR_max = −10 log₁₀(1 − γ²) bounds every controller; sensor noise, unseen sources and too few references reduce γ².</li>
+<li>Broadband control needs the anti-noise to arrive no later than the noise: here 7.2 ms against a 9.0 ms lead.</li>
+<li>Performance ladder: coherence limit ≥ non-causal ideal (13.3 dB) ≥ best causal (6.3 dB) ≥ adaptive (3.5 dB).</li>
+<li>The quiet zone around a microphone is about a tenth of a wavelength for 10 dB.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>S. J. Elliott, <em>Signal Processing for Active Control</em>, Academic Press, 2001 [Elliott2001].</li>
+<li>P. A. Nelson, S. J. Elliott, <em>Active Control of Sound</em>, Academic Press, 1992.</li>
+<li>T. J. Sutton, S. J. Elliott, A. M. McDonald, T. J. Saunders, "Active control of road noise inside vehicles," <em>Noise Control Eng. J.</em> 42(4):137–147, 1994 [Sutton1994].</li>
+<li>S.-H. Oh, H.-S. Kim, Y. Park, "Active control of road booming noise in automotive interiors," <em>J. Acoust. Soc. Am.</em> 111(1):180–188, 2002 [Oh2002].</li>
+<li>S. J. Elliott, P. Joseph, A. J. Bullmore, P. A. Nelson, "Active cancellation at a point in a pure tone diffuse sound field," <em>J. Sound Vib.</em> 120(1):183–189, 1988 [Elliott1988].</li>
+<li>J. S. Bendat, A. G. Piersol, <em>Random Data: Analysis and Measurement Procedures</em>, 4th ed., Wiley, 2010 [Bendat2010].</li>
+<li>U. Sandberg, J. A. Ejsmont, <em>Tyre/Road Noise Reference Book</em>, Informex, 2002 [Sandberg2002].</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const FS = 2000, NS = 40000, TAPS = 64, NFFT = 512;
+  const BANDS = [31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400];
+  // shaping filters (normalized biquads) for the force process and the body
+  const cascade = (secs, x) => secs.reduce((y, s) => C.filter(s, y), x);
+  const SHAPE = [C.rbj("lowpass", 120, FS, 0.707, 0), C.rbj("highpass", 25, FS, 0.707, 0), C.rbj("peaking", 215, FS, 10, 18)];
+  const BODY = [C.rbj("peaking", 90, FS, 4, 6), C.rbj("peaking", 160, FS, 5, 4)];
+  const SEC = [C.rbj("highpass", 45, FS, 0.707, 0), C.rbj("lowpass", 500, FS, 0.707, 0)];
+  const delay = (x, n) => { const y = new Float64Array(x.length); for (let i = n; i < x.length; i++) y[i] = x[i - n]; return y; };
+  const pow = x => { let s = 0; for (const v of x) s += v * v; return s / x.length; };
+  function welch(x) { // one-sided PSD (arbitrary units), Hann, 50% overlap, on the second half
+    const w = Array.from({ length: NFFT }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / NFFT)), P = new Float64Array(NFFT / 2 + 1); let segs = 0;
+    for (let s = x.length / 2; s + NFFT <= x.length; s += NFFT / 2) { const re = new Float64Array(NFFT), im = new Float64Array(NFFT); for (let i = 0; i < NFFT; i++) re[i] = x[s + i] * w[i]; C.fft(re, im); for (let k = 0; k <= NFFT / 2; k++) P[k] += re[k] * re[k] + im[k] * im[k]; segs++; }
+    return P.map(v => v / segs);
+  }
+  const band = (P, fc) => { let s = 0; for (let k = 1; k < P.length; k++) { const f = k * FS / NFFT; if (f >= fc / 2 ** (1 / 6) && f < fc * 2 ** (1 / 6)) s += P[k]; } return s; };
+  let cache = null;
+  function sources() {
+    if (cache) return cache;
+    const r = C.rng(11), u = Float64Array.from({ length: NS }, () => C.gauss(r)), sn = Float64Array.from({ length: NS }, () => C.gauss(r)), un = Float64Array.from({ length: NS }, () => C.gauss(r));
+    const xc = cascade(SHAPE, u), dBody = cascade(BODY, xc);
+    // unseen noise: airborne tyre/wind, broader and flatter
+    const unseen = cascade([C.rbj("highpass", 60, FS, 0.707, 0), C.rbj("lowpass", 350, FS, 0.707, 0)], un);
+    return (cache = { xc, dBody, sn, unseen, pxc: pow(xc), pd: pow(dBody), pun: pow(unseen) });
+  }
+  C.lab("hero", () => {
+    const S = sources(), Dp = Math.round(C.val("anp") * FS / 1000), Ds = Math.round(C.val("ans") * FS / 1000), snr = C.val("ann"), usr = C.val("anu");
+    const ks = Math.sqrt(S.pxc * 10 ** (-snr / 10)), ku = Math.sqrt(S.pd * 10 ** (-usr / 10) / S.pun);
+    const x = S.xc.map((v, i) => v + ks * S.sn[i]);
+    const dS = delay(S.dBody, Dp), d = dS.map((v, i) => v + ku * S.unseen[i]);
+    // secondary path: delay + speaker high-pass + anti-alias low-pass (the model is exact)
+    const imp = new Float64Array(96); imp[Ds] = 1; const s = cascade(SEC, imp);
+    const r = new Float64Array(NS); for (let n = 0; n < NS; n++) { let v = 0; for (let j = 0; j < s.length && j <= n; j++) v += s[j] * x[n - j]; r[n] = v; }
+    const w = new Float64Array(TAPS), xb = new Float64Array(TAPS), rb = new Float64Array(TAPS), yb = new Float64Array(s.length), e = new Float64Array(NS);
+    let rp = 0, div = false;
+    for (let n = 0; n < NS; n++) {
+      for (let i = TAPS - 1; i > 0; i--) { xb[i] = xb[i - 1]; rb[i] = rb[i - 1]; } xb[0] = x[n]; rb[0] = r[n];
+      rp += r[n] * r[n] - (n >= TAPS ? r[n - TAPS] * r[n - TAPS] : 0);
+      let y = 0; for (let i = 0; i < TAPS; i++) y += w[i] * xb[i];
+      for (let i = yb.length - 1; i > 0; i--) yb[i] = yb[i - 1]; yb[0] = y;
+      let ys = 0; for (let j = 0; j < s.length; j++) ys += s[j] * yb[j];
+      e[n] = d[n] + ys;
+      const mu = (n < NS * 0.6 ? 0.02 : 0.005) / (1e-9 + rp);
+      for (let i = 0; i < TAPS; i++) w[i] -= mu * e[n] * rb[i];
+      if (!isFinite(e[n]) || Math.abs(e[n]) > 1e6) { div = true; break; }
+    }
+    const Pd = welch(d), Pe = welch(e), Px = welch(x), Pxc = welch(S.xc), Pds = welch(dS);
+    // coherence limit per bin: (Sc/(Sc+sensor)) * (structure/(structure+unseen))
+    const Pun = welch(S.unseen.map(v => ku * v)), Psn = ks * ks;
+    const before = BANDS.map(fc => C.dbp(band(Pd, fc))), after = BANDS.map(fc => div ? NaN : C.dbp(band(Pe, fc)));
+    const lim = BANDS.map(fc => { let num = 0; for (let k = 1; k < Pd.length; k++) { const f = k * FS / NFFT; if (f >= fc / 2 ** (1 / 6) && f < fc * 2 ** (1 / 6)) { const sc = Pxc[k], g1 = sc / (sc + Psn * NFFT * 0.375), g2 = Pds[k] / (Pds[k] + Pun[k]); num += Pd[k] * (1 - g1 * g2); } } return C.dbp(num); });
+    const ref = Math.max(...before), nm = a => a.map(v => v - ref);
+    C.plot(document.getElementById("ancSvg"), [{ x: BANDS, y: nm(before), color: C.col.dim, width: 2.4, label: "control off" }, { x: BANDS, y: nm(lim), color: C.col.red, dash: "5 4", label: "coherence limit" }, { x: BANDS, y: nm(after), color: C.col.teal, width: 2.6, label: "control on" }],
+      { xmin: 31.5, xmax: 400, xlog: true, xticks: [31.5, 63, 125, 250, 400], xfmt: v => v < 40 ? "31.5" : String(Math.round(v)), ymin: -45, ymax: 3, xlabel: "third-octave band (Hz)", ylabel: "level (dB re max)", h: 250 });
+    const nr = (lo, hi) => { let a = 0, b = 0, c = 0; BANDS.forEach((fc, i) => { if (fc >= lo && fc <= hi) { a += 10 ** (before[i] / 10); b += 10 ** (after[i] / 10); c += 10 ** (lim[i] / 10); } }); return [10 * Math.log10(a / b), 10 * Math.log10(a / c)]; };
+    const [got, best] = nr(40, 200), cav = before[8] - after[8], margin = C.val("anp") - C.val("ans");
+    document.getElementById("ancRead").innerHTML = div ? `<span><b>diverged</b></span>` :
+      `<span><b>${C.fmt(got, 1)} dB</b>reduction, 40–200 Hz</span><span><b>${C.fmt(best, 1)} dB</b>coherence limit, same band</span><span><b>${C.fmt(cav, 1)} dB</b>at 200 Hz (cavity band)</span><span><b>${margin >= 0 ? "+" : ""}${C.fmt(margin, 1)} ms</b>causal margin</span>`;
+  });
+
+  // ---------- zone of quiet ----------
+  C.lab("zq", () => {
+    const a = 10 ** (-C.val("zqa") / 10), dm = C.val("zqd"), fr = [50, 100, 200, 400], cols = [C.col.teal, C.col.yellow, C.col.red, C.col.blue];
+    const g = 1 - Math.sqrt(a); // secondary relative to primary such that |1-g|^2 = a at the mic (in phase case)
+    const att = (f, r) => { const k = 2 * Math.PI * f / 343, rho = r === 0 ? 1 : Math.sin(k * r) / (k * r); return -10 * Math.log10(1 + g * g - 2 * g * rho); };
+    const rs = C.linspace(0, 0.6, 241);
+    C.plot(document.getElementById("zqSvg"), fr.map((f, i) => ({ x: rs, y: rs.map(r => Math.max(-6, att(f, r))), color: cols[i], width: 2.2, label: f + " Hz" })).concat([{ x: [0, 0.6], y: [0, 0], color: C.col.dim, dash: "4 4" }]),
+      { xmin: 0, xmax: 0.6, ymin: -6, ymax: Math.max(10, C.val("zqa") + 2), xlabel: "distance from the microphone (m)", ylabel: "noise reduction (dB)", h: 240, marks: [{ x: dm, label: "ear", color: C.col.ink }] });
+    document.getElementById("zqRead").innerHTML = fr.map(f => `<span><b>${C.fmt(att(f, dm), 1)} dB</b>at the ear, ${f} Hz</span>`).join("");
+  });
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="21-lms.html"><small>Previous · Lecture 21</small>Active noise control I: adaptive filters</a><a href="23-capstone.html"><small>Next · Lecture 23</small>The whole system, end to end</a></div></footer>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+</body>
+</html>

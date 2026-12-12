@@ -1,0 +1,298 @@
+<!--{"search": "Lecture on spatial rendering in the car: the stereo image at each seat and how presets, a centre speaker and calibration move it, upmixing stereo to a channel bed with primary-ambient decomposition in the STFT domain, the least-squares direct-ambience model, centre extraction, ambience to surrounds with precedence delays, the 7.1.4 channel bed and fold-down rules, object-based audio with allocentric constant-power panning, and the priority mixer for chimes and warnings with ducking. Labs play the upmixer's outputs, show where each kind of content goes, and pan an object over different layouts.", "toc": [["problem", "Stereo in a car"], ["seat", "The image at each seat"], ["upmix", "Upmixing"], ["model", "The direct-ambience model"], ["bed", "The channel bed"], ["objects", "Objects"], ["alerts", "Chimes and warnings"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["summary", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Spatial rendering in the car</h1>
+      <p class="lede">Music arrives as two channels made for two speakers and a listener in the middle. The car has twenty speakers and four listeners, none in the middle. Rendering is the art of turning one into the other, so that the singer stands in front of everyone and the room's ambience surrounds them.</p>
+      <ul>
+        <li>Why the voice moves to the nearest door, and three ways to bring it back</li>
+        <li>How to pull the centre and the ambience out of a stereo recording</li>
+        <li>How one object-based mix plays on any set of speakers</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 3, 11, 12, 14.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: listen inside the upmixer</h4>
+      <div id="umBars"></div>
+      <div class="controls">
+        <label>Centre <output for="umc"></output><input id="umc" type="range" min="0" max="1" step="0.05" value="1"></label>
+        <label>Surround <output for="ums"></output><input id="ums" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+        <button id="up0" type="button">Play the stereo input</button>
+        <button id="up1" type="button">Play: centre channel</button>
+        <button id="up2" type="button">Play: front left and right</button>
+        <button id="up3" type="button">Play: ambience (surrounds)</button>
+      </div>
+      <div class="readout" id="umRead"></div>
+      <p class="dim">A 4-second stereo mix made here: a voice-like sound in the centre, a plucked string hard left, a shaker 70% right, and a diffuse room. The upmixer (a port of the project's) separates it into front left, centre, front right and ambience.</p>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="problem">Stereo in a car</h2>
+<p>A stereo recording is mixed for two loudspeakers at ±30° and a listener on the centre line (Lecture 11). A voice "in the centre" is simply the same signal in both channels: a phantom image, created by the listener's own ears summing two equal, simultaneous sounds. In a car no seat is on the centre line. The driver sits about 0.4 m left of it, so the left speakers are closer, louder and earlier by about 1.3 ms; precedence and level both pull the phantom voice toward the left door. The passenger hears it on the right door. A car system must also feed a centre speaker, surrounds, heights and headrests that a stereo recording knows nothing about.</p>
+
+<h2 id="seat">The image at each seat</h2>
+<p>The project predicts the image at each seat with a simplified binaural model (<code>imaging.py</code>): it takes the ear signals of a listener in the seat, keeps only the first 1.5 ms after the first arrival (the precedence window), estimates the interaural time difference from 200 Hz to 1.4 kHz and the level difference from 1.6 to 8 kHz, converts each into an azimuth with the same head's free-field cues, and combines them with 60% weight on the time cue, which dominates when cues conflict [WightmanKistler1992]. Arrival-time differences between speakers are handled with the published time-intensity trading curve: an image moves 25/50/75/100% of the way to one speaker for 3/6.5/11/18 dB or 0.23/0.48/0.81/1.5 ms [WittekTheile2002], which the model reproduces (check <code>image-model</code>). With it, the project measures (check <code>image-centre</code>):</p>
+<ul>
+<li>Plain stereo, preset "all seats": the voice appears at <strong>−25.0°</strong> for the driver and <strong>+25.3°</strong> for the passenger, each pulled toward their own door.</li>
+<li><strong>Remedy 1, per-seat presets:</strong> delays and levels aligned for one seat (Lecture 14), then a small offset found by search: for the driver, left +0.125 ms and right +1.0 dB move the image from −5.8° to −1.8°. Lecture 11's lab shows the same trade by hand. Its cost: the passenger's image moves further right.</li>
+<li><strong>Remedy 2, a real centre:</strong> an upmixer sends the centred part of the music to the centre speaker, a real source in the middle of the dashboard. The image no longer depends on which speaker is nearer: with the spatial upmixer, the distance of the image from the stage centre falls to 0.28 for both front seats and 0.48 for the rear.</li>
+<li><strong>Remedy 3, listening:</strong> the app's "where is the voice?" test lets a person check the prediction with their own ears on headphones (Lecture 18).</li>
+</ul>
+
+<h2 id="upmix">Upmixing</h2>
+<p>The oldest upmixer is a passive matrix: \(C = (L + R)/2\), \(S = (L - R)/2\). It spreads the sound but separates nothing: a guitar panned hard left also appears in the centre (at −6 dB), and the surrounds receive a mixture of direct sound and reverberation. A real upmixer separates the two kinds of content first, per frequency band and moment in time [AvendanoJot2004], [Faller2006], [Merimaa2007]:</p>
+<ul>
+<li><strong>Direct (primary) sound:</strong> a source panned between L and R. In one frequency bin it appears in both channels with a fixed level ratio: \(L = S\), \(R = aS\).</li>
+<li><strong>Ambience:</strong> reverberation and diffuse sound, uncorrelated between L and R, of equal power.</li>
+</ul>
+<p>The project's upmixer (<code>engine/upmix.py</code>) works in the short-time Fourier transform: 512-sample frames with a square-root Hann window, a hop of 256, weighted overlap-add (perfect reconstruction when nothing is changed), and a latency of 256 samples, 5.3 ms (Lecture 15). For each bin it estimates, from smoothed powers, how much is direct and how much ambient, and where the direct part is panned. Then:</p>
+<ul>
+<li>The direct part is re-panned over three speakers: a source near the middle and in phase goes mostly to the centre, one panned hard left stays in FL. The centre's share follows a constant-power law of the pan position \(p \in [-1, 1]\): \(g_C^2 = \sin^2\!\big((1 - |p|)\tfrac{\pi}{2}\big)\), scaled by the "Centre" control and by how in-phase the two channels are.</li>
+<li>The ambient part goes to the surrounds (24% of its power to each of SL and SR at Surround = 1), rears (14% each), heights (6% and 4%) and headrests, delayed by 10 ms (rears 15 ms) so that the precedence effect keeps the image in front [Litovsky1999].</li>
+<li>Every redistribution keeps the energy: with Centre = 0 and Surround = 0, the output is exactly L and R, delayed.</li>
+</ul>
+<p>In the project's <code>upmix</code> check: a mono source sends 97.7% of its power to the centre; a hard-left source stays 100% in FL; a half-left source splits 44% FL, 48% C, 7% FR; uncorrelated noise puts the centre 15.5 dB down and the surrounds and heights 4.8 dB down.</p>
+
+<h2 id="model">The direct-ambience model</h2>
+<p>Write the smoothed auto- and cross-powers of a bin as \(P_{LL} = E|L|^2\), \(P_{RR} = E|R|^2\), \(P_{LR} = E[LR^*]\) (recursive averages with a 40 ms time constant). Under the model, with direct power \(P_D\) in L (so \(a^2P_D\) in R) and ambient power \(P_A\) in each:</p>
+\[ P_{LL} = P_D + P_A, \qquad P_{RR} = a^2P_D + P_A, \qquad |P_{LR}| = aP_D \]
+<p>Eliminating \(a\) and \(P_A\) gives a quadratic for \(P_D\), whose positive root is the least-squares estimate [Faller2006]:</p>
+\[ P_D^2 + (P_{RR} - P_{LL})\,P_D - |P_{LR}|^2 = 0, \qquad a = \frac{|P_{LR}|}{P_D}, \qquad P_A = P_{LL} - P_D \]
+<p>The ambient gain of each channel is \(g_A = \sqrt{P_A/P}\), and the pan angle of the direct part is \(\theta = \arctan a\) (0 = left, 90° = right). One practical detail matters: a recursive average over a finite time leaves a bias, so two <em>uncorrelated</em> channels still show \(E|P_{LR}|^2 = \frac{1-\lambda}{1+\lambda}P_{LL}P_{RR}\). The project subtracts this bias, otherwise ambience would be mistaken for a weak centred source. The lab below evaluates the model exactly for one bin.</p>
+<div class="lab" id="bin">
+  <h4>Lab: where one source goes, by pan position</h4>
+  <svg id="binSvg" role="img" aria-label="Share of a source's power sent to front left, centre, front right and ambience versus its pan position"></svg>
+  <div class="controls">
+    <label>Direct-to-ambient ratio <output for="bdar"></output><input id="bdar" type="range" min="-10" max="30" step="1" value="10" data-unit=" dB"></label>
+    <label>Centre <output for="bc"></output><input id="bc" type="range" min="0" max="1" step="0.05" value="1"></label>
+    <label>Surround <output for="bs"></output><input id="bs" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+  </div>
+  <p>A source panned with constant power from hard left (−1) to hard right (+1), plus uncorrelated ambience at the chosen ratio. Shares of the total output power. With lots of ambience (low ratio), more goes to the surrounds; with Centre at 0, nothing goes to the centre.</p>
+</div>
+
+<h2 id="bed">The channel bed</h2>
+<p>Between the sources and the speakers sits a fixed set of virtual channels, the <strong>bed</strong>: FL, FR, C, LFE, SL, SR, BL, BR and four heights TFL, TFR, TBL, TBR, the 7.1.4 layout of ITU-R BS.2051 (system J), plus headrest channels for each seat that has them. The upmixer (or a native multichannel source) fills the bed; the topology (Lecture 12) maps each bed channel to the groups of speakers that are actually fitted. A bed channel with no speakers folds into neighbours, by a fixed table with first, second and third choices (<code>channels.py</code>):</p>
+<table>
+<thead><tr><th>Channel</th><th>First choice</th><th>Then</th></tr></thead>
+<tbody>
+<tr><td>C</td><td>FL and FR, −3 dB each</td><td>FL alone, then FR alone</td></tr>
+<tr><td>LFE</td><td>FL and FR, −3 dB each</td><td>C</td></tr>
+<tr><td>SL</td><td>BL</td><td>FL −3 dB</td></tr>
+<tr><td>BL</td><td>SL</td><td>FL −6 dB</td></tr>
+<tr><td>TFL</td><td>SL −3 dB</td><td>BL −3 dB, then FL −3 dB</td></tr>
+<tr><td>TBL</td><td>BL −3 dB</td><td>SL −3 dB, then FL −6 dB</td></tr>
+</tbody></table>
+<p>The −3 dB for a pair keeps the power of a signal split over two speakers; the −6 dB for a far fold makes the fold-down quieter where it would otherwise dominate the front. Losing FL, FR or C entirely is an error; losing others is a warning.</p>
+
+<h2 id="objects">Objects</h2>
+<p>Modern immersive formats (Dolby Atmos, DTS:X, MPEG-H, the ITU Audio Definition Model) do not deliver speaker feeds. They deliver a bed plus <strong>objects</strong>: mono sounds with metadata, at least a position that changes over time and a size [BS2076], [BS2127]. A renderer in the playback device turns them into feeds for the speakers that are there. The project's renderer (<code>objects.py</code>) uses <strong>allocentric</strong> (room-centric) coordinates, as cinema mixing does: the listening space is a cube, \(x\) from left (−1) to right (+1), \(y\) from back (−1) to front (+1), \(z\) from ear height (0) to the ceiling (1), with speakers on its faces. An object's gain on each speaker is the product of three constant-power pairwise pans: between layers in \(z\), between rows in \(y\), between speakers in \(x\), each</p>
+\[ g_a = \cos\!\left(\tfrac{\pi}{2}t\right), \qquad g_b = \sin\!\left(\tfrac{\pi}{2}t\right), \qquad t = \frac{v - v_a}{v_b - v_a} \]
+<p>so that \(\sum g^2 = 1\) at every position. A position means the same place in the car for every seat, which suits a car, where no one sits in the middle and an "egocentric" (listener-centred) pan would be right for only one person. Size blends the gains toward equal power on all speakers. In the project's <code>object-renderer</code> check, \(\sum g^2\) is 1 within \(4\times10^{-16}\) over 1600 positions and four layouts, and an object moving while it sounds never changes a gain by more than 0.004 per block.</p>
+<div class="lab" id="obj">
+  <h4>Lab: pan an object</h4>
+  <svg id="objSvg" role="img" aria-label="Top view of the speakers with the object's gain on each"></svg>
+  <div class="controls">
+    <label>Layout <select id="olay"><option>2.0</option><option>5.1</option><option>7.1</option><option selected>7.1.4</option></select></label>
+    <label>Left – right (x) <output for="ox"></output><input id="ox" type="range" min="-1" max="1" step="0.05" value="-0.4"></label>
+    <label>Back – front (y) <output for="oy"></output><input id="oy" type="range" min="-1" max="1" step="0.05" value="0.3"></label>
+    <label>Height (z) <output for="oz"></output><input id="oz" type="range" min="0" max="1" step="0.05" value="0.4"></label>
+    <label>Size <output for="osz"></output><input id="osz" type="range" min="0" max="1" step="0.05" value="0"></label>
+  </div>
+  <div class="readout" id="objRead"></div>
+  <p>Circles are ear-level speakers, squares the height layer; the area shows each speaker's share of the power. On 2.0 every position collapses to the front pair: nothing is lost, the room just becomes a line.</p>
+</div>
+
+<h2 id="alerts">Chimes and warnings</h2>
+<p>A seat-belt warning is not music. It has its own path that does not depend on the topology, the upmixer or the tune (<code>engine/alerts.py</code>):</p>
+<ul>
+<li><strong>A guaranteed output.</strong> Each alert goes to the speakers nearest its target (the driver, or front left or right for a directional warning) that can play its band (400 Hz–4 kHz), chosen from the speakers present and healthy. Remove a module and the alert moves to the next best one; if none covers the band, the one reaching highest is used: some sound beats none. The <code>alert-path</code> check tries 128 configurations.</li>
+<li><strong>Injected late.</strong> After routing, crossovers, EQ, volume and mute, but before the speaker limiters: it plays with the music muted or at zero volume, and it cannot damage a driver. With the music muted at −60 dB, the chime still peaks at −31 dBFS.</li>
+<li><strong>Priorities</strong> [ISO15006]: time-critical warnings come first. A navigation prompt that collides with one is held and replayed from the start afterwards (dropped as stale after 10 s); other lower-priority sounds continue 20 dB down.</li>
+<li><strong>Ducking:</strong> the music dips by the alert's depth within 30 ms and recovers over 0.5 s. The check measures the warning at 90% level 5.6 ms after its trigger, and the music back within 0.6 s.</li>
+</ul>
+<p>The sounds follow ISO 15006: energy between 200 Hz and 8 kHz, the main tone between 400 Hz and 2 kHz (where age-related hearing loss matters least), and a component near 3 kHz to help locate the source. Urgency is coded by pitch, repetition rate and loudness [Edworthy1991].</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>imaging.py</code>: the image model (<code>W_ITD</code>, <code>WINDOW_S</code>, <code>PHANTOM_SHIFT</code>) and the search for a per-seat centring offset (at most 1 ms and 3 dB, away from image jumps).</li>
+<li><code>engine/upmix.py</code>: <code>SpatialUpmix</code>; <code>AMBIENT_SHARE</code>, <code>SURROUND_DELAY_S</code>, <code>REAR_DELAY_S</code>; <code>demo_scene()</code>.</li>
+<li><code>engine/runtime.py</code>: the upmix modes "stereo", "matrix" and "spatial".</li>
+<li><code>channels.py</code>: <code>BED</code>, <code>FOLD_RULES</code>.</li>
+<li><code>objects.py</code>: <code>LAYOUTS</code>, <code>pan_gains()</code>, <code>render()</code>, the "Night drive" demo scene.</li>
+<li><code>engine/alerts.py</code>: the priority mixer.</li>
+<li>Checks: <code>image-model</code>, <code>image-centre</code>, <code>upmix</code>, <code>object-renderer</code>, <code>alert-path</code>, <code>alert-priority</code>, <code>alert-safe</code>.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Solving for the direct power</h3>
+<p>From \(P_{LL} = P_D + P_A\) and \(P_{RR} = a^2P_D + P_A\): \(P_{RR} - P_{LL} = (a^2 - 1)P_D\). With \(a = |P_{LR}|/P_D\): \(P_{RR} - P_{LL} = |P_{LR}|^2/P_D - P_D\). Multiplying by \(P_D\) gives \(P_D^2 + (P_{RR} - P_{LL})P_D - |P_{LR}|^2 = 0\), so \(P_D = \tfrac12\left(-(P_{RR} - P_{LL}) + \sqrt{(P_{RR} - P_{LL})^2 + 4|P_{LR}|^2}\right)\), the root that is positive.</p>
+<h3>Why the upmixer loses a little power on pure ambience</h3>
+<p>The gains change from frame to frame, because the smoothed powers of noise fluctuate. A time-varying gain applied to a stationary noise and then overlap-added does not quite preserve the power: the check finds −1.3 dB for pure ambience but only 0.05 dB for panned sources, whose gains are steady.</p>
+<h3>Why ambience is delayed</h3>
+<p>If the surrounds played the ambience at the same time as the fronts, a listener closer to a rear speaker could localize the whole mix toward it (precedence works on the first arrival). Delaying the ambience by 10–15 ms ensures the front arrives first everywhere, while staying below the echo threshold, so the delayed sound fuses with it as spaciousness.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>A passive matrix sets \(C = (L + R)/2\). By how many dB is a hard-left guitar (R = 0) reproduced in the centre, relative to its level in L?
+<details><summary>Answer</summary>C = L/2: −6 dB. The guitar leaks into the centre and the image of a hard-left source is pulled toward the middle.</details></li>
+<li>For a bin with \(P_{LL} = 1\), \(P_{RR} = 1\), \(|P_{LR}| = 0.8\), find \(P_D\), \(a\), \(P_A\).
+<details><summary>Answer</summary>P_RR − P_LL = 0, so P_D² = 0.64, P_D = 0.8, a = 1 (centred), P_A = 0.2. The bin is 80% a centred direct source, 20% ambience; g_A = √0.2 = 0.45.</details></li>
+<li>An object at \(x = 0\), \(y = 1\), \(z = 0\) is rendered on 2.0 and on 5.1. What are the gains?
+<details><summary>Answer</summary>2.0: the front row has FL at −1 and FR at +1; t = 0.5 → both cos 45° = 0.707. 5.1: the front row has FL, C, FR; x = 0 is exactly at C: gain 1 on C, 0 elsewhere.</details></li>
+<li>The car has no centre speaker. Where does the C channel go, and how loud?
+<details><summary>Answer</summary>To FL and FR at −3 dB each: equal power total, a phantom centre (with all its seat problems).</details></li>
+<li><em>(Harder.)</em> Show that the bias of the recursive cross-power estimate for two independent white signals of unit power is \(E|P_{LR}|^2 = \frac{1-\lambda}{1+\lambda}\).
+<details><summary>Answer</summary>P_LR[n] = (1 − λ)Σ_k λ^k L[n−k]R*[n−k]. The terms are independent with zero mean and E|L R*|² = 1, so E|P_LR|² = (1 − λ)² Σ λ^{2k} = (1 − λ)²/(1 − λ²) = (1 − λ)/(1 + λ).</details></li>
+<li><em>(Harder.)</em> Why is allocentric panning preferred in a car, while headphone rendering is egocentric?
+<details><summary>Answer</summary>In a car the speakers are shared by several listeners in different places; a position defined relative to the cabin means the same place for all of them, even though each hears it from a different angle. On headphones there is one listener and the sound must be placed relative to their head (with head tracking, relative to the room again), so the rendering is egocentric by construction.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Off-centre seats pull the phantom centre toward the nearer door: ±25° in the example car.</li>
+<li>Per-seat presets centre one seat; a real centre speaker fed by an upmixer helps every seat.</li>
+<li>The upmixer splits each STFT bin into direct and ambient parts by a least-squares model, re-pans the direct part over L, C, R, and sends the ambience, delayed, to surrounds and heights.</li>
+<li>The 7.1.4 bed decouples sources from speakers; missing channels fold down by fixed rules.</li>
+<li>Objects are panned allocentrically with constant power; the same mix plays on any layout.</li>
+<li>Alerts have their own guaranteed, prioritized path, after the music processing and before the limiters.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>C. Faller, "Multiple-loudspeaker playback of stereo signals," <em>J. Audio Eng. Soc.</em> 54(11):1051–1064, 2006 [Faller2006].</li>
+<li>C. Avendano, J.-M. Jot, "A frequency-domain approach to multichannel upmix," <em>J. Audio Eng. Soc.</em> 52(7/8):740–749, 2004 [AvendanoJot2004].</li>
+<li>F. E. Toole, <em>Sound Reproduction: The Acoustics and Psychoacoustics of Loudspeakers and Rooms</em>, 3rd ed., Routledge, 2018: chapters on stereo and cars [Toole2018].</li>
+<li>H. Wittek, G. Theile, "The recording angle based on localisation curves," AES 112th Convention, 2002 [WittekTheile2002].</li>
+<li>ITU-R BS.2051 (layouts), BS.2076 (Audio Definition Model), BS.2127 (renderer).</li>
+<li>ISO 15006: road vehicles, auditory information presentation [ISO15006].</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const fs = 48000, NF = 512, HOP = 256, NB = NF / 2 + 1;
+  // ---------- synthetic stereo scene ----------
+  const SEC = 4, N = SEC * fs, r = C.rng(11);
+  function scene() {
+    const rms = x => Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length) || 1;
+    const bpf = (x, f, q) => { const b = C.rbj("bandpass", f, fs, q); let s1 = 0, s2 = 0; return x.map(v => { const w = b.b[0] * v + s1; s1 = b.b[1] * v - b.a[1] * w + s2; s2 = b.b[2] * v - b.a[2] * w; return w; }); };
+    // voice-like: pulse train with a gliding pitch through three formant resonators, syllable envelope
+    const pulses = new Float64Array(N); let ph = 0;
+    for (let i = 0; i < N; i++) { const t = i / fs, f0 = 140 + 25 * Math.sin(2 * Math.PI * 0.7 * t); ph += f0 / fs; if (ph >= 1) { ph -= 1; pulses[i] = 1; } }
+    const f1 = bpf(pulses, 700, 6), f2 = bpf(pulses, 1200, 8), f3 = bpf(pulses, 2600, 10);
+    const voice = f1.map((v, i) => { const t = i / fs, syl = Math.max(0, Math.sin(Math.PI * ((t * 3.2) % 1))) ** 0.6 * (t % 1.25 < 1.05 ? 1 : 0); return (v + 0.7 * f2[i] + 0.4 * f3[i]) * syl; });
+    // plucked string (Karplus-Strong)
+    const gtr = new Float64Array(N);
+    for (const [st0, f0] of [[0.1, 196], [1.1, 247], [2.1, 294], [3.1, 220]]) { const p = Math.round(fs / f0), buf = Array.from({ length: p }, () => r() * 2 - 1); const s0 = Math.round(st0 * fs);
+      for (let i = 0; i < 0.9 * fs && s0 + i < N; i++) { const k = i % p; gtr[s0 + i] += buf[k]; buf[k] = 0.996 * 0.5 * (buf[k] + buf[(k + 1) % p]); } }
+    // shaker: decaying high-passed noise bursts on eighth notes
+    const shk = new Float64Array(N), hp = C.rbj("highpass", 4000, fs, 0.7);
+    for (let s = 0.05; s < SEC; s += 0.25) { const s0 = Math.round(s * fs); let s1 = 0, s2 = 0; for (let i = 0; i < 0.06 * fs && s0 + i < N; i++) { const x = (r() * 2 - 1) * Math.exp(-i / (0.012 * fs)), w = hp.b[0] * x + s1; s1 = hp.b[1] * x - hp.a[1] * w + s2; s2 = hp.b[2] * x - hp.a[2] * w; shk[s0 + i] = w; } }
+    // diffuse room: two independent low-passed noises
+    const lp = C.rbj("lowpass", 3000, fs, 0.7), room = [0, 1].map(() => { let s1 = 0, s2 = 0; return Float64Array.from({ length: N }, (_, i) => { const x = C.gauss(r) * (0.7 + 0.3 * Math.sin(2 * Math.PI * 0.4 * i / fs)), w = lp.b[0] * x + s1; s1 = lp.b[1] * x - lp.a[1] * w + s2; s2 = lp.b[2] * x - lp.a[2] * w; return w; }); });
+    const kv = 0.10 / rms(voice), kg = 0.07 / rms(gtr), ks = 0.035 / rms(shk), kr = 0.03 / rms(room[0]);
+    const gl = Math.cos(0.85 * Math.PI / 2), gr = Math.sin(0.85 * Math.PI / 2), L = new Float64Array(N), R = new Float64Array(N);
+    for (let i = 0; i < N; i++) { const v = kv * voice[i] * Math.SQRT1_2; L[i] = v + kg * gtr[i] + ks * gl * shk[i] + kr * room[0][i]; R[i] = v + ks * gr * shk[i] + kr * room[1][i]; }
+    return [L, R];
+  }
+  const [SL, SR] = scene();
+  // ---------- the upmixer (port of engine/upmix.py, front + ambience) ----------
+  const win = Float64Array.from({ length: NF }, (_, i) => Math.sqrt(0.5 - 0.5 * Math.cos(2 * Math.PI * i / NF)));
+  const SHARE = 0.24 * 2 + 0.14 * 2 + 0.06 * 2 + 0.04 * 2;
+  function upmix(centre, surround) {
+    const lam = Math.exp(-HOP / (fs * 0.04)), bias = (1 - lam) / (1 + lam);
+    const pll = new Float64Array(NB).fill(1e-12), prr = new Float64Array(NB).fill(1e-12), plrR = new Float64Array(NB), plrI = new Float64Array(NB);
+    const out = [0, 1, 2, 3, 4].map(() => new Float64Array(N + NF));
+    for (let s = 0; s + NF <= N; s += HOP) {
+      const lr = new Float64Array(NF), li = new Float64Array(NF), rr = new Float64Array(NF), ri = new Float64Array(NF);
+      for (let i = 0; i < NF; i++) { lr[i] = SL[s + i] * win[i]; rr[i] = SR[s + i] * win[i]; }
+      C.fft(lr, li); C.fft(rr, ri);
+      const Y = [0, 1, 2, 3, 4].map(() => [new Float64Array(NF), new Float64Array(NF)]);
+      for (let k = 0; k < NB; k++) {
+        const L2 = lr[k] ** 2 + li[k] ** 2, R2 = rr[k] ** 2 + ri[k] ** 2;
+        pll[k] = lam * pll[k] + (1 - lam) * L2; prr[k] = lam * prr[k] + (1 - lam) * R2;
+        plrR[k] = lam * plrR[k] + (1 - lam) * (lr[k] * rr[k] + li[k] * ri[k]); plrI[k] = lam * plrI[k] + (1 - lam) * (li[k] * rr[k] - lr[k] * ri[k]);
+        const PL = pll[k] + 1e-20, PR = prr[k] + 1e-20, cross = Math.sqrt(Math.max(0, plrR[k] ** 2 + plrI[k] ** 2 - bias * PL * PR)), d = PR - PL;
+        const pd = Math.min(Math.max(0.5 * (-d + Math.sqrt(d * d + 4 * cross * cross)), 0), PL), pa = Math.max(PL - pd, 0);
+        const gal = Math.sqrt(Math.min(1, pa / PL)), gar = Math.sqrt(Math.min(1, pa / PR)), gdl2 = 1 - gal * gal, gdr2 = 1 - gar * gar;
+        const a = pd > 1e-20 ? cross / pd : 0, th = Math.atan(a), p = th / (Math.PI / 4) - 1, gc2 = Math.sin((1 - Math.abs(p)) * Math.PI / 2) ** 2;
+        const inph = Math.max(0, Math.min(1, Math.cos(Math.atan2(plrI[k], plrR[k])))), fc = centre * gc2 * inph, sh = surround * SHARE;
+        const fl = Math.sqrt(gdl2 * (1 - fc) + gal * gal * (1 - sh)), fr = Math.sqrt(gdr2 * (1 - fc) + gar * gar * (1 - sh));
+        const eD = gdl2 * L2 + gdr2 * R2, sr = lr[k] + rr[k], si = li[k] + ri[k], sm = Math.hypot(sr, si), pr = sm > 1e-12 ? sr / sm : 1, pi = sm > 1e-12 ? si / sm : 0, cm = Math.sqrt(fc * eD);
+        const set = (j, re, im) => { Y[j][0][k] = re; Y[j][1][k] = im; if (k > 0 && k < NF / 2) { Y[j][0][NF - k] = re; Y[j][1][NF - k] = -im; } };
+        set(0, fl * lr[k], fl * li[k]); set(1, fr * rr[k], fr * ri[k]); set(2, cm * pr, cm * pi); set(3, gal * lr[k], gal * li[k]); set(4, gar * rr[k], gar * ri[k]);
+      }
+      for (let j = 0; j < 5; j++) { const re = Y[j][0], im = Y[j][1]; for (let i = 0; i < NF; i++) im[i] = -im[i]; C.fft(re, im); for (let i = 0; i < NF; i++) out[j][s + i] += re[i] / NF * win[i]; }
+    }
+    return out.map(o => o.subarray(0, N));
+  }
+  let UM = null;
+  const en = x => { let e = 0; for (const v of x) e += v * v; return e; };
+  function hero() {
+    const c = C.val("umc"), s = C.val("ums"); UM = upmix(c, s);
+    const amb = Math.sqrt(s * SHARE), eIn = en(SL) + en(SR);
+    const parts = [["front left", en(UM[0])], ["centre", en(UM[2])], ["front right", en(UM[1])], ["ambience to surrounds and heights", amb * amb * (en(UM[3]) + en(UM[4]))]];
+    const tot = parts.reduce((a, p) => a + p[1], 0), cols = [C.col.teal, C.col.yellow, C.col.blue, C.col.red];
+    document.getElementById("umBars").innerHTML = parts.map((p, i) => `<div style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:.9em"><span style="width:11em;flex:none">${p[0]}</span><span style="flex:1;background:rgba(233,237,249,.08);border-radius:4px;height:16px;overflow:hidden"><span style="display:block;height:100%;width:${(p[1] / tot * 100).toFixed(1)}%;background:${cols[i]}"></span></span><span style="width:3.5em;text-align:right">${C.fmt(p[1] / tot * 100, 0)}%</span></div>`).join("");
+    document.getElementById("umRead").innerHTML = `<span><b>${C.fmt(10 * Math.log10(tot / eIn), 2)} dB</b>total output power re input</span>`;
+  }
+  C.lab("hero", hero);
+  const amb = () => { const s = Math.sqrt(C.val("ums") * SHARE) || 0.0001; return [Array.from(UM[3], v => v * s), Array.from(UM[4], v => v * s)]; };
+  document.getElementById("up0").addEventListener("click", () => C.play([Array.from(SL), Array.from(SR)], fs, 0.7));
+  document.getElementById("up1").addEventListener("click", () => UM && C.play([Array.from(UM[2]), Array.from(UM[2])], fs, 0.7));
+  document.getElementById("up2").addEventListener("click", () => UM && C.play([Array.from(UM[0]), Array.from(UM[1])], fs, 0.7));
+  document.getElementById("up3").addEventListener("click", () => UM && C.play(amb(), fs, 1.4));
+
+  // ---------- one-bin model ----------
+  C.lab("bin", () => {
+    const A = 10 ** (-C.val("bdar") / 10) / 2, centre = C.val("bc"), sur = C.val("bs"), sh = sur * SHARE;
+    const ps = C.linspace(-1, 1, 161), FLs = [], Cs = [], FRs = [], As = [];
+    for (const p of ps) {
+      const phi = (p + 1) * Math.PI / 4, gL = Math.cos(phi), gR = Math.sin(phi);
+      const PL = gL * gL + A + 1e-20, PR = gR * gR + A + 1e-20, cross = gL * gR, d = PR - PL;
+      const pd = Math.min(Math.max(0.5 * (-d + Math.sqrt(d * d + 4 * cross * cross)), 0), PL), pa = Math.max(PL - pd, 0);
+      const gal2 = Math.min(1, pa / PL), gar2 = Math.min(1, pa / PR), a = pd > 1e-20 ? cross / pd : 0, pp = Math.atan(a) / (Math.PI / 4) - 1;
+      const fc = centre * Math.sin((1 - Math.abs(pp)) * Math.PI / 2) ** 2;
+      const eFL = ((1 - gal2) * (1 - fc) + gal2 * (1 - sh)) * PL, eFR = ((1 - gar2) * (1 - fc) + gar2 * (1 - sh)) * PR, eC = fc * ((1 - gal2) * PL + (1 - gar2) * PR), eA = sh * (gal2 * PL + gar2 * PR);
+      const t = eFL + eFR + eC + eA; FLs.push(eFL / t * 100); Cs.push(eC / t * 100); FRs.push(eFR / t * 100); As.push(eA / t * 100);
+    }
+    C.plot(document.getElementById("binSvg"), [{ x: ps, y: FLs, color: C.col.teal, label: "front left" }, { x: ps, y: Cs, color: C.col.yellow, label: "centre" }, { x: ps, y: FRs, color: C.col.blue, label: "front right" }, { x: ps, y: As, color: C.col.red, label: "ambience" }],
+      { xmin: -1, xmax: 1, ymin: 0, ymax: 100, xlabel: "pan position (−1 hard left, +1 hard right)", ylabel: "share of output power (%)", h: 240 });
+  });
+
+  // ---------- object panner (port of objects.pan_gains) ----------
+  const LAY = { "2.0": { FL: [-1, 1, 0], FR: [1, 1, 0] }, "5.1": { FL: [-1, 1, 0], FR: [1, 1, 0], C: [0, 1, 0], SL: [-1, -1, 0], SR: [1, -1, 0] },
+    "7.1": { FL: [-1, 1, 0], FR: [1, 1, 0], C: [0, 1, 0], SL: [-1, 0, 0], SR: [1, 0, 0], BL: [-1, -1, 0], BR: [1, -1, 0] } };
+  LAY["7.1.4"] = { ...LAY["7.1"], TFL: [-1, 1, 1], TFR: [1, 1, 1], TBL: [-1, -1, 1], TBR: [1, -1, 1] };
+  const pair = (v, a, b) => { const t = b === a ? 0 : Math.min(Math.max((v - a) / (b - a), 0), 1); return [Math.cos(t * Math.PI / 2), Math.sin(t * Math.PI / 2)]; };
+  const bracket = (v, vals) => { const vs = [...new Set(vals)].sort((a, b) => a - b); if (v <= vs[0]) return [vs[0], vs[0]]; if (v >= vs[vs.length - 1]) return [vs[vs.length - 1], vs[vs.length - 1]]; for (let i = 0; i < vs.length - 1; i++) if (vs[i] <= v && v <= vs[i + 1]) return [vs[i], vs[i + 1]]; };
+  const split = (v, a, b) => { if (a === b) return new Map([[a, 1]]); const [ga, gb] = pair(v, a, b); return new Map([[a, ga], [b, gb]]); };
+  function panGains(pos, spk, size) {
+    const [x, y, z] = pos, g = Object.fromEntries(Object.keys(spk).map(n => [n, 0]));
+    const [z0, z1] = bracket(z, Object.values(spk).map(p => p[2]));
+    for (const [zl, wz] of split(z, z0, z1)) { const layer = Object.entries(spk).filter(([, p]) => p[2] === zl);
+      const [y0, y1] = bracket(y, layer.map(([, p]) => p[1]));
+      for (const [yr, wy] of split(y, y0, y1)) { const row = layer.filter(([, p]) => p[1] === yr);
+        const [x0, x1] = bracket(x, row.map(([, p]) => p[0])), gx = split(x, x0, x1);
+        for (const [n, p] of row) if (gx.has(p[0])) g[n] += wz * wy * gx.get(p[0]); } }
+    if (size > 0) { const e = 1 / Object.keys(g).length; for (const n in g) g[n] = Math.sqrt((1 - size) * g[n] * g[n] + size * e); }
+    const nm = Math.sqrt(Object.values(g).reduce((a, v) => a + v * v, 0)) || 1; for (const n in g) g[n] /= nm; return g;
+  }
+  C.lab("obj", () => {
+    const lay = LAY[document.getElementById("olay").value], pos = [C.val("ox"), C.val("oy"), C.val("oz")], g = panGains(pos, lay, C.val("osz"));
+    const svg = document.getElementById("objSvg"); svg.innerHTML = ""; const W = svg.clientWidth || 600, H = 300; svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+    const cx = W / 2, sx = Math.min(W * 0.36, 210), sy = 112, X = v => cx + v * sx, Y = v => H / 2 - v * sy;
+    C.el("rect", { x: X(-1), y: Y(1), width: 2 * sx, height: 2 * sy, fill: "none", stroke: C.col.grid, "stroke-width": 2, rx: 18 }, svg);
+    C.el("text", { x: cx, y: 13, "text-anchor": "middle", fill: C.col.dim, "font-size": 12, text: "▲ front of the car" }, svg);
+    for (const [n, p] of Object.entries(lay)) { const top = p[2] === 1, off = top ? 0.82 : 1, px = X(p[0] * off), py = Y(p[1] * off), rad = 6 + 26 * Math.sqrt(g[n]);
+      if (top) C.el("rect", { x: px - rad, y: py - rad, width: 2 * rad, height: 2 * rad, fill: C.col.blue, opacity: 0.25 + 0.6 * g[n], rx: 3 }, svg); else C.el("circle", { cx: px, cy: py, r: rad, fill: C.col.teal, opacity: 0.25 + 0.6 * g[n] }, svg);
+      C.el("text", { x: px, y: py + 4, "text-anchor": "middle", fill: C.col.ink, "font-size": 11, text: n }, svg); }
+    C.el("circle", { cx: X(pos[0]), cy: Y(pos[1]), r: 7 + 5 * pos[2], fill: C.col.yellow, stroke: "#0a1128", "stroke-width": 2 }, svg);
+    const top = Object.entries(g).filter(([, v]) => v > 0.01).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    document.getElementById("objRead").innerHTML = top.map(([n, v]) => `<span><b>${C.fmt(v, 3)}</b>${n}</span>`).join("") + `<span><b>${C.fmt(Object.values(g).reduce((a, v) => a + v * v, 0), 6)}</b>Σ g²</span>`;
+  });
+}
+</script>

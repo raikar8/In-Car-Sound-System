@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Active noise control I: adaptive filters</title>
+<meta name="claude:search" content="Lecture on adaptive filters for active noise control: the Wiener filter and the normal equations, the error surface, steepest descent and its modes, the LMS algorithm as a stochastic gradient, convergence in the mean and mean square, the step-size bound, misadjustment, eigenvalue spread and whitening, normalized LMS, block LMS, leakage, step schedules, filtered-x LMS and why the reference is filtered by a model of the secondary path, the 90 degree phase condition, multichannel FxLMS stability through eigenvalues, and secondary-path identification. Labs show LMS learning curves, the error surface with steepest descent and LMS paths, and FxLMS on a tone with a phase error.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 21 of 23</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Active noise control I: adaptive filters</h1>
+      <p class="lede">Road noise changes with every road surface, every speed and every tyre. A fixed filter cannot cancel it; a filter that learns can. This lecture builds the learning machine, the least-mean-squares algorithm, from first principles, and then the one twist that makes it work for noise control: filtering the reference through a model of the speaker's path.</p>
+      <ul>
+        <li>Why LMS is a noisy, cheap, and remarkably good version of steepest descent</li>
+        <li>What sets its speed and its final error, and why coloured inputs slow it down</li>
+        <li>Why the controller must know the speaker's phase to within 90°</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 2, 3, 4.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: an LMS filter learns an unknown system</h4>
+      <svg id="lcSvg" role="img" aria-label="Learning curves: mean squared error versus iteration"></svg>
+      <div class="controls">
+        <label>Algorithm <select id="lca"><option value="lms" selected>LMS</option><option value="nlms">Normalized LMS</option></select></label>
+        <label>Normalized step μ·N·σ²ₓ <output for="lcm"></output><input id="lcm" type="range" min="0.02" max="2.4" step="0.02" value="0.2"></label>
+        <label>Input colour a (AR(1)) <output for="lcc"></output><input id="lcc" type="range" min="0" max="0.95" step="0.05" value="0"></label>
+        <label>Measurement noise <output for="lcn"></output><input id="lcn" type="range" min="-60" max="-10" step="5" value="-40" data-unit=" dB"></label>
+      </div>
+      <div class="readout" id="lcRead"></div>
+      <p class="dim">A 16-tap unknown FIR system, identified from its noisy output; average of 20 runs. Dashed: the noise floor and the theoretical floor with misadjustment.</p>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#problem">The problem</a><a href="#wiener">The Wiener filter</a><a href="#sd">Steepest descent</a><a href="#lms">LMS</a><a href="#conv">Convergence and misadjustment</a><a href="#spread">Eigenvalue spread</a><a href="#variants">Practical variants</a><a href="#fxlms">Filtered-x LMS</a><a href="#multi">Many channels</a><a href="#project">In the project</a><a href="#deep">Going deeper</a><a href="#ex">Exercises</a><a href="#summary">Summary</a><a href="#read">Reading</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="problem">The problem</h2>
+<p>An adaptive filter has an input \(x[n]\) and a desired signal \(d[n]\). It filters the input with \(N\) weights, \(y[n] = \mathbf w^T\mathbf x[n]\), where \(\mathbf x[n] = (x[n], x[n-1], \dots, x[n-N+1])^T\), and adjusts the weights so that the error \(e[n] = d[n] - y[n]\) becomes small. Many problems take this form:</p>
+<ul>
+<li><strong>System identification</strong>: \(d\) is the output of an unknown system driven by \(x\); the weights become its impulse response (the hero lab, and how a noise controller learns its speaker paths).</li>
+<li><strong>Noise cancellation</strong>: \(x\) is a reference correlated with a noise; the filter learns to predict the noise from it, so it can be subtracted (Lecture 22, with accelerometers as the reference).</li>
+<li>Echo cancellation, equalization, prediction.</li>
+</ul>
+
+<h2 id="wiener">The Wiener filter</h2>
+<p>Treat the signals as stationary random processes and minimize the mean squared error \(J(\mathbf w) = E[e^2[n]]\). Expanding,</p>
+\[ J(\mathbf w) = \sigma_d^2 - 2\mathbf p^T\mathbf w + \mathbf w^T\mathbf R\mathbf w, \qquad \mathbf R = E[\mathbf x\mathbf x^T],\quad \mathbf p = E[d\,\mathbf x] \]
+<p>\(\mathbf R\) is the input's autocorrelation matrix (symmetric, positive semi-definite, Toeplitz) and \(\mathbf p\) the cross-correlation between the desired signal and the input. \(J\) is a quadratic bowl in \(N\) dimensions, the <strong>error surface</strong>, with a single minimum where the gradient \(\nabla J = 2(\mathbf R\mathbf w - \mathbf p)\) vanishes:</p>
+\[ \mathbf R\,\mathbf w_o = \mathbf p, \qquad J_{\min} = \sigma_d^2 - \mathbf p^T\mathbf w_o \]
+<p>These are the <strong>normal equations</strong>, and \(\mathbf w_o\) is the Wiener filter [Haykin2014]. At the optimum the error is uncorrelated with every input sample (the orthogonality principle): \(E[e_o\,\mathbf x] = \mathbf 0\). To use it directly we would need \(\mathbf R\) and \(\mathbf p\), which are unknown and change with the road.</p>
+
+<h2 id="sd">Steepest descent</h2>
+<p>Instead of solving, walk downhill: \(\mathbf w_{k+1} = \mathbf w_k - \tfrac{\mu}{2}\nabla J = \mathbf w_k + \mu(\mathbf p - \mathbf R\mathbf w_k)\). Write \(\mathbf v_k = \mathbf w_k - \mathbf w_o\) and diagonalize \(\mathbf R = \mathbf Q\boldsymbol\Lambda\mathbf Q^T\); in the rotated coordinates \(\mathbf v' = \mathbf Q^T\mathbf v\) the modes decouple:</p>
+\[ v'_{i,k+1} = (1 - \mu\lambda_i)\,v'_{i,k} \]
+<p>Each mode decays geometrically, and the whole iteration converges if and only if \(|1 - \mu\lambda_i| < 1\) for all \(i\): \(0 < \mu < 2/\lambda_{\max}\). Mode \(i\) has time constant \(\tau_i \approx 1/(\mu\lambda_i)\) iterations. The slowest mode belongs to the smallest eigenvalue, while the step is limited by the largest, so the convergence time is set by the <strong>eigenvalue spread</strong> \(\chi = \lambda_{\max}/\lambda_{\min}\). In the lab below, a correlated input stretches the bowl into a narrow valley: steepest descent zigzags across it and crawls along it.</p>
+<div class="lab" id="surf">
+  <h4>Lab: the error surface of a two-weight filter</h4>
+  <canvas id="sfMap" style="width:100%;border-radius:8px;display:block" role="img" aria-label="Contours of the mean squared error over two weights, with descent paths"></canvas>
+  <div class="controls">
+    <label>Input correlation ρ <output for="sfr"></output><input id="sfr" type="range" min="0" max="0.95" step="0.05" value="0.7"></label>
+    <label>Step μ <output for="sfm"></output><input id="sfm" type="range" min="0.02" max="1.1" step="0.02" value="0.3"></label>
+    <button id="sfg" type="button">New LMS run</button>
+  </div>
+  <div class="readout" id="sfRead"></div>
+  <p>Yellow: steepest descent (exact gradient). Teal: LMS (one noisy sample per step). Both start at the same point; the minimum (the Wiener solution) is the white cross. With ρ near 1 the eigenvalue spread \((1+\rho)/(1-\rho)\) is large and both creep along the valley; with \(\mu > 2/\lambda_{\max} = 2/(1+\rho)\) they diverge.</p>
+</div>
+
+<h2 id="lms">LMS</h2>
+<p>Widrow and Hoff's idea [WidrowHoff1960]: replace the expectations in the gradient by their instantaneous values. With \(\hat{\mathbf R} = \mathbf x[n]\mathbf x^T[n]\) and \(\hat{\mathbf p} = d[n]\mathbf x[n]\), the estimated gradient is \(-2e[n]\mathbf x[n]\), and the update becomes</p>
+\[ \boxed{\ \mathbf w[n+1] = \mathbf w[n] + \mu\,e[n]\,\mathbf x[n]\ } \]
+<p>Two multiplications per weight per sample, no matrices, no knowledge of the statistics. The gradient estimate is noisy, but unbiased, and the weights average it over many samples; LMS follows the steepest-descent path on average, wandering around it.</p>
+
+<h2 id="conv">Convergence and misadjustment</h2>
+<p><strong>In the mean.</strong> Under the usual independence assumption, \(E[\mathbf w]\) follows steepest descent exactly, so it converges if \(0 < \mu < 2/\lambda_{\max}\).</p>
+<p><strong>In mean square.</strong> The weights never settle exactly: each new sample pushes them by \(\mu e\mathbf x\), and near the optimum \(e\) is the irreducible error \(e_o\). The extra error this jitter causes, relative to \(J_{\min}\), is the <strong>misadjustment</strong> [Widrow1985]:</p>
+\[ \mathcal M = \frac{J_\infty - J_{\min}}{J_{\min}} \approx \frac{\mu\,\operatorname{tr}\mathbf R}{2} = \frac{\mu N\sigma_x^2}{2} \]
+<p>for small steps (a more accurate form, used for the dashed line in the lab, is \(\mathcal M = \frac{\mu\operatorname{tr}\mathbf R/2}{1 - \mu\operatorname{tr}\mathbf R/2}\) [Haykin2014]), so a step that converges twice as fast leaves twice the excess error. For normalized LMS, \(\mathcal M \approx \tilde\mu/(2 - \tilde\mu)\). A safe practical bound uses the trace, which is easy to estimate (\(N\sigma_x^2\), the input power times the length) and always exceeds \(\lambda_{\max}\): \(0 < \mu < 2/(N\sigma_x^2)\), and in practice much less, because mean-square stability is stricter than stability in the mean. The hero lab plots \(\mu\) normalized this way; watch the final error rise with the step, and the filter blow up near 2.</p>
+
+<h2 id="spread">Eigenvalue spread</h2>
+<p>For a long filter, the eigenvalues of \(\mathbf R\) approach the samples of the input's power spectrum, so \(\chi \approx S_{\max}/S_{\min}\) [Haykin2014]. White noise has \(\chi = 1\) and LMS converges uniformly. A coloured input, an AR(1) process \(x[n] = a\,x[n-1] + w[n]\) with spectrum peaking at DC, has \(\chi \to \left(\tfrac{1+a}{1-a}\right)^2\): for \(a = 0.9\), 361. The frequencies where the input is weak learn hundreds of times more slowly. In the hero lab, raise the colour and watch the tail of the learning curve stretch out.</p>
+<p>That is exactly the situation of road noise: accelerometer signals are strongly coloured (most energy at a few resonances) and correlated with each other. The project therefore <strong>pre-whitens</strong> them (Lecture 22): each reference goes through a fixed minimum-phase filter that flattens its spectrum, then a fixed matrix decorrelates them. Both are causal and fixed, so they do not change what the controller can do, only how fast it learns.</p>
+
+<h2 id="variants">Practical variants</h2>
+<ul>
+<li><strong>Normalized LMS</strong>: \(\mathbf w \mathrel{+}= \frac{\tilde\mu}{\epsilon + \|\mathbf x\|^2}e\,\mathbf x\), with \(0 < \tilde\mu < 2\). It scales the step by the current input power, so it behaves the same for loud and quiet signals.</li>
+<li><strong>Block LMS</strong>: accumulate the gradient over a block of \(B\) samples and update once. The same average behaviour with fewer updates, and well suited to block-based DSP; the project uses \(B\) = 16 samples at 2 kHz (8 ms).</li>
+<li><strong>Leakage</strong>: \(\mathbf w \leftarrow (1 - \gamma)\mathbf w - \dots\), a tiny pull towards zero (\(\gamma = 10^{-6}\) in the project). It stops weights from drifting in directions the error cannot see, at a negligible cost in performance.</li>
+<li><strong>Step schedule</strong>: large steps to converge, then smaller ones to settle; the project reduces the step to a quarter once converged, reducing misadjustment by 4.</li>
+<li><strong>RLS</strong> (recursive least squares) converges in about \(2N\) samples regardless of eigenvalue spread, at a cost of order \(N^2\) per sample and with more delicate numerics; LMS remains the workhorse in noise control.</li>
+</ul>
+
+<h2 id="fxlms">Filtered-x LMS</h2>
+<p>In noise control the filter output does not subtract from the noise directly. It drives a loudspeaker, and the anti-noise reaches the error microphone through the <strong>secondary path</strong> \(S\): the converter, the amplifier, the speaker, the cabin. The error is</p>
+\[ e[n] = d[n] + \big(s * y\big)[n] = d[n] + \sum_j s_j\,\mathbf w^T\mathbf x[n - j] \]
+<p>with \(d\) the noise at the microphone (the primary disturbance) and the sign convention that the anti-noise adds. Differentiating \(e^2\) with respect to \(\mathbf w\) gives \(2e[n]\,\mathbf r[n]\) with \(\mathbf r[n] = \sum_j s_j\,\mathbf x[n - j]\): the reference <em>filtered by the secondary path</em>. The update is therefore</p>
+\[ \mathbf w[n+1] = \mathbf w[n] - \mu\,e[n]\,\hat{\mathbf r}[n], \qquad \hat{\mathbf r} = \hat s * \mathbf x \]
+<p>using a model \(\hat s\) of the secondary path, measured beforehand [Morgan1980], [Burgess1981]. Plain LMS, which ignores \(S\), would correlate the error with a reference that is out of phase with what the speaker actually does, and fail.</p>
+<p><strong>How good must the model be?</strong> At one frequency, the model differs from the truth by a phase \(\Delta\): \(\hat S = S\,e^{j\Delta}|\hat S|/|S|\). The average update then moves the weights along a direction rotated by \(\Delta\) from the true gradient. Its component along the true gradient is proportional to \(\cos\Delta\): FxLMS converges, for small steps, if and only if</p>
+\[ |\Delta| < 90^\circ \]
+<p>and slows by \(\cos\Delta\) as the error grows [Morgan1980], [Elliott2001]. Magnitude errors only rescale the step. The lab shows this on a tone: rotate the model and watch the convergence slow, then stop at 90°, then reverse.</p>
+<div class="lab" id="fx">
+  <h4>Lab: FxLMS cancels a tone, with a wrong model</h4>
+  <svg id="fxSvg" role="img" aria-label="Residual error level over time for several model phase errors"></svg>
+  <div class="controls">
+    <label>Model phase error <output for="fxp"></output><input id="fxp" type="range" min="0" max="150" step="5" value="60" data-unit="°"></label>
+    <label>Step μ <output for="fxm"></output><input id="fxm" type="range" min="0.002" max="0.05" step="0.002" value="0.01"></label>
+    <label>Tone <output for="fxf"></output><input id="fxf" type="range" min="40" max="300" step="5" value="120" data-unit=" Hz"></label>
+  </div>
+  <div class="readout" id="fxRead"></div>
+  <p>A two-weight controller (cosine and sine of the tone) at a 2 kHz control rate; the secondary path is a 6 ms delay with gain 0.5 (a phase of −259° at 120 Hz). Dim curves: 0° and 120° for comparison.</p>
+</div>
+
+<h2 id="multi">Many channels</h2>
+<p>A car uses \(R\) reference sensors, \(L\) speakers and \(M\) microphones. Each speaker \(l\) has a filter from each reference \(r\), \(W_{lr}\), and the secondary path is a matrix \(\mathbf S(\omega)\) (\(M \times L\)). The multichannel FxLMS update uses the references filtered by every path from a speaker to every microphone, weighted by each microphone's error [Elliott1987]. Its stability condition generalizes the 90° rule: at every frequency, the eigenvalues of \(\hat{\mathbf S}^H\mathbf S\) must have positive real parts. A uniform phase error rotates all eigenvalues by the same angle, which recovers the scalar rule. The project computes this margin from the frequency responses (<code>anc.stability()</code>): 1 for a perfect model, > 0 converges, ≤ 0 some direction grows. In the <code>road-anc</code> check the margin is +0.375 with a 60° error, −0.224 at 95° and −0.615 at 120°, and the time simulation with 120° indeed diverges.</p>
+<p>The secondary path model is measured before control starts (offline identification with noise from each speaker, an LMS system identification exactly like the hero lab), or during operation with a quiet auxiliary noise. A model is good enough if it is within 90° everywhere in the band, with margin for changes such as passengers or open windows.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>anc.py</code>: <code>simulate()</code>: block multichannel FxLMS (<code>BLOCK</code> 16, <code>TAPS</code> 128, step relative to the trace bound, settling to <code>SETTLE</code> 0.25, leakage); <code>whiten()</code> (minimum-phase whitening and decorrelation of the references); <code>equalizers()</code> (flattens each speaker's path so all frequencies learn at similar speed); <code>stability()</code>; <code>rotate()</code> (a model with a phase error, for tests).</li>
+<li><code>anc.wiener()</code> and <code>anc.causal_optimum()</code>: the non-causal and the best causal solutions, to judge the adaptive one (Lecture 22).</li>
+<li>Check: <code>road-anc</code>.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Why the trace bound is safe</h3>
+<p>\(\operatorname{tr}\mathbf R = \sum_i\lambda_i \ge \lambda_{\max}\) because all eigenvalues are non-negative. So \(\mu < 2/\operatorname{tr}\mathbf R\) implies \(\mu < 2/\lambda_{\max}\). And \(\operatorname{tr}\mathbf R = N r_{xx}[0] = N\sigma_x^2\) for a stationary input: no eigenvalues needed.</p>
+<h3>The misadjustment formula</h3>
+<p>Near convergence, \(\mathbf v[n+1] = (\mathbf I - \mu\mathbf x\mathbf x^T)\mathbf v[n] + \mu e_o\mathbf x\). Taking the covariance \(\mathbf K = E[\mathbf v\mathbf v^T]\) under independence and dropping the \(\mu^2\mathbf R\mathbf K\mathbf R\) term for small \(\mu\): \(\mathbf R\mathbf K + \mathbf K\mathbf R \approx \mu J_{\min}\mathbf R\), solved by \(\mathbf K \approx \tfrac{\mu}{2}J_{\min}\mathbf I\). The excess error is \(\operatorname{tr}(\mathbf R\mathbf K) = \tfrac{\mu}{2}J_{\min}\operatorname{tr}\mathbf R\), so \(\mathcal M = \tfrac{\mu}{2}\operatorname{tr}\mathbf R\).</p>
+<h3>The 90° rule from the averaged dynamics</h3>
+<p>For a tone, write the two weights as one complex weight \(W\). The error is \(E = D + SW\), and the averaged update is \(\dot W = -\mu\,\hat S^*E = -\mu\hat S^*D - \mu\hat S^*S\,W\). The homogeneous part decays if \(\operatorname{Re}(\hat S^*S) > 0\), that is if \(|\hat S||S|\cos\Delta > 0\): \(|\Delta| < 90^\circ\). The decay rate is \(\mu|\hat S||S|\cos\Delta\).</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>For \(\mathbf R = \begin{pmatrix}1 & 0.8\\ 0.8 & 1\end{pmatrix}\), find the eigenvalues, the eigenvalue spread and the largest stable step of steepest descent.
+<details><summary>Answer</summary>λ = 1 ± 0.8 = 1.8 and 0.2; χ = 9; μ < 2/1.8 = 1.11. With μ = 0.5 the modes decay as 0.1ᵏ and 0.9ᵏ: the slow one has τ ≈ 10 steps.</details></li>
+<li>An LMS filter has 128 taps and white input of power 0.01. What is the largest step by the trace bound, and the misadjustment at one tenth of it?
+<details><summary>Answer</summary>tr R = 128 × 0.01 = 1.28: μ < 1.56. At μ = 0.156: M = 0.156 × 1.28/2 = 0.1, i.e. 10% excess MSE (0.4 dB).</details></li>
+<li>A model of the secondary path is 4 ms late at 150 Hz. Will FxLMS converge?
+<details><summary>Answer</summary>Phase error 360° × 150 × 0.004 = 216°, i.e. −144°: |Δ| > 90°, it diverges at that frequency. A 4 ms error is acceptable only below 62 Hz (90° = 360 × f × 0.004 → f = 62.5 Hz).</details></li>
+<li>Why does pre-whitening not change the best possible noise reduction?
+<details><summary>Answer</summary>The whitening filter is fixed, causal and minimum phase, so it has a causal, stable inverse: any controller W acting on the raw references can be written as W' = W·T⁻¹ acting on the whitened ones, and vice versa. The set of achievable controllers is the same; only the conditioning of R, and so the speed of LMS, changes.</details></li>
+<li><em>(Harder.)</em> Show that for an AR(1) input with coefficient \(a\), the power spectrum ratio \(S_{\max}/S_{\min}\) is \(\left(\frac{1+a}{1-a}\right)^2\).
+<details><summary>Answer</summary>S(ω) = σ²/|1 − a e^{−jω}|² = σ²/(1 − 2a cos ω + a²). Maximum at ω = 0: σ²/(1 − a)²; minimum at ω = π: σ²/(1 + a)². Ratio ((1 + a)/(1 − a))². For a = 0.9: 361.</details></li>
+<li><em>(Harder.)</em> In the FxLMS lab, the convergence time at 60° is about twice that at 0°. Explain with the averaged dynamics.
+<details><summary>Answer</summary>The decay rate is μ|Ŝ||S|cos Δ; cos 60° = 0.5, so the time constant doubles. At 90° it is infinite (no convergence), and above 90° the rate is negative: the error grows exponentially.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>The Wiener filter solves R w = p; the error surface is a quadratic bowl.</li>
+<li>Steepest descent converges for 0 &lt; μ &lt; 2/λ_max, with speed set by the eigenvalue spread.</li>
+<li>LMS: w += μ e x, a stochastic gradient; misadjustment ≈ μ tr R/2; safe step below 2/(Nσ²ₓ).</li>
+<li>Coloured inputs learn slowly; whitening and normalization fix the speed without changing the optimum.</li>
+<li>Filtered-x LMS filters the reference through a model of the secondary path; it converges if the model's phase is within 90°.</li>
+<li>Many channels: eigenvalues of Ŝᴴ S must have positive real parts at every frequency.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>B. Widrow, S. D. Stearns, <em>Adaptive Signal Processing</em>, Prentice Hall, 1985 [Widrow1985].</li>
+<li>S. Haykin, <em>Adaptive Filter Theory</em>, 5th ed., Pearson, 2014 [Haykin2014].</li>
+<li>S. J. Elliott, <em>Signal Processing for Active Control</em>, Academic Press, 2001 [Elliott2001].</li>
+<li>D. R. Morgan, "An analysis of multiple correlation cancellation loops with a filter in the auxiliary path," <em>IEEE Trans. ASSP</em> 28(4):454–467, 1980 [Morgan1980].</li>
+<li>S. J. Elliott, I. M. Stothers, P. A. Nelson, "A multiple error LMS algorithm and its application to the active control of sound and vibration," <em>IEEE Trans. ASSP</em> 35(10):1423–1434, 1987 [Elliott1987].</li>
+<li>S. M. Kuo, D. R. Morgan, <em>Active Noise Control Systems: Algorithms and DSP Implementations</em>, Wiley, 1996 [Kuo1996].</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  // ---------- learning curves ----------
+  const NT = 16, ITER = 3000, RUNS = 20;
+  const hTrue = (() => { const r = C.rng(3); return Array.from({ length: NT }, (_, i) => C.gauss(r) * Math.exp(-i / 5)); })();
+  C.lab("hero", () => {
+    const alg = document.getElementById("lca").value, mt = C.val("lcm"), a = C.val("lcc"), nv = 10 ** (C.val("lcn") / 10);
+    const mu = mt / NT, mse = new Float64Array(ITER); let diverged = false;
+    for (let run = 0; run < RUNS && !diverged; run++) {
+      const r = C.rng(100 + run), w = new Float64Array(NT), xb = new Float64Array(NT); let xp = 0;
+      for (let n = 0; n < ITER; n++) {
+        xp = a * xp + Math.sqrt(1 - a * a) * C.gauss(r);
+        for (let i = NT - 1; i > 0; i--) xb[i] = xb[i - 1]; xb[0] = xp;
+        let d = Math.sqrt(nv) * C.gauss(r), y = 0, px = 0; for (let i = 0; i < NT; i++) { d += hTrue[i] * xb[i]; y += w[i] * xb[i]; px += xb[i] * xb[i]; }
+        const e = d - y, step = alg === "nlms" ? mt / (1e-6 + px) : mu;
+        for (let i = 0; i < NT; i++) w[i] += step * e * xb[i];
+        mse[n] += e * e / RUNS;
+        if (!isFinite(e) || Math.abs(e) > 1e6) { diverged = true; break; }
+      }
+    }
+    const step = 10, xs = [], ys = [];
+    for (let n = 0; n < ITER; n += step) { let s = 0; for (let k = n; k < n + step; k++) s += mse[k]; xs.push(n); ys.push(diverged ? NaN : C.dbp(s / step + 1e-30)); }
+    const M = alg === "lms" ? (mt / 2 < 1 ? (mt / 2) / (1 - mt / 2) : Infinity) : mt / (2 - mt), floor = C.dbp(nv), mfl = C.dbp(nv * (1 + Math.min(M, 1e3)));
+    C.plot(document.getElementById("lcSvg"), [{ x: xs, y: ys, color: C.col.teal, label: alg === "lms" ? "LMS" : "NLMS" }, { x: [0, ITER], y: [floor, floor], color: C.col.dim, dash: "5 5", label: "noise floor" }, { x: [0, ITER], y: [mfl, mfl], color: C.col.yellow, dash: "5 5", label: "with misadjustment (theory)" }],
+      { xmin: 0, xmax: ITER, ymin: Math.min(floor - 5, -65), ymax: 10, xlabel: "iteration", ylabel: "MSE (dB)", h: 240 });
+    const spread = ((1 + a) / (1 - a)) ** 2;
+    let tail = 0; for (let n = ITER - 500; n < ITER; n++) tail += mse[n] / 500;
+    document.getElementById("lcRead").innerHTML = diverged ? `<span><b>diverged</b>the step is too large</span>` :
+      `<span><b>${C.fmt(spread, spread < 10 ? 1 : 0)}</b>eigenvalue spread (long-filter limit)</span><span><b>${C.fmt(C.dbp(tail), 1)} dB</b>final MSE (last 500)</span><span><b>${C.fmt(10 * Math.log10(tail / nv), 2)} dB</b>above the noise floor (theory ${C.fmt(10 * Math.log10(1 + Math.min(M, 1e3)), 2)})</span>`;
+  });
+
+  // ---------- error surface ----------
+  let seed = 1;
+  function surf() {
+    const rho = C.val("sfr"), mu = C.val("sfm"), wo = [1, -0.5], R = [[1, rho], [rho, 1]], p = [R[0][0] * wo[0] + R[0][1] * wo[1], R[1][0] * wo[0] + R[1][1] * wo[1]];
+    const J = (a, b) => 1 - 2 * (p[0] * a + p[1] * b) + (a * a * R[0][0] + 2 * a * b * R[0][1] + b * b * R[1][1]);
+    const cv = document.getElementById("sfMap"), W = cv.clientWidth || 600, H = Math.round(W * 0.6), dpr = window.devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px"; const g = cv.getContext("2d"); g.scale(dpr, dpr);
+    const A0 = -2.2, A1 = 3, B0 = -2.4, B1 = 1.6, toS = (a, b) => [(a - A0) / (A1 - A0) * W, (B1 - b) / (B1 - B0) * H], Jmin = J(wo[0], wo[1]);
+    const nx = 110, ny = Math.round(nx * H / W);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = A0 + (i + 0.5) / nx * (A1 - A0), b = B1 - (j + 0.5) / ny * (B1 - B0), v = Math.log10(J(a, b) - Jmin + 1e-3);
+      const band = Math.floor(v * 4), t = Math.max(0, Math.min(1, (v + 2) / 3.5)); g.fillStyle = `rgba(${Math.round(20 + 60 * t)},${Math.round(30 + 90 * t)},${Math.round(70 + 110 * t)},${band % 2 ? 1 : 0.82})`; g.fillRect(i * W / nx, j * H / ny, W / nx + 1, H / ny + 1); }
+    const start = [-1.8, 1.2], path = (noisy) => { const r = C.rng(seed), pts = [start.slice()]; let w = start.slice(), x1 = 0, x0 = 0;
+      for (let k = 0; k < 400; k++) { let gr;
+        if (noisy) { x1 = x0; x0 = rho * x1 + Math.sqrt(1 - rho * rho) * C.gauss(r); const xv = [x0, x1], d = wo[0] * x0 + wo[1] * x1 + 0.1 * C.gauss(r), e = d - (w[0] * x0 + w[1] * x1); gr = [-e * xv[0], -e * xv[1]]; }
+        else gr = [R[0][0] * w[0] + R[0][1] * w[1] - p[0], R[1][0] * w[0] + R[1][1] * w[1] - p[1]];
+        w = [w[0] - mu * gr[0], w[1] - mu * gr[1]]; if (!isFinite(w[0]) || Math.abs(w[0]) > 50) break; pts.push(w.slice()); }
+      return pts; };
+    const drawPath = (pts, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); pts.forEach((q, i) => { const [x, y] = toS(q[0], q[1]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
+    const sd = path(false), lm = path(true); drawPath(lm, "rgba(79,193,198,.75)", 1.2); drawPath(sd, "#f7e463", 2.5);
+    const [ox, oy] = toS(wo[0], wo[1]); g.strokeStyle = "#fff"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(ox - 7, oy - 7); g.lineTo(ox + 7, oy + 7); g.moveTo(ox + 7, oy - 7); g.lineTo(ox - 7, oy + 7); g.stroke();
+    g.fillStyle = "#a3aed3"; g.font = "12px sans-serif"; g.fillText("w₁ →", W - 40, H - 8); g.fillText("↑ w₂", 6, 14);
+    const lmax = 1 + rho, lmin = 1 - rho, last = sd[sd.length - 1], err = Math.hypot(last[0] - wo[0], last[1] - wo[1]);
+    const tauS = Math.abs(Math.log(Math.abs(1 - mu * lmin))) > 0 ? 1 / -Math.log(Math.abs(1 - mu * lmin)) : Infinity;
+    document.getElementById("sfRead").innerHTML = `<span><b>${C.fmt(lmax / lmin, 1)}</b>eigenvalue spread</span><span><b>${C.fmt(2 / lmax, 2)}</b>largest stable μ</span><span><b>${mu < 2 / lmax ? C.fmt(tauS, 0) + " steps" : "∞"}</b>slowest time constant</span>`;
+  }
+  C.lab("surf", surf);
+  document.getElementById("sfg").addEventListener("click", () => { seed++; surf(); });
+
+  // ---------- FxLMS on a tone ----------
+  C.lab("fx", () => {
+    const fs = 2000, D = 12, gs = 0.5, f0 = C.val("fxf"), w0 = 2 * Math.PI * f0 / fs, mu = C.val("fxm"), N = 6000;
+    const run = deg => { const dl = deg * Math.PI / 180, ybuf = new Float64Array(D + 1); let w1 = 0, w2 = 0; const out = []; let acc = 0, cnt = 0, div = false;
+      for (let n = 0; n < N; n++) { const x1 = Math.cos(w0 * n), x2 = Math.sin(w0 * n), d = Math.cos(w0 * n + 1.1);
+        const y = w1 * x1 + w2 * x2; for (let i = D; i > 0; i--) ybuf[i] = ybuf[i - 1]; ybuf[0] = y;
+        const e = d + gs * ybuf[D];
+        const r1 = gs * Math.cos(w0 * (n - D) + dl), r2 = gs * Math.sin(w0 * (n - D) + dl);
+        w1 -= mu * e * r1; w2 -= mu * e * r2;
+        acc += e * e; cnt++; if (cnt === 50) { out.push(C.dbp(acc / cnt / 0.5 + 1e-20)); acc = 0; cnt = 0; }
+        if (Math.abs(e) > 1e4) { div = true; break; } }
+      return { out, div }; };
+    const cur = run(C.val("fxp")), r0 = run(0), r120 = run(120), t = cur.out.map((_, i) => (i + 1) * 50 / fs);
+    const T = n => Array.from({ length: n }, (_, i) => (i + 1) * 50 / fs), clip = a => a.map(v => Math.max(-80, Math.min(30, v)));
+    C.plot(document.getElementById("fxSvg"), [{ x: T(r0.out.length), y: clip(r0.out), color: C.col.dim, label: "0°" }, { x: T(r120.out.length), y: clip(r120.out), color: C.col.red, dash: "5 4", label: "120°" }, { x: t, y: clip(cur.out), color: C.col.yellow, width: 2.6, label: `${C.val("fxp")}°` }],
+      { xmin: 0, xmax: N / fs, ymin: -80, ymax: 30, xlabel: "time (s)", ylabel: "residual re the tone (dB)", h: 230 });
+    const fin = cur.out.length ? cur.out[cur.out.length - 1] : NaN, dl = C.val("fxp");
+    document.getElementById("fxRead").innerHTML = `<span><b>${cur.div || fin > 3 ? "grows" : C.fmt(fin, 0) + " dB"}</b>${cur.div || fin > 3 ? "diverges" : "residual at 3 s"}</span><span><b>${C.fmt(Math.cos(dl * Math.PI / 180), 2)}</b>cos Δ: relative speed</span><span><b>${C.fmt((-360 * f0 * D / fs) % 360, 0)}°</b>phase of the secondary path</span>`;
+  });
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="20-zones.html"><small>Previous · Lecture 20</small>Personal sound zones</a><a href="22-anc.html"><small>Next · Lecture 22</small>Active noise control II: road noise</a></div></footer>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+</body>
+</html>

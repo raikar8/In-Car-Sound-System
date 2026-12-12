@@ -1,0 +1,275 @@
+<!--{"search": "Lecture on digital audio basics: sampling, the Nyquist frequency, aliasing, quantization and bit depth, Fourier series, the DFT and FFT, spectral leakage and windows, and the short-time Fourier transform. Interactive labs show aliasing with sound, quantization noise, Fourier synthesis of a square wave and FFT leakage.", "toc": [["sample", "Sampling"], ["alias", "Aliasing"], ["quant", "Quantization"], ["fourier", "Fourier's idea"], ["dft", "The DFT and FFT"], ["leak", "Leakage and windows"], ["psd", "Noise spectra"], ["stft", "Time and frequency"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["sum", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Sampling and the spectrum</h1>
+      <p class="lede">A computer cannot store a continuous wave. It stores numbers, taken at regular instants. This lecture shows what that costs, what it does not cost, and how to see a signal as a sum of frequencies.</p>
+      <ul>
+        <li>Why 48 000 samples per second capture all audible sound perfectly</li>
+        <li>How a tone that is sampled too slowly turns into a different tone</li>
+        <li>What the FFT tells you, and how to read it without being fooled</li>
+      </ul>
+      <p class="dim">Relies on: Lecture 1.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Sampling a tone: when do the samples lie?</h4>
+      <svg id="heroSvg" role="img" aria-label="A sine wave, its samples, and the slowest sine through the samples"></svg>
+      <div class="controls">
+        <label>Tone <output for="af"></output><input id="af" type="range" min="50" max="3000" step="10" value="700" data-unit=" Hz"></label>
+        <label>Sample rate <output for="as"></output><input id="as" type="range" min="500" max="8000" step="50" value="2000" data-unit=" Hz"></label>
+        <div class="row"><button id="pOrig" type="button">Hear the tone</button><button id="pAlias" type="button">Hear what comes back</button></div>
+      </div>
+      <div class="readout" id="heroRead"></div>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="sample">Sampling</h2>
+<p>A microphone turns sound pressure into a voltage that varies continuously in time. An <strong>analog-to-digital converter</strong> (ADC) measures that voltage at regular instants, \(T_s\) seconds apart, and stores each measurement as a number. The result is a sequence of <strong>samples</strong>:</p>
+\[ x[n] = x(nT_s), \qquad n = 0, 1, 2, \dots \qquad f_s = \frac{1}{T_s} \]
+<p>\(f_s\) is the <strong>sample rate</strong>. This project processes audio at \(f_s = 48\,000\) Hz (<code>FS = 48000</code> in <code>measure.py</code>): one sample every 20.8 microseconds. In 1 ms there are 48 samples; sound travels 7 mm between two samples. The road-noise controller of Lecture 22 runs much slower, at 2000 Hz, because it only has to handle frequencies below about 450 Hz.</p>
+<p>On the way out, a <strong>digital-to-analog converter</strong> (DAC) turns the numbers back into a voltage, and a smoothing (reconstruction) filter removes the steps between them.</p>
+
+<h3>The sampling theorem</h3>
+<p>It seems that sampling must lose information: what happens between the samples? The surprising answer, the <strong>Nyquist–Shannon sampling theorem</strong>, is that <em>nothing</em> is lost, provided the signal contains no frequencies at or above half the sample rate:</p>
+\[ \text{if } X(f) = 0 \text{ for } |f| \ge \tfrac{f_s}{2}, \text{ then } x(t) = \sum_{n=-\infty}^{\infty} x[n]\,\operatorname{sinc}\!\left(\frac{t - nT_s}{T_s}\right),\quad \operatorname{sinc}(u) = \frac{\sin \pi u}{\pi u} \]
+<p>\(f_s/2\) is the <strong>Nyquist frequency</strong>. The formula says: put a sinc pulse at every sample, scaled by the sample, and add them; the sum passes exactly through every sample and is the only band-limited signal that does. Between the samples there is only one smooth way to go.</p>
+<p>Human hearing stops near 20 kHz, so any sample rate above 40 kHz suffices. 44.1 kHz (CD) and 48 kHz (video, cars, professional audio) leave a small margin for the filters that remove everything above 20 kHz before sampling.</p>
+<div class="idea"><b>Key idea.</b> Sampling at \(f_s\) captures every frequency below \(f_s/2\) perfectly. The catch is the condition: nothing at or above \(f_s/2\) may reach the converter.</div>
+
+<h2 id="alias">Aliasing</h2>
+<p>What happens if a frequency above \(f_s/2\) does get in? Look at the lab at the top. A 700 Hz tone sampled at 2000 Hz is fine. Raise the tone above 1000 Hz and the samples start to trace a <em>slower</em> sine (yellow). The samples of a tone at \(f\) are identical to the samples of a tone at \(f - k f_s\) for any integer \(k\), because</p>
+\[ \cos\!\big(2\pi (f - k f_s)\, n T_s\big) = \cos\!\big(2\pi f n T_s - 2\pi k n\big) = \cos(2\pi f n T_s) \]
+<p>The converter cannot tell them apart, and the DAC rebuilds the slowest one, the <strong>alias</strong>:</p>
+\[ f_{\text{alias}} = \left| f - f_s \cdot \operatorname{round}\!\left(\frac{f}{f_s}\right) \right| \]
+<p>Frequencies "fold" back around \(f_s/2\) like a sheet of paper folded at the Nyquist frequency: 1200 Hz sampled at 2000 Hz comes back as 800 Hz, 1900 Hz as 100 Hz, 2000 Hz as 0 Hz (a constant). An alias is not distortion that sounds wrong in an obvious way; it is a perfectly clean tone at the wrong frequency, often unrelated to the music, and it cannot be removed afterwards because it is indistinguishable from a real tone.</p>
+<p>The cure is an <strong>anti-aliasing filter</strong>: a low-pass filter before the ADC that removes everything above \(f_s/2\). Modern converters sample many times faster internally (oversampling), filter digitally, then reduce the rate. The ANC simulation in this project models its anti-aliasing filter explicitly: a 4th-order Butterworth at 700 Hz, applied twice (in and out), in front of a 2 kHz controller (<code>AA_HZ = 700</code> in <code>anc.py</code>). That filter adds delay, which matters a great deal there (Lecture 22).</p>
+<p>Aliasing also happens <em>inside</em> digital processing: anything nonlinear (clipping, a limiter that acts too fast, the harmonic generator of virtual bass in Lecture 16) creates new frequencies, and those above \(f_s/2\) fold down.</p>
+
+<h2 id="quant">Quantization</h2>
+<p>Each sample is stored with a finite number of bits \(B\). With \(B\) bits, a range from −1 to +1 is divided into \(2^B\) steps of size</p>
+\[ \Delta = \frac{2}{2^B} \]
+<p>Rounding each sample to the nearest step makes an error \(e[n]\) between \(-\Delta/2\) and \(+\Delta/2\). For a busy signal the error behaves like random noise spread evenly over that interval, with power</p>
+\[ \sigma_e^2 = \frac{1}{\Delta}\int_{-\Delta/2}^{\Delta/2} e^2\,de = \frac{\Delta^2}{12} \]
+<p>A full-scale sine has power \(1/2\). The <strong>signal-to-quantization-noise ratio</strong> is therefore</p>
+\[ \mathrm{SNR} = 10\log_{10}\frac{1/2}{\Delta^2/12} = 10\log_{10}\left(\tfrac{3}{2}\, 2^{2B}\right) \approx 6.02\,B + 1.76\ \text{dB} \]
+<p>Each bit adds 6 dB. 16 bits give 98 dB, 24 bits 146 dB, more than any analog circuit achieves. Inside a DSP the bits matter more than in a file, because every multiplication rounds again and filters can amplify the rounding noise (Lecture 15: the project's C++ core runs float32 and fixed-point formats with 23 and 24 fractional bits, and uses error feedback to keep rounding noise inaudible).</p>
+<h3>Dither</h3>
+<p>For quiet or simple signals the error is not random: it repeats with the signal and becomes distortion (harmonics). Adding a tiny random noise, about one step in size, <em>before</em> rounding (<strong>dither</strong>) breaks that link: the error becomes a steady hiss instead of distortion. Our ears forgive hiss far more than distortion. Try it in the lab with 4 bits.</p>
+<div class="lab" id="q">
+  <h4>Lab: quantizing a sine</h4>
+  <svg id="qSvg" role="img" aria-label="A sine wave and its quantized version, with the error"></svg>
+  <div class="controls">
+    <label>Bits <output for="qb"></output><input id="qb" type="range" min="1" max="16" value="4"></label>
+    <label>Level <output for="ql"></output><input id="ql" type="range" min="-40" max="0" value="-1" data-unit=" dBFS"></label>
+    <label style="flex:0 0 auto">Dither <input id="qd" type="checkbox"></label>
+  </div>
+  <div class="readout" id="qRead"></div>
+  <p>Turn the level down 20 dB: the SNR drops 20 dB too. The noise floor is fixed by the bits; a quiet signal sits closer to it. That is why good gain staging (Lecture 16) keeps signals well above the floor without clipping.</p>
+</div>
+
+<h2 id="fourier">Fourier's idea: every signal is a sum of sines</h2>
+<p>In 1807 Joseph Fourier claimed that any periodic function can be written as a sum of sines and cosines at multiples of its fundamental frequency \(f_0\):</p>
+\[ x(t) = a_0 + \sum_{k=1}^{\infty} \big( a_k\cos(2\pi k f_0 t) + b_k \sin(2\pi k f_0 t) \big) \]
+<p>The sines at \(k f_0\) are the <strong>harmonics</strong>. A square wave, for example, contains only odd harmonics with amplitudes falling as \(1/k\):</p>
+\[ \text{square}(t) = \frac{4}{\pi}\left(\sin\omega t + \frac{\sin 3\omega t}{3} + \frac{\sin 5\omega t}{5} + \cdots\right) \]
+<div class="lab" id="fs">
+  <h4>Lab: build a waveform from harmonics</h4>
+  <svg id="fsSvg" role="img" aria-label="Waveform built from a number of harmonics"></svg>
+  <svg id="fsStem" role="img" aria-label="Amplitudes of the harmonics"></svg>
+  <div class="controls">
+    <label>Waveform <select id="fw"><option value="square">Square</option><option value="saw">Sawtooth</option><option value="tri">Triangle</option></select></label>
+    <label>Harmonics used <output for="fn"></output><input id="fn" type="range" min="1" max="60" value="5"></label>
+  </div>
+  <p>The ringing at the jumps of the square wave never goes away: with more harmonics it gets narrower, but its peak stays about 9% above the edge (the Gibbs phenomenon). Cutting off frequencies sharply always causes ringing in time. The triangle's harmonics fall as \(1/k^2\) and it converges much faster: smooth signals need few harmonics.</p>
+</div>
+<p>The coefficients come from projecting the signal onto each sine (multiply and average):</p>
+\[ a_k = \frac{2}{T}\int_0^T x(t)\cos(2\pi k f_0 t)\,dt, \qquad b_k = \frac{2}{T}\int_0^T x(t)\sin(2\pi k f_0 t)\,dt \]
+<p>This works because sines of different frequencies are <em>orthogonal</em>: the average of their product over a period is zero. Multiplying by one sine and averaging picks out exactly that component and ignores all others.</p>
+<h3>Complex exponentials</h3>
+<p>It is much tidier to use Euler's formula \(e^{j\theta} = \cos\theta + j\sin\theta\), with \(j = \sqrt{-1}\). A cosine is the sum of two rotating arrows, \(\cos\theta = \tfrac{1}{2}(e^{j\theta} + e^{-j\theta})\), and one complex coefficient \(c_k\) holds both the amplitude and the phase of a harmonic:</p>
+\[ x(t) = \sum_{k=-\infty}^{\infty} c_k\, e^{j2\pi k f_0 t}, \qquad c_k = \frac{1}{T}\int_0^T x(t)\,e^{-j 2\pi k f_0 t}\,dt, \qquad |c_k| = \tfrac{1}{2}\sqrt{a_k^2 + b_k^2} \]
+<p>Throughout audio DSP, a complex number is simply a compact way of writing "this much amplitude, at this phase". Its magnitude is the amplitude; its angle is the phase.</p>
+
+<h2 id="dft">The discrete Fourier transform and the FFT</h2>
+<p>A computer has \(N\) samples, not a continuous function. The <strong>discrete Fourier transform</strong> (DFT) does the same projection on them:</p>
+\[ X[k] = \sum_{n=0}^{N-1} x[n]\, e^{-j 2\pi k n / N}, \qquad k = 0, 1, \dots, N-1 \]
+\[ x[n] = \frac{1}{N}\sum_{k=0}^{N-1} X[k]\, e^{j 2\pi k n / N} \]
+<p>\(X[k]\) measures how much of the frequency \(f_k = k\,f_s/N\) is in the block. Facts to know:</p>
+<ul>
+<li><strong>Bin spacing</strong> \(\Delta f = f_s / N\). One second of samples gives 1 Hz resolution, whatever the sample rate. The ANC model uses 1024 bins at 2 kHz, 1.95 Hz apart (<code>N_GRID</code> in <code>anc.py</code>), and chooses the cabin model's 24 576-point grid at 48 kHz so its bins fall on the same frequencies.</li>
+<li>For a real signal, \(X[N-k] = X[k]^*\) (complex conjugate): the upper half mirrors the lower half. Only bins 0 to \(N/2\) carry information; bin \(N/2\) is the Nyquist frequency. NumPy's <code>rfft</code> returns just these.</li>
+<li><strong>Parseval's theorem</strong>: energy is the same in both domains, \(\sum |x[n]|^2 = \frac{1}{N}\sum |X[k]|^2\).</li>
+<li>The DFT treats the block as one period of a periodic signal. The end joins back to the start. This is the source of leakage (next section) and of "circular" effects when filtering by multiplying spectra.</li>
+</ul>
+<p>Computed directly, the DFT costs \(N^2\) multiplications. The <strong>fast Fourier transform</strong> (FFT, Cooley and Tukey, 1965) splits the sum into even and odd samples again and again and needs only about \(N\log_2 N\). For \(N = 65\,536\) that is 1 million operations instead of 4 billion. The FFT is why the whole project can work in the frequency domain: cabin responses, convolution with long impulse responses, measurements and the upmixer all rely on it. <code>course.js</code> contains a 30-line FFT if you want to read one.</p>
+
+<h2 id="leak">Leakage and windows</h2>
+<p>If a tone completes a whole number of cycles in the block, it falls exactly on one bin and the spectrum shows one clean line. Usually it does not. Then the block's end does not join smoothly to its start, the jump contains every frequency, and the tone's energy <strong>leaks</strong> into all bins.</p>
+<p>The remedy is a <strong>window</strong>: multiply the block by a smooth bell shape that goes to zero at both ends before the FFT, so the ends always join. The most common is the Hann window, \(w[n] = \tfrac{1}{2}\big(1 - \cos\frac{2\pi n}{N}\big)\). The price is a wider main peak: the window trades resolution (separating two close tones) for leakage (seeing a quiet tone next to a loud one).</p>
+<div class="lab" id="lk">
+  <h4>Lab: one tone, 256 samples</h4>
+  <svg id="lkSvg" role="img" aria-label="Spectrum of a tone with and without a window"></svg>
+  <div class="controls">
+    <label>Tone position (bins) <output for="lb"></output><input id="lb" type="range" min="10" max="20" step="0.05" value="16.5"></label>
+    <label>Window <select id="lw"><option value="rect">None (rectangular)</option><option value="hann" selected>Hann</option><option value="bh">Blackman–Harris</option></select></label>
+    <label style="flex:0 0 auto">Zero-pad ×8 <input id="lz" type="checkbox" checked></label>
+  </div>
+  <div class="readout" id="lkRead"></div>
+  <p>At a whole bin (try 16.00) the rectangular window looks perfect; half a bin off, its skirts are only about 25 dB down 6 to 10 bins away, Hann's about 58 dB and Blackman–Harris's about 93 dB. Zero-padding draws the curve between the bins more finely but does not separate anything better: resolution comes only from a longer block.</p>
+</div>
+
+<h2 id="psd">Spectra of noise</h2>
+<p>Music and road noise are not steady tones; they are random. Their spectrum fluctuates from block to block, so we average. The <strong>power spectral density</strong> (PSD) is the average power per hertz, estimated by averaging the squared magnitudes of many windowed FFT blocks (Welch's method). Two consequences:</p>
+<ul>
+<li>A single FFT of noise is very ragged (each bin's power fluctuates by its own size). Averaging \(K\) blocks reduces the fluctuation by \(\sqrt{K}\).</li>
+<li>Power per <em>bin</em> depends on the bin width. Wider bands hold more power. That is why noise is often reported in third-octave bands, and why white noise looks flat per bin but rises 3 dB per octave per band, and pink noise the other way round.</li>
+</ul>
+<p>The road-noise model (<code>roadnoise.py</code>) builds its signal the other way round: it specifies a level per third-octave band, spreads it over the FFT bins of each band with random phases, and inverse-FFTs it into a seamless loop.</p>
+
+<h2 id="stft">Time and frequency at once</h2>
+<p>Music changes over time, so we take FFTs of short, overlapping, windowed blocks: the <strong>short-time Fourier transform</strong> (STFT). A picture of it is a spectrogram. The block length sets a trade-off you cannot escape: a block of \(N\) samples lasts \(N/f_s\) seconds and resolves \(f_s/N\) hertz. Their product is fixed:</p>
+\[ \Delta t \cdot \Delta f \approx 1 \]
+<p>Long blocks resolve close frequencies but smear quick events; short blocks catch transients but blur pitch. The upmixer that turns stereo into surround in this project (<code>engine/upmix.py</code>, Lecture 17) uses 512-sample blocks with 256-sample hops: 10.7 ms and 94 Hz per bin, a common compromise for speech and music. Its latency is the block minus the hop, 256 samples or 5.3 ms.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>measure.py</code>: <code>FS = 48000</code>; log-spaced frequency grids for responses.</li>
+<li><code>anc.py</code>: <code>FS_ANC = 2000</code>, <code>N_GRID = 1024</code>, the anti-aliasing filter <code>AA_HZ = 700</code>.</li>
+<li><code>engine/upmix.py</code>: the STFT (<code>N_FFT = 512</code>, <code>HOP = 256</code>).</li>
+<li><code>roadnoise.py</code>: noise synthesized band by band in the frequency domain.</li>
+<li><code>native/ics_dsp.cpp</code>: fixed-point arithmetic and error feedback (Lecture 15).</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Why the sampling theorem is true</h3>
+<p>Model sampling as multiplying \(x(t)\) by a train of Dirac impulses, \(x_s(t) = x(t)\sum_n \delta(t - nT_s)\). The Fourier transform of an impulse train is again an impulse train, with spacing \(f_s\): \(\sum_n \delta(t-nT_s) \leftrightarrow f_s\sum_k \delta(f - kf_s)\). Multiplication in time is convolution in frequency, so</p>
+\[ X_s(f) = f_s \sum_{k=-\infty}^{\infty} X(f - k f_s) \]
+<p>The spectrum of the sampled signal is the original spectrum <em>repeated</em> every \(f_s\). If \(X(f)\) is zero for \(|f| \ge f_s/2\), the copies do not overlap, and an ideal low-pass filter with cutoff \(f_s/2\) recovers \(X(f)\) exactly. That filter's impulse response is the sinc, which is where the interpolation formula comes from. If the copies overlap, the parts above \(f_s/2\) land on top of the baseband: that overlap <em>is</em> aliasing, and no filter can separate it again.</p>
+<h3>The DTFT and the z-transform</h3>
+<p>For a sequence \(x[n]\) the <strong>discrete-time Fourier transform</strong> is \(X(e^{j\omega}) = \sum_n x[n]e^{-j\omega n}\), a continuous, \(2\pi\)-periodic function of the normalized frequency \(\omega = 2\pi f/f_s\). The DFT samples it at \(N\) points, \(\omega_k = 2\pi k/N\). Replacing \(e^{j\omega}\) by a general complex number \(z\) gives the <strong>z-transform</strong> \(X(z) = \sum_n x[n]z^{-n}\), the main tool of Lecture 4: the frequency response is the z-transform evaluated on the unit circle \(|z| = 1\).</p>
+<h3>A window is a convolution</h3>
+<p>Windowing multiplies the signal by \(w[n]\), so the observed spectrum is the true spectrum <em>convolved</em> with the window's transform \(W(e^{j\omega})\). A tone, a single line, is replaced by a copy of \(W\) centred on it: its main lobe sets the resolution, its side lobes set the leakage. For the rectangular window \(W\) is the Dirichlet kernel \(\frac{\sin(N\omega/2)}{\sin(\omega/2)}\), with side lobes −13 dB and falling only 6 dB per octave; the Hann window's start at −31 dB and fall 18 dB per octave, because Hann and its first derivative are continuous at the ends. Smoothness in one domain is fast decay in the other: the same principle made the triangle wave's harmonics fall as \(1/k^2\).</p>
+<h3>Measuring noise in bins: equivalent noise bandwidth</h3>
+<p>A window also changes how much noise each bin collects. Its <strong>equivalent noise bandwidth</strong> is \(\mathrm{ENBW} = N\sum w^2 / (\sum w)^2\) bins: 1 for rectangular, 1.5 for Hann, 2.0 for Blackman–Harris. To convert a windowed power spectrum to a PSD, divide by \(f_s \sum w^2\); forgetting this makes noise floors wrong by up to 3 dB.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>A 30 kHz ultrasonic parking-sensor tone reaches a 48 kHz ADC without a filter. At what frequency does it appear?
+<details><summary>Answer</summary>|30 000 − 48 000 × round(30/48)| = |30 000 − 48 000| = 18 000 Hz: an audible high whistle.</details></li>
+<li>How many bits do you need for 120 dB of SNR?
+<details><summary>Answer</summary>(120 − 1.76) / 6.02 = 19.6, so 20 bits.</details></li>
+<li>You FFT 4096 samples at 48 kHz. What is the bin spacing? Can you tell 50 Hz from 55 Hz?
+<details><summary>Answer</summary>48 000 / 4096 = 11.7 Hz. The two tones are less than one bin apart (and a Hann window widens the peak to about four bins), so no. You need a block of at least about 0.4 s (Hann: ~4 / 5 Hz = 0.8 s).</details></li>
+<li>The ANC controller runs at 2 kHz. Why not use 48 kHz like the rest of the system?
+<details><summary>Answer</summary>Road noise worth cancelling is below about 450 Hz, so 2 kHz suffices (Nyquist 1 kHz). Adaptive filters with the same duration need 24 times fewer taps at 2 kHz, every update is 24 times cheaper, and adaptation is better conditioned when the band of interest fills more of the spectrum.</details></li>
+<li>Show that the samples of \(\cos(2\pi \cdot 1900\, n/2000)\) equal those of \(\cos(2\pi \cdot 100\, n / 2000)\).
+<details><summary>Answer</summary>2π·1900n/2000 = 2πn − 2π·100n/2000, and cos(2πn − θ) = cos θ for integer n.</details></li>
+<li><em>(Harder.)</em> Sampling a band-pass signal. A signal occupies 10.0–10.5 kHz only. What is the lowest sample rate that avoids aliasing, and why is it lower than 21 kHz?
+<details><summary>Answer</summary>Aliasing only requires that the shifted copies of the occupied band (and its mirror at negative frequencies) do not overlap. With bandwidth B = 0.5 kHz and upper edge 10.5 kHz = 21 B, band-pass sampling works for f_s = 2 f_H / n with integer n ≤ f_H / B = 21: the smallest is n = 21, f_s = 1.0 kHz (any f_s between 2 f_H/n and 2 f_L/(n−1) works; at the limit the copies just touch). The band lands, folded, in 0–500 Hz. The Nyquist rule "2 × highest frequency" is sufficient, not necessary: what matters is twice the <em>bandwidth</em>, if the band edges are placed well.</details></li>
+<li><em>(Harder.)</em> Prove Parseval's theorem for the DFT from its definition.
+<details><summary>Answer</summary>Σ_k |X[k]|² = Σ_k Σ_n Σ_m x[n] x*[m] e^{−j2πk(n−m)/N} = Σ_n Σ_m x[n] x*[m] Σ_k e^{−j2πk(n−m)/N}. The inner sum is N when n = m and 0 otherwise (a full circle of unit vectors), so the total is N Σ_n |x[n]|².</details></li>
+<li><em>(Harder.)</em> A Hann-windowed FFT of 8192 samples at 48 kHz shows a noise floor of −120 dB per bin for white noise. What is the noise density in dB per Hz, and the total in a 20 kHz band?
+<details><summary>Answer</summary>Bin width 5.86 Hz, ENBW 1.5 bins = 8.79 Hz. Density: −120 − 10 log10(8.79) = −129.4 dB/Hz. Over 20 kHz: −129.4 + 43.0 = −86.4 dB.</details></li>
+</ol>
+
+<h2 id="sum">Summary</h2>
+<ul>
+<li>Sampling at \(f_s\) loses nothing below \(f_s/2\); above it, frequencies fold back as aliases that cannot be removed. Filter before sampling.</li>
+<li>Each bit gives 6 dB of SNR; dither turns quantization distortion into benign noise.</li>
+<li>Any signal is a sum of sines. The DFT computes that sum for \(N\) samples with bins \(f_s/N\) apart; the FFT does it fast.</li>
+<li>Windows trade leakage for resolution. Noise needs averaging and depends on bandwidth. Time and frequency resolution trade against each other.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>A. V. Oppenheim, R. W. Schafer, <em>Discrete-Time Signal Processing</em>, 3rd ed., Pearson, 2010: chapters 2–4 (sampling, the DTFT, the z-transform) and 8–10 (the DFT, FFT and spectral analysis). The standard graduate text (MIT 6.341).</li>
+<li>J. O. Smith III, <em>Mathematics of the Discrete Fourier Transform</em>, W3K, 2007, free online at CCRMA (Stanford): a gentle, complete treatment written for audio.</li>
+<li>F. J. Harris, "On the use of windows for harmonic analysis with the discrete Fourier transform," <em>Proc. IEEE</em> 66(1):51–83, 1978: the reference on windows, ENBW and scalloping.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  // hero: aliasing
+  const heroSvg = document.getElementById("heroSvg");
+  const alias = (f, fs) => Math.abs(f - fs * Math.round(f / fs));
+  C.lab("hero", () => {
+    const f = C.val("af"), fs = C.val("as"), fa = alias(f, fs), span = 0.01;
+    const t = C.linspace(0, span, 1200), ns = Math.floor(span * fs) + 1;
+    const tn = Array.from({ length: ns }, (_, n) => n / fs);
+    // sign of the alias: a fold flips phase for sine; use cosine so both match at samples
+    C.plot(heroSvg, [
+      { x: t.map(x => x * 1000), y: t.map(x => Math.cos(2 * Math.PI * f * x)), color: "rgba(233,237,249,.35)", width: 1.2, label: `Tone ${f} Hz` },
+      { x: t.map(x => x * 1000), y: t.map(x => Math.cos(2 * Math.PI * fa * x)), color: C.col.yellow, width: 2.2, label: `Rebuilt ${C.fmt(fa, 0)} Hz` },
+      { x: tn.map(x => x * 1000), y: tn.map(x => Math.cos(2 * Math.PI * f * x)), color: C.col.teal, type: "stem", width: 1.5, label: "Samples" },
+    ], { xmin: 0, xmax: span * 1000, ymin: -1.2, ymax: 1.2, xlabel: "time (ms)", h: 240, yticks: [-1, 0, 1] });
+    const ok = f < fs / 2;
+    document.getElementById("heroRead").innerHTML = `<span><b>${fs / 2} Hz</b>Nyquist frequency</span><span><b style="color:${ok ? "#4fc1c6" : "#e8452c"}">${ok ? "captured" : "aliased"}</b>${ok ? "below Nyquist" : `comes back at ${C.fmt(fa, 0)} Hz`}</span>`;
+  });
+  const tone = f => { const fs = 48000, n = fs * 1.2, x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = Math.sin(2 * Math.PI * f * i / fs) * Math.min(1, i / 2400, (n - i) / 2400); return C.play(x, fs, 0.2); };
+  document.getElementById("pOrig").onclick = () => tone(C.val("af"));
+  document.getElementById("pAlias").onclick = () => tone(Math.max(alias(C.val("af"), C.val("as")), 20));
+
+  // quantization
+  const qSvg = document.getElementById("qSvg");
+  C.lab("q", () => {
+    const B = C.val("qb"), A = 10 ** (C.val("ql") / 20), dith = document.getElementById("qd").checked;
+    const D = 2 / 2 ** B, r = C.rng(7);
+    const q = v => Math.max(-1, Math.min(1 - D, Math.round((v + (dith ? (r() - r()) * D : 0)) / D) * D));
+    const N = 8192, f = 0.01234;
+    let ps = 0, pe = 0;
+    const xs = [], ys = [], qs = [], es = [];
+    for (let n = 0; n < N; n++) {
+      const v = A * Math.sin(2 * Math.PI * f * n), w = q(v);
+      ps += v * v; pe += (w - v) ** 2;
+      if (n < 200) { xs.push(n); ys.push(v); qs.push(w); es.push(w - v); }
+    }
+    C.plot(qSvg, [
+      { x: xs, y: ys, color: "rgba(233,237,249,.45)", width: 1.2, label: "Original" },
+      { x: xs, y: qs, color: C.col.teal, width: 1.8, label: `${B}-bit samples` },
+      { x: xs, y: es.map(e => e * 4 - 1.35), color: C.col.red, width: 1.2, label: "Error ×4 (offset)" },
+    ], { xmin: 0, xmax: 199, ymin: -1.8, ymax: 1.1, xlabel: "sample", h: 240, yticks: [-1, 0, 1] });
+    const snr = 10 * Math.log10(ps / pe), th = 6.02 * B + 1.76 + C.val("ql");
+    document.getElementById("qRead").innerHTML = `<span><b>${C.fmt(snr, 1)} dB</b>measured SNR</span><span><b>${C.fmt(th, 1)} dB</b>6.02 B + 1.76 + level</span><span><b>${2 ** B}</b>steps</span>`;
+  });
+
+  // Fourier synthesis
+  const fsSvg = document.getElementById("fsSvg"), fsStem = document.getElementById("fsStem");
+  C.lab("fs", () => {
+    const w = document.getElementById("fw").value, N = C.val("fn");
+    const amp = k => w === "square" ? (k % 2 ? 4 / (Math.PI * k) : 0) : w === "saw" ? 2 / (Math.PI * k) * (k % 2 ? 1 : -1) : (k % 2 ? 8 / (Math.PI * Math.PI * k * k) * ((k - 1) / 2 % 2 ? -1 : 1) : 0);
+    const ideal = t => { const p = ((t % 1) + 1) % 1; return w === "square" ? (p < 0.5 ? 1 : -1) : w === "saw" ? (p < 0.5 ? 2 * p : 2 * p - 2) : (p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4); };
+    const t = C.linspace(0, 2, 1000);
+    const y = t.map(x => { let s = 0; for (let k = 1; k <= N; k++) s += amp(k) * Math.sin(2 * Math.PI * k * x); return s; });
+    C.plot(fsSvg, [{ x: t, y: t.map(ideal), color: "rgba(233,237,249,.35)", width: 1.2, label: "Target" }, { x: t, y, color: C.col.yellow, width: 2, label: `Sum of ${N} harmonic${N > 1 ? "s" : ""}` }],
+      { xmin: 0, xmax: 2, ymin: -1.4, ymax: 1.4, xlabel: "periods", h: 210, yticks: [-1, 0, 1] });
+    const ks = Array.from({ length: 30 }, (_, i) => i + 1);
+    C.plot(fsStem, [{ x: ks, y: ks.map(k => k <= N ? Math.abs(amp(k)) : NaN), type: "stem", color: C.col.teal }, { x: ks, y: ks.map(k => k > N && amp(k) ? Math.abs(amp(k)) : NaN), type: "stem", color: "rgba(233,237,249,.25)" }],
+      { xmin: 0, xmax: 31, ymin: 0, ymax: 1.35, xlabel: "harmonic number k", ylabel: "amplitude", h: 150, legend: false, xticks: [1, 5, 10, 15, 20, 25, 30] });
+  });
+
+  // leakage
+  const lkSvg = document.getElementById("lkSvg");
+  C.lab("lk", () => {
+    const kb = C.val("lb"), win = document.getElementById("lw").value, pad = document.getElementById("lz").checked ? 8 : 1;
+    const N = 256, M = N * pad, re = new Float64Array(M), im = new Float64Array(M);
+    const wf = n => win === "rect" ? 1 : win === "hann" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * n / N)
+      : 0.35875 - 0.48829 * Math.cos(2 * Math.PI * n / N) + 0.14128 * Math.cos(4 * Math.PI * n / N) - 0.01168 * Math.cos(6 * Math.PI * n / N);
+    let sw = 0;
+    for (let n = 0; n < N; n++) { const w = wf(n); sw += w; re[n] = w * Math.cos(2 * Math.PI * kb * n / N); }
+    C.fft(re, im);
+    const xs = [], ys = [];
+    for (let i = 0; i <= M / 2; i++) { const k = i / pad; if (k > 40) break; xs.push(k); ys.push(C.db(Math.hypot(re[i], im[i]) / (sw / 2))); }
+    const bins = Array.from({ length: 41 }, (_, k) => k);
+    const atBin = bins.map(k => ys[k * pad]);
+    C.plot(lkSvg, [{ x: xs, y: ys, color: C.col.teal, width: 1.8, label: "Spectrum" }, { x: bins, y: atBin, type: "dots", color: C.col.yellow, r: 3.5, label: "FFT bins (no padding)" }],
+      { xmin: 0, xmax: 40, ymin: -110, ymax: 5, xlabel: "frequency (bins)", ylabel: "dB", h: 240, marks: [{ x: kb, label: "true tone" }] });
+    const peak = Math.max(...atBin);
+    const far = Math.max(...xs.map((k, i) => (k >= kb + 6 && k <= kb + 10 ? ys[i] : -999)));
+    document.getElementById("lkRead").innerHTML = `<span><b>${C.fmt(peak, 1)} dB</b>highest bin (scalloping loss)</span><span><b>${C.fmt(far, 0)} dB</b>leakage 6–10 bins away</span>`;
+  });
+}
+</script>

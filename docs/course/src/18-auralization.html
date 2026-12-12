@@ -1,0 +1,227 @@
+<!--{"search": "Lecture on auralization: hearing a car's sound system on headphones. Binaural rendering per seat from the cabin model, image sources and late reverberation, the spherical head model with pinna echoes, measured HRTFs in the SOFA format (SADIE II KEMAR), diffuse-field equalization, headphone correction to a diffuse-field target versus the Harman target, loudness compensation from ISO 226 fitted with biquads, a road, tyre and wind noise model with speed laws and diffuse-field interaural coherence, speed-dependent volume, uniformly partitioned convolution and its cost, and the limits of headphone listening. Labs play driving noise at any speed, show diffuse-field coherence, and count the cost of convolution.", "toc": [["why", "Why headphones"], ["binaural", "Binaural rendering"], ["hrtf", "Measured heads"], ["df", "Diffuse-field equalization"], ["hp", "Correcting the headphones"], ["loud", "Loudness compensation"], ["noise", "Driving noise"], ["conv", "Convolution in real time"], ["limits", "What headphones cannot do"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["summary", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Hearing the car on headphones</h1>
+      <p class="lede">You cannot carry a test car to every engineer's desk, but you can carry its sound. Auralization renders what each seat would hear into the two ears of a listener on headphones, with the car's noise, so a tune can be judged long before, and long after, anyone sits in the car.</p>
+      <ul>
+        <li>How a cabin, a head and a pair of headphones become one filter per ear</li>
+        <li>Why the head model must add no colour, and how the headphones are taken out</li>
+        <li>What driving noise sounds like at 50 and at 130 km/h, and what it does to a tune</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 7, 8, 10, 11, 15.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: driving noise at the ears</h4>
+      <svg id="rnSvg" role="img" aria-label="Third-octave band levels of road, tyre and wind noise at the ears"></svg>
+      <div class="controls">
+        <label>Speed <output for="rnv"></output><input id="rnv" type="range" min="10" max="180" step="5" value="100" data-unit=" km/h"></label>
+        <label>Cabin <select id="rnc"><option value="quiet">Quiet (63 dB(A) at 100)</option><option value="typical" selected>Typical (67)</option><option value="loud">Loud (71)</option></select></label>
+        <button id="rnp" type="button">Play 4 s at this speed (headphones)</button>
+      </div>
+      <div class="readout" id="rnRead"></div>
+      <p class="dim">The project's noise model (<code>roadnoise.py</code>). Playback keeps the relative levels between speeds and cabins, so step from 50 to 130 km/h and listen to the wind take over. Set your volume once, at 100 km/h, to a comfortable level.</p>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="why">Why headphones</h2>
+<p>Judging a tune needs a listener in the car, and the car is rarely available: it is a prototype, it is in another country, or it has not been built. Auralization lets the project's app play, on any pair of headphones, what each seat of a simulated or measured car would hear, through the tune being judged, with or without driving noise. It also makes listening tests fair and repeatable: switching between two tunes takes a few milliseconds instead of a minute in the car, which matters because auditory memory for small differences fades within seconds (Lecture 19).</p>
+
+<h2 id="binaural">Binaural rendering</h2>
+<p>Everything we hear arrives as two pressure signals at the eardrums. If a headphone reproduces exactly those two signals, the listener hears the original scene. For every speaker \(k\) and seat, the renderer builds a pair of impulse responses, \(h_{k,L}\) and \(h_{k,R}\), from source to each ear; the headphone signal is then</p>
+\[ y_L(t) = \sum_k (h_{k,L} * x_k)(t), \qquad y_R(t) = \sum_k (h_{k,R} * x_k)(t) \]
+<p>with \(x_k\) the speaker feeds the engine computes. Each \(h\) has three parts (<code>binaural.py</code>):</p>
+<ul>
+<li><strong>Low frequencies</strong> (the modal region, Lecture 7): the cabin's pressure at the two ear positions. Below about 250 Hz the head is small compared with the wavelength (1.4 m) and barely changes the sound.</li>
+<li><strong>The direct sound and early reflections</strong>: each image source (Lecture 8) arrives from its own direction and is filtered by a head model for that direction: a spherical head's shadow and interaural delay [BrownDuda1998], [Woodworth1938] (Lecture 11), plus pinna echoes, small reflections from the outer ear with delays that depend on elevation, which give height speakers their cue.</li>
+<li><strong>The late reverberation</strong>: a diffuse tail, decorrelated between the ears, with the cabin's decay time per band.</li>
+</ul>
+<p>The structural head model is simple and smooth, but it is not anyone's real head: front-back and elevation cues are weaker than with a measured set.</p>
+
+<h2 id="hrtf">Measured heads</h2>
+<p>A head-related transfer function (HRTF) is what a head, its outer ears and torso do to sound from one direction, measured in both ear canals. A measured set carries the cues a model approximates: the pinna notches that separate front from back and up from down, and the exact time and level differences [Algazi2001]. The project reads sets in the SOFA format (AES69), stored as pairs of impulse responses per measured direction, and uses SADIE II KEMAR (University of York) with 8 802 directions a few degrees apart (<code>hrtf.py</code>). For each image source it maps the direction into the set's frame and takes the nearest measured direction: with this density, the error is about the localization blur of real listeners (about 1° ahead, several degrees to the side) [Blauert1997]. It also references every response to the head centre, by removing the common delay of the measurement (loudspeaker distance and system latency), so that only the interaural differences remain. The <code>measured-hrtf</code> check reads 0.79 ms ITD and 19.8 dB ILD at 4 kHz for a source at 90°, and 1.0 dB ILD straight ahead, as expected for a near-symmetric dummy head.</p>
+
+<h2 id="df">Diffuse-field equalization</h2>
+<p>Every HRTF has a strong overall colour: the ear canal resonance near 3 kHz adds 10–15 dB, and a dummy head adds its own. If the renderer kept that colour, then headphones (which also produce an ear-canal resonance when they excite the ear) would apply it twice. The cure is to divide every HRTF by the average over all directions, the <strong>diffuse-field</strong> response [Moller1992]:</p>
+\[ |H_{\text{DF}}(f)|^2 = \sum_i w_i\,|H(\Omega_i, f)|^2, \qquad H_{\text{eq}}(\Omega, f) = \frac{H(\Omega, f)}{|H_{\text{DF}}(f)|} \]
+<p>with weights \(w_i\) for the solid angle each measured direction represents. After this the head keeps every <em>directional</em> difference but adds no colour on average: a sound arriving equally from all directions plays back flat. The <code>diffuse-field</code> check confirms the rendering is flat within 1 dB from 200 Hz to 16 kHz (0 dB measured); for the measured set, the deviation is 0.01 dB. Tone changes heard on the headphones come from the car, not from the model.</p>
+
+<h2 id="hp">Correcting the headphones</h2>
+<p>Headphones are far from neutral. A closed-back studio model like the Beyerdynamic DT 770 Pro has a strong bass shelf and a treble peak near 6.4 kHz that would colour every tune you judge. The renderer's output is meant for headphones that are themselves diffuse-field flat [Moller1995], so the matching correction is</p>
+\[ \text{correction}(f) = \text{diffuse-field target}(f) - \text{measurement}(f) \quad\text{(in dB)} \]
+<p>fitted with a few parametric filters and a negative preamp so it never clips (<code>headphones.py</code>). The project uses published data (AutoEQ, from a measurement on a GRAS 43AG-7 ear simulator): the DT 770 Pro's error against the diffuse-field target falls from 6.1 dB RMS to 1.34 dB with six filters and −5.6 dB of preamp (<code>headphone-eq</code> check). AutoEQ also publishes a correction to the Harman over-ear target [Olive2013], a preference curve with a bass shelf and gentle treble tilt. Using it here would add the Harman bass on top of the car's own target curve (Lecture 13), so it is offered for comparison only. Correction to a measurement on an ear simulator cannot capture how a headphone fits your head: seal and placement change the bass by several dB.</p>
+
+<h2 id="loud">Loudness compensation</h2>
+<p>At low volume the ear loses bass and some treble (Lecture 10). The engine compensates with the ISO 226 difference between the reference contour (80 phon) and the contour for the current volume, fitted for each volume with five biquads: a low shelf, three peaks and a high shelf, least squares in dB (<code>iso226.py</code>). The worst fit error over 25 Hz–12.5 kHz is 0.99 dB for volumes from 0 to −60 dB, and the compensation never boosts more than the volume cut, so it can never overload. Because the filters follow the volume knob, they change while music plays; <code>engine/cascade.py</code> cross-fades the old and new filters over one block (Lecture 15): the switch is 37 dB below a hard cut.</p>
+
+<h2 id="noise">Driving noise</h2>
+<p>A car tune is never heard in silence. At motorway speed the cabin holds 60–70 dB(A) of noise, which masks the bass and the quiet details (Lecture 10). That is why car target curves lift the bass, and why cars raise the volume with speed. The project's model has three sources, each with a spectrum and a speed law (levels are illustrative, not a particular car):</p>
+<ul>
+<li><strong>Structure-borne road noise</strong>: tyre vibration carried through the suspension into the body, the low rumble from 30 to 200 Hz.</li>
+<li><strong>Airborne tyre noise</strong>: tread impact and air pumping, a hump around 600–1200 Hz. Both tyre parts rise with speed as \(B\log_{10}v\), with \(B\) = 35 dB per decade [SandbergEjsmont2002].</li>
+<li><strong>Wind noise</strong>: turbulence at the mirrors, pillars and seals, broadband and stronger at high frequencies. Aeroacoustic dipole sources radiate power proportional to \(U^6\) [Curle1955], so 60 dB per decade: wind takes over above about 100 km/h.</li>
+</ul>
+<p>The total is scaled to the cabin class at 100 km/h (63, 67 or 71 dB(A)). The model gives 48 dB(A) at 30 km/h, 56 at 50, 67 at 100 and 71.4 at 130. At the ears the noise is a <strong>diffuse field</strong>, arriving from every direction at once. Two points a distance \(d\) apart in a diffuse field have a coherence</p>
+\[ \gamma(f) = \frac{\sin kd}{kd}, \qquad k = \frac{2\pi f}{c} \]
+<p>[Cook1955]. With a head between the ears, they decorrelate as two points further apart would, because the path goes around the head; the project uses an effective spacing of 0.18 m [Lindevald1986] and synthesizes the left and right noise with exactly that coherence: \(N_R = \gamma N_L + \sqrt{1 - \gamma^2}\,N_2\), per frequency, with \(N_2\) an independent noise. The <code>road-noise</code> check measures 66.9 dB(A) rendered against 67.0 modelled, and a coherence error of 0.031.</p>
+<div class="lab" id="coh">
+  <h4>Lab: coherence between two points in a diffuse field</h4>
+  <svg id="cohSvg" role="img" aria-label="Coherence of a diffuse field versus frequency for a given spacing"></svg>
+  <div class="controls">
+    <label>Spacing <output for="cohd"></output><input id="cohd" type="range" min="0.02" max="0.5" step="0.01" value="0.18" data-unit=" m"></label>
+  </div>
+  <p>Below the first zero, \(f = c/2d\), the two ears hear nearly the same noise (it sounds inside the head, "mono"); above it, the noise at the two ears is unrelated, which gives the enveloping, all-around sense of a real cabin. With 0.18 m the first zero is at 953 Hz.</p>
+</div>
+<p><strong>Speed-dependent volume.</strong> Masking grows with the noise, but more slowly, so production systems raise the volume only partly with speed: the project adds a fraction (0.3, 0.5 or 0.7 for low, medium and high) of the noise increase above 30 km/h, capped at 12 dB, and never past the headroom the tune was set up with. Medium gives +3.9 dB at 50 km/h, +9.4 dB at 100 and +11.6 dB at 130 (<code>speed-volume</code> check).</p>
+
+<h2 id="conv">Convolution in real time</h2>
+<p>Twenty speakers, two ears, impulse responses of 0.3 s (14 400 samples at 48 kHz): direct convolution would need \(20 \times 2 \times 14\,400 \times 48\,000 = 27.6\) billion multiply-adds per second. The renderer instead uses <strong>uniformly partitioned overlap-save</strong> convolution [Wefers2015] (<code>engine/auralizer.py</code>): each impulse response is cut into \(P = L/N\) blocks of the audio block length \(N\). Per audio block, each speaker feed is transformed once (an FFT of size \(2N\)); for each ear, the spectra of the last \(P\) input blocks are multiplied by the \(P\) partitions and summed (a frequency-domain delay line); and one inverse FFT per ear gives the output. The latency is only the audio block itself, and the cost per sample is roughly</p>
+\[ \frac{K\cdot c\,2N\log_2 2N + 2KP(N+1)\cdot 4 + 2\cdot c\,2N\log_2 2N}{N} \]
+<p>real operations, with \(K\) speakers, \(c\) a small constant for the FFT and 4 real multiply-adds per complex one. The lab counts both.</p>
+<div class="lab" id="cv">
+  <h4>Lab: the cost of convolution</h4>
+  <svg id="cvSvg" role="img" aria-label="Operations per second of direct and partitioned convolution versus block size"></svg>
+  <div class="controls">
+    <label>Impulse response length <output for="cvl"></output><input id="cvl" type="range" min="0.05" max="1.5" step="0.05" value="0.3" data-unit=" s"></label>
+    <label>Speakers <output for="cvk"></output><input id="cvk" type="range" min="2" max="32" step="1" value="20"></label>
+  </div>
+  <div class="readout" id="cvRead"></div>
+  <p>Counting real multiply-adds, with an FFT of size \(M\) costing about \(2M\log_2 M\). The cost falls as the blocks grow, until one block holds the whole response; the price is latency (one block). A real-time renderer therefore chooses the block size for latency and accepts the cost. Non-uniform partitions, short blocks for the start of the response and long ones for the tail, get low latency and low cost together [Wefers2015].</p>
+</div>
+<p>The project's <code>realtime</code> check runs the full chain (20 speakers, 16 channels, loudness, road noise, headphone EQ, object renderer and an alert) at 29% mean load and 46% at the 99th percentile in 512-sample blocks.</p>
+
+<h2 id="limits">What headphones cannot do</h2>
+<p>An honest list, because a tool that is trusted beyond its limits is dangerous:</p>
+<ul>
+<li><strong>Not your head.</strong> A dummy head or a model is not your HRTF. Front-back confusions and sounds "inside the head" are more common than with your own; personalized or head-tracked rendering reduces both.</li>
+<li><strong>No head tracking.</strong> In a car, turning your head moves the sound relative to your ears; on headphones without tracking, the whole car turns with you.</li>
+<li><strong>No body.</strong> Below 100 Hz a large part of bass in a car is felt: the seat and the floor vibrate, the chest is excited. Headphones deliver only the ear part, so bass on headphones is judged as weaker than in the car at the same ear level.</li>
+<li><strong>Fit.</strong> Seal and placement change the bass by several dB from one listener to another.</li>
+</ul>
+<p>The project's answer is to use the headphones for <em>comparisons</em> (tune A versus tune B on the same headphones, level-matched, Lecture 19), where most of these errors cancel, and to keep the final judgement for the car.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>binaural.py</code>: <code>HeadModel</code> (spherical head, pinna echoes), per-seat binaural impulse responses, diffuse-field equalization, <code>minimum_phase()</code>.</li>
+<li><code>hrtf.py</code>: SOFA reader, frame mapping, head-centre referencing, diffuse-field equalization of a measured set.</li>
+<li><code>headphones.py</code>: AutoEQ data, ParametricEQ parser, diffuse-field and Harman corrections.</li>
+<li><code>iso226.py</code>: contours, <code>compensation_db()</code>, <code>design()</code> (5-biquad fit).</li>
+<li><code>roadnoise.py</code>: <code>spectrum()</code>, <code>laeq()</code>, <code>speed_volume_offset_db()</code>, binaural synthesis with diffuse-field coherence.</li>
+<li><code>engine/auralizer.py</code>: partitioned convolution, seat cross-fades, headphone limiter. <code>engine/audio.py</code>: <code>HeadphoneOutput</code>.</li>
+<li>Checks: <code>diffuse-field</code>, <code>sofa-reader</code>, <code>measured-hrtf</code>, <code>headphone-eq</code>, <code>loudness-comp</code>, <code>road-noise</code>, <code>speed-volume</code>, <code>realtime</code>, <code>limiter</code>.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Where the sin(kd)/kd comes from</h3>
+<p>A diffuse field is a superposition of plane waves of random phase, equally likely from every direction. For one plane wave from direction \(\hat{n}\), the phase difference between two points separated by \(\mathbf d\) is \(k\,\hat{n}\cdot\mathbf d = kd\cos\theta\). Averaging \(e^{jkd\cos\theta}\) over the sphere, with weight \(\tfrac12\sin\theta\,d\theta\):</p>
+\[ \gamma = \frac12\int_0^\pi e^{jkd\cos\theta}\sin\theta\,d\theta = \frac12\int_{-1}^{1}e^{jkdu}\,du = \frac{\sin kd}{kd} \]
+<h3>Why a tyre is 35 dB per decade and wind 60</h3>
+<p>Tyre/road noise comes from many mechanisms (tread impact, stick-slip, air pumping) whose combined level grows empirically with \(B\log_{10}v\), \(B\) = 25–40 for car tyres [SandbergEjsmont2002]. Wind noise around a body is dominated by dipole sources (fluctuating forces on surfaces), whose radiated power scales as \(\rho U^6 L^2/c^3\) [Curle1955]; \(10\log_{10}U^6 = 60\log_{10}U\). Doubling speed adds 10.5 dB of tyre noise and 18 dB of wind noise.</p>
+<h3>Minimum-phase head responses</h3>
+<p>The spherical head's magnitude response is turned into a filter with <em>minimum phase</em> (by the cepstrum: fold the real cepstrum of \(\log|H|\) onto positive times), and the interaural delay is added as a pure delay. Listeners are insensitive to the phase of an HRTF beyond its interaural delay [KulkarniColburn1999], so this keeps the filters short and causal without audible change.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>At what frequency is the head no longer "small", taking a size of 0.175 m and the criterion \(ka = 1\)?
+<details><summary>Answer</summary>a = 0.0875 m: f = c/(2πa) = 343/(2π × 0.0875) = 624 Hz. Below about 300 Hz (ka = 0.5) the head has little effect; above 1–2 kHz it shadows strongly.</details></li>
+<li>Using 35 and 60 dB per decade, how much do tyre and wind noise rise from 100 to 130 km/h?
+<details><summary>Answer</summary>log₁₀(1.3) = 0.114: tyre +4.0 dB, wind +6.8 dB. The total in dB(A) rises from 67 to 71.4 in the model, between the two.</details></li>
+<li>For a diffuse field and \(d\) = 0.18 m, at what frequency is the coherence first zero, and what is it at 300 Hz?
+<details><summary>Answer</summary>sin kd = 0 at kd = π: f = c/(2d) = 953 Hz. At 300 Hz: kd = 2π × 300 × 0.18/343 = 0.989, sin(0.989)/0.989 = 0.84.</details></li>
+<li>With 20 speakers and 0.3 s responses at 48 kHz, how many partitions are there for 512-sample blocks, and how many complex multiply-adds per block?
+<details><summary>Answer</summary>14 400/512 → P = 29 (rounded up). Per block: 20 speakers × 2 ears × 29 × 513 bins = 595 080 complex multiply-adds, about 2.4 million real ones, every 10.7 ms: 223 million per second, against 27.6 billion for direct convolution.</details></li>
+<li><em>(Harder.)</em> Why does the project correct headphones to the diffuse field rather than to the Harman target, and when would the Harman target be the right choice?
+<details><summary>Answer</summary>The binaural renderer is diffuse-field equalized: its output assumes diffuse-field-flat headphones. The car's own target curve, with its bass lift, is already in the tune; a Harman correction would add a second bass shelf. Harman would be right for plain stereo music listening without a renderer, where a listener's preferred in-room-like tonality is wanted from the headphone alone.</details></li>
+<li><em>(Harder.)</em> A listener reports that the bass sounds weaker on headphones than in the car, at the same measured ear level. Give two physical reasons.
+<details><summary>Answer</summary>(1) Body vibration: in the car, low frequencies are also felt through the seat, floor and chest; headphones deliver only the eardrum pressure. (2) Leakage: a headphone's seal is rarely perfect, and a small leak loses bass. A third: the occlusion effect and the difference between ear-simulator measurements and real ears.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Binaural rendering: per speaker and ear, an impulse response from cabin modes, image sources through a head model, and a decorrelated tail.</li>
+<li>Measured HRTFs (SOFA, SADIE II KEMAR) give real pinna cues; nearest-neighbour lookup over 8 802 directions is accurate enough.</li>
+<li>Diffuse-field equalization makes the head add no overall colour; headphones are corrected to the diffuse field (DT 770 Pro: 6.1 → 1.34 dB RMS).</li>
+<li>Loudness compensation: ISO 226 differences fitted with five biquads, cross-faded as the volume changes.</li>
+<li>Driving noise: road, tyre (35 dB/decade) and wind (60 dB/decade), diffuse at the ears with coherence sin(kd)/kd.</li>
+<li>Partitioned convolution makes 40 long filters affordable with one block of latency.</li>
+<li>Headphones are best for comparisons; the final judgement belongs in the car.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>H. Møller, "Fundamentals of binaural technology," <em>Applied Acoustics</em> 36:171–218, 1992 [Moller1992].</li>
+<li>C. P. Brown, R. O. Duda, "A structural model for binaural sound synthesis," <em>IEEE Trans. Speech Audio Process.</em> 6(5):476–488, 1998 [BrownDuda1998].</li>
+<li>C. Armstrong et al., "A perceptual evaluation of individual and non-individual HRTFs: a case study of the SADIE II database," <em>Applied Sciences</em> 8(11):2029, 2018 [Armstrong2018].</li>
+<li>F. Wefers, <em>Partitioned Convolution Algorithms for Real-Time Auralization</em>, Logos, 2015 [Wefers2015].</li>
+<li>U. Sandberg, J. A. Ejsmont, <em>Tyre/Road Noise Reference Book</em>, Informex, 2002 [SandbergEjsmont2002].</li>
+<li>R. K. Cook et al., "Measurement of correlation coefficients in reverberant sound fields," <em>J. Acoust. Soc. Am.</em> 27(6):1072–1077, 1955 [Cook1955].</li>
+<li>J. Blauert, <em>Spatial Hearing</em>, rev. ed., MIT Press, 1997 [Blauert1997].</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const fs = 48000;
+  // ---------- road noise model (port of roadnoise.py) ----------
+  const BANDS = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000];
+  const CAB = { quiet: 63, typical: 67, loud: 71 }, EXP = { road: 35, tyre: 35, wind: 60 };
+  const aw = f => { const f2 = f * f, ra = 12194 ** 2 * f2 * f2 / ((f2 + 20.6 ** 2) * Math.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2)); return 20 * Math.log10(ra) + 2.0; };
+  const shape = f => { const lf = Math.log2(f); return { road: -6 * Math.max(lf - Math.log2(80), 0) - 6 * Math.max(Math.log2(25) - lf, 0), tyre: -18 - 0.5 * ((lf - Math.log2(850)) / 0.75) ** 2 * 8.686 / 2, wind: -24 - 3 * Math.abs(lf - Math.log2(1000)) * (lf > Math.log2(1000) ? 1 : 0) - 9 * Math.max(Math.log2(400) - lf, 0) }; };
+  const psum = a => 10 * Math.log10(a.reduce((s, v) => s + 10 ** (v / 10), 0));
+  function spectrum(v, cab) {
+    const sh = BANDS.map(shape), tot100 = sh.map(s => psum([s.road, s.tyre, s.wind])), cal = CAB[cab] - psum(tot100.map((t, i) => t + aw(BANDS[i])));
+    const by = {}; for (const k of ["road", "tyre", "wind"]) by[k] = sh.map(s => s[k] + cal + EXP[k] * Math.log10(v / 100));
+    const total = BANDS.map((_, i) => psum([by.road[i], by.tyre[i], by.wind[i]]));
+    return { by, total, laeq: psum(total.map((t, i) => t + aw(BANDS[i]))), leq: psum(total) };
+  }
+  const laeq = (v, cab) => spectrum(v, cab).laeq;
+  const sdv = (v, cab, amt = 0.5) => v <= 30 ? 0 : Math.min(amt * (laeq(v, cab) - laeq(30, cab)), 12);
+  C.lab("hero", () => {
+    const v = C.val("rnv"), cab = document.getElementById("rnc").value, s = spectrum(v, cab);
+    C.plot(document.getElementById("rnSvg"), [{ x: BANDS, y: s.by.road, color: C.col.teal, label: "road (structure-borne)" }, { x: BANDS, y: s.by.tyre, color: C.col.blue, label: "tyre (airborne)" }, { x: BANDS, y: s.by.wind, color: C.col.red, label: "wind" }, { x: BANDS, y: s.total, color: C.col.yellow, width: 2.6, label: "total" }],
+      { xmin: 20, xmax: 16000, xlog: true, ymin: 0, ymax: 80, xlabel: "third-octave band (Hz)", ylabel: "dB SPL per band", h: 250, xticks: [20, 50, 100, 200, 500, 1000, 2000, 5000, 16000] });
+    document.getElementById("rnRead").innerHTML = `<span><b>${C.fmt(s.laeq, 1)} dB(A)</b>at the ears</span><span><b>${C.fmt(s.leq, 1)} dB</b>unweighted (the bass the A-weighting hides)</span><span><b>+${C.fmt(sdv(v, cab), 1)} dB</b>speed-dependent volume (medium)</span>`;
+  });
+  document.getElementById("rnp").addEventListener("click", () => {
+    const v = C.val("rnv"), cab = document.getElementById("rnc").value, s = spectrum(v, cab), M = 1 << 18, r = C.rng(5);
+    const Lr = new Float64Array(M), Li = new Float64Array(M), Rr = new Float64Array(M), Ri = new Float64Array(M);
+    for (let k = 1; k < M / 2; k++) {
+      const f = k * fs / M; if (f < 16 || f > 18000) continue;
+      const lf = Math.log2(Math.min(Math.max(f, 20), 16000)); let j = 0; while (j < BANDS.length - 2 && Math.log2(BANDS[j + 1]) < lf) j++;
+      const t = (lf - Math.log2(BANDS[j])) / (Math.log2(BANDS[j + 1]) - Math.log2(BANDS[j])), lvl = s.total[j] + t * (s.total[j + 1] - s.total[j]);
+      const amp = Math.sqrt(10 ** ((lvl - 105) / 10) / (f * (2 ** (1 / 6) - 2 ** (-1 / 6)))), kd = 2 * Math.PI * f * 0.18 / 343, g = Math.sin(kd) / kd;
+      const a1 = C.gauss(r), b1 = C.gauss(r), a2 = C.gauss(r), b2 = C.gauss(r), w = Math.sqrt(Math.max(0, 1 - g * g));
+      Lr[k] = amp * a1; Li[k] = amp * b1; Rr[k] = amp * (g * a1 + w * a2); Ri[k] = amp * (g * b1 + w * b2);
+      Lr[M - k] = Lr[k]; Li[M - k] = -Li[k]; Rr[M - k] = Rr[k]; Ri[M - k] = -Ri[k];
+    }
+    const inv = (re, im) => { for (let i = 0; i < M; i++) im[i] = -im[i]; C.fft(re, im); return re; };
+    const L = inv(Lr, Li), R = inv(Rr, Ri);
+    let e = 0; for (let i = 0; i < M; i++) e += L[i] * L[i]; const rms = Math.sqrt(e / M);
+    const scale = 0.06 / rms * 10 ** ((s.laeq - 67) / 20), n = Math.min(M, 4 * fs);
+    const fade = i => Math.min(1, i / 2400, (n - i) / 2400);
+    C.play([Array.from({ length: n }, (_, i) => L[i] * scale * fade(i)), Array.from({ length: n }, (_, i) => R[i] * scale * fade(i))], fs, 0.9);
+  });
+
+  // ---------- coherence ----------
+  C.lab("coh", () => {
+    const d = C.val("cohd"), f = C.logspace(20, 16000, 400), g = f.map(x => { const kd = 2 * Math.PI * x * d / 343; return Math.sin(kd) / kd; });
+    C.plot(document.getElementById("cohSvg"), [{ x: f, y: g, color: C.col.teal, label: `sin(kd)/kd, d = ${d.toFixed(2)} m` }], { xmin: 20, xmax: 16000, xlog: true, ymin: -0.3, ymax: 1.05, xlabel: "frequency (Hz)", ylabel: "coherence", h: 200, xticks: [20, 100, 1000, 10000], marks: [{ x: 343 / (2 * d), label: "first zero" }] });
+  });
+
+  // ---------- convolution cost ----------
+  C.lab("cv", () => {
+    const Ls = C.val("cvl") * fs, K = C.val("cvk"), ns = [], part = [], dir = [];
+    const fft = M => 2 * M * Math.log2(M);
+    for (let e = 5; e <= 14; e += 0.25) { const N = Math.round(2 ** e), P = Math.ceil(Ls / N);
+      const perBlock = K * fft(2 * N) + 2 * K * P * (N + 1) * 4 + 2 * fft(2 * N); ns.push(N); part.push(perBlock / N * fs / 1e6); dir.push(2 * K * Ls * fs / 1e6); }
+    const best = part.indexOf(Math.min(...part));
+    const lg = a => a.map(v => Math.log10(v * 1e6)), sup = n => String(n).split("").map(ch => "⁰¹²³⁴⁵⁶⁷⁸⁹"[+ch]).join("");
+    C.plot(document.getElementById("cvSvg"), [{ x: ns, y: lg(dir), color: C.col.red, label: "direct convolution" }, { x: ns, y: lg(part), color: C.col.teal, label: "partitioned (overlap-save)" }, { x: [ns[best]], y: lg([part[best]]), type: "dots", color: C.col.yellow }],
+      { xmin: 32, xmax: 16384, xlog: true, ymin: 7, ymax: 11.6, yticks: [7, 8, 9, 10, 11], yfmt: v => "10" + sup(v), xticks: [32, 128, 512, 2048, 8192], xlabel: "block size N (samples)", ylabel: "operations per second", h: 220 });
+    document.getElementById("cvRead").innerHTML = `<span><b>${C.fmt(dir[0] / 1000, 1)} G/s</b>direct</span><span><b>${C.fmt(part[best], 0)} M/s</b>partitioned at N = ${ns[best]} (latency ${C.fmt(ns[best] / fs * 1000, 0)} ms)</span><span><b>${C.fmt(part[ns.indexOf(512)] || 0, 0)} M/s</b>at N = 512</span>`;
+  });
+}
+</script>

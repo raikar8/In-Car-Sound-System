@@ -1,0 +1,248 @@
+<!--{"search": "Lecture on spatial hearing for audio engineers: interaural time and level differences, the Woodworth formula, a spherical head-shadow model, the duplex theory, the cone of confusion, pinna cues and head-related transfer functions (HRTF, SOFA), distance cues, the precedence effect, phantom images and panning laws, time-intensity trading, and why stereo images collapse towards the nearer door in a car. Labs play binaural noise with adjustable cues and predict the phantom centre image at each seat.", "toc": [["cues", "Three questions, many cues"], ["itd", "Interaural time difference"], ["ild", "Interaural level difference"], ["cone", "The cone of confusion"], ["hrtf", "HRTFs"], ["dist", "Distance"], ["prec", "The precedence effect"], ["phantom", "Phantom images"], ["car", "Imaging in a car"], ["model", "The project's imaging model"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["summary", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>How we hear direction</h1>
+      <p class="lede">With only two ears we can point to a sound within a degree or two. The brain compares when and how loud a sound arrives at each ear, reads the fingerprints the outer ear leaves on its spectrum, and trusts the first arrival over all the echoes that follow.</p>
+      <ul>
+        <li>Time and level differences between the ears, and when each one works</li>
+        <li>Phantom images: how two speakers put a singer between them</li>
+        <li>Why, in a car, that singer drifts into the nearer door, and what to do about it</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 1, 3, 10.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: move a sound around your head (headphones)</h4>
+      <svg id="hdSvg" role="img" aria-label="Top view of a head with the source direction, and the interaural level difference per frequency"></svg>
+      <svg id="ildSvg" role="img" aria-label="Interaural level difference versus frequency"></svg>
+      <div class="controls">
+        <label>Azimuth <output for="haz"></output><input id="haz" type="range" min="-90" max="90" value="40" data-unit="°"></label>
+        <label>Cues <select id="hcue"><option value="both">Time and level</option><option value="itd">Time only (ITD)</option><option value="ild">Level only (ILD)</option></select></label>
+        <button id="hplay" type="button">Play noise bursts</button>
+      </div>
+      <div class="readout" id="hdRead"></div>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="cues">Three questions, many cues</h2>
+<p>Locating a sound means answering three questions: left or right (<strong>azimuth</strong>), up or down and front or back (<strong>elevation</strong>), and how far (<strong>distance</strong>). Each relies on different cues:</p>
+<ul>
+<li>Left–right: differences between the two ears in arrival time (ITD) and level (ILD).</li>
+<li>Up–down and front–back: the spectral filtering of the outer ear, plus small head movements.</li>
+<li>Distance: level, the ratio of direct to reverberant sound, high-frequency loss, and for very close sources an exaggerated ILD.</li>
+</ul>
+<p>Lord Rayleigh's <strong>duplex theory</strong> (1907) observed that the two left–right cues work in different frequency ranges: time differences at low frequencies, level differences at high ones [Blauert1997].</p>
+
+<h2 id="itd">Interaural time difference</h2>
+<p>A sound from the side reaches the near ear first. For a spherical head of radius \(a\) and a distant source at azimuth \(\theta\) (0 straight ahead), the extra path to the far ear is a straight segment plus an arc around the head, giving Woodworth's formula [Woodworth1938]:</p>
+\[ \text{ITD}(\theta) = \frac{a}{c}\left(\theta + \sin\theta\right), \qquad 0 \le \theta \le \frac{\pi}{2} \]
+<p>With the average adult \(a = 8.75\) cm, the maximum (source at 90°) is \(\frac{0.0875}{343}(1.571 + 1) = 0.66\) ms. The brain detects ITD changes of about 10 µs for sounds straight ahead, about 1° of azimuth: a remarkable feat of timing by neurons.</p>
+<p>The ITD is read from the phase of the waveform, which works only while the phase difference stays unambiguous, under half a period. With a maximum ITD of 0.66 ms that holds up to about 1.5 kHz; above that the ear cannot tell which cycle matches which. At high frequencies the ear uses the ITD of the <em>envelope</em> (onsets, amplitude fluctuations) instead, more coarsely. That is why the project's imaging model reads ITD in the 200 Hz–1.4 kHz band.</p>
+
+<h2 id="ild">Interaural level difference</h2>
+<p>The head casts an acoustic shadow, but only on waves smaller than itself. Below about 500 Hz (\(\lambda\) over 70 cm) sound bends around the head and the ILD is a dB or two; at 4 kHz and above it reaches 10–20 dB for sources at the side. The structural model used in the project (Brown and Duda [BrownDuda1998]) captures this with a one-pole, one-zero filter per ear, whose zero moves with the angle \(\theta_e\) between the source and the ear's axis:</p>
+\[ H(\omega, \theta_e) = \frac{1 + j\alpha(\theta_e)\,\frac{\omega}{2\omega_0}}{1 + j\frac{\omega}{2\omega_0}}, \qquad \omega_0 = \frac{c}{a}, \qquad \alpha(\theta_e) = 1.05 + 0.95\cos\!\left(\frac{180°}{150°}\theta_e\right) \]
+<p>At low frequencies \(H \to 1\) for every angle. At high frequencies \(|H| \to \alpha\): 2 (+6 dB) for the ear facing the source, falling to 0.1 (−20 dB) at 150° from the ear axis, where the shadow is deepest. (Just behind that point a real sphere shows a small "bright spot", where waves creeping around both sides meet; the model's \(\alpha\) rises again past 150° to imitate it.) The lab at the top draws the resulting ILD and lets you hear the two cues separately: on headphones, "time only" and "level only" both move the sound, but differently, and "both" is the most convincing.</p>
+<div class="idea"><b>Key idea.</b> Low frequencies are located by timing (ITD, below ~1.5 kHz), high frequencies by level (ILD, above ~1.5 kHz). Where they disagree, the low-frequency time cue usually wins.</div>
+
+<h2 id="cone">The cone of confusion</h2>
+<p>For a spherical head, every direction on a cone around the ear axis gives the same ITD and ILD: a source 30° to the front-left and one 30° to the back-left (150°) are indistinguishable by these cues. This is the <strong>cone of confusion</strong>. Two things resolve it:</p>
+<ul>
+<li><strong>Spectral cues.</strong> The folds of the pinna reflect sound into the ear canal with delays of a fraction of a millisecond, which depend on the direction. The reflections interfere with the direct sound and carve notches into the spectrum between about 5 and 12 kHz, whose frequencies shift with elevation. The brain learns its own ears' notch patterns. Front–back is also helped by the pinna shadowing sound from behind.</li>
+<li><strong>Head movements.</strong> Turn your head 10° to the left: a source in front moves right in the ITD, a source behind moves left. A few degrees of motion settle the question, which is why head tracking matters in binaural rendering.</li>
+</ul>
+
+<h2 id="hrtf">Head-related transfer functions</h2>
+<p>All of these effects together, from a direction to each eardrum, form the <strong>head-related transfer function</strong> (HRTF) for that direction, or in the time domain the head-related impulse response (HRIR). HRTFs are measured with small microphones in the ear canals of a person or of a dummy head (KEMAR, Neumann KU 100) while a loudspeaker visits hundreds or thousands of directions. The AES69 <strong>SOFA</strong> format stores them [AES69]. Convolving a sound with the HRIR pair for a direction and playing it on headphones makes it seem to come from that direction: binaural synthesis (Lecture 18).</p>
+<p>Two practical points. HRTFs are individual: a dummy head's set gives good left–right but weaker elevation and front–back for most listeners. And a raw HRTF set has an overall colour (the ear canal resonance and more) that headphones already partly have; <strong>diffuse-field equalization</strong> divides the set by its average over all directions so that only the direction-dependent part remains [Moller1992]. The project supports both its structural model (<code>binaural.py</code>) and measured sets (<code>hrtf.py</code>, default SADIE II KEMAR, 8802 directions).</p>
+
+<h2 id="dist">Distance</h2>
+<ul>
+<li><strong>Level</strong>: −6 dB per doubling of distance in free field, useful only if the source's own level is known.</li>
+<li><strong>Direct-to-reverberant ratio</strong>: the reverberant level is roughly constant in a room, so the direct part's share falls with distance (critical distance, Lecture 8). The strongest absolute distance cue indoors.</li>
+<li><strong>Spectrum</strong>: air absorbs high frequencies over tens of metres; a dull sound seems far.</li>
+<li><strong>Near field</strong>: within about 1 m the ILD grows at low frequencies too, because the ears are at noticeably different distances. Headrest speakers are in this region, so they sound "inside" or right at the head.</li>
+</ul>
+
+<h2 id="prec">The precedence effect</h2>
+<p>In a room, every sound arrives once directly and then dozens of times as reflections from other directions within a few tens of milliseconds. We do not hear a confusion of directions: we hear one source, at the direction of the <strong>first</strong> arrival. That is the <strong>precedence effect</strong> (law of the first wavefront) [Litovsky1999], [Haas1951]:</p>
+<ul>
+<li><strong>Delays under about 1 ms</strong>: the two arrivals fuse and the image lies between them (summing localization; the basis of time panning).</li>
+<li><strong>About 1 ms to 5–30 ms</strong> (depending on the sound: shorter for clicks, longer for speech and music): one fused image at the first arrival; the later sound adds loudness and colour but not direction, even when it is up to about 10 dB louder (Haas).</li>
+<li><strong>Beyond the echo threshold</strong>: the later sound is heard as a separate echo.</li>
+</ul>
+<p>In a car every speaker's reflections arrive within a few milliseconds, so the precedence effect works hard: the nearest speaker of a pair wins the image unless corrected.</p>
+
+<h2 id="phantom">Phantom images</h2>
+<p>Two speakers playing the same signal produce a single <strong>phantom image</strong> between them. Where it sits depends on their level and time differences:</p>
+<ul>
+<li><strong>Amplitude panning.</strong> For a listener on the centre line of a pair at ±\(\theta_0\), the classical <strong>tangent law</strong> (derived in "Going deeper") predicts the image angle \(\theta\) from the gains \(g_L, g_R\):
+\[ \frac{\tan\theta}{\tan\theta_0} = \frac{g_L - g_R}{g_L + g_R} \]</li>
+<li><strong>Time panning.</strong> Delaying one speaker by a fraction of a millisecond moves the image towards the other; about 1–1.5 ms moves it fully (summing localization giving way to precedence).</li>
+<li><strong>Trading.</strong> Time and level differences can be traded against each other. The project uses the published listening data of Wittek and Theile for a ±30° pair [WittekTheile2002]: the image moves 25 / 50 / 75 / 100% of the way to one speaker for 3 / 6.5 / 11 / 18 dB of level difference or 0.23 / 0.48 / 0.81 / 1.5 ms of time difference (<code>PHANTOM_SHIFT</code>).</li>
+</ul>
+<div class="lab" id="pl">
+  <h4>Lab: panning law against listening data</h4>
+  <svg id="plSvg" role="img" aria-label="Image shift versus level difference: tangent law and published data"></svg>
+  <p>The tangent law, a model from wave physics at low frequencies, moves the image less than listeners actually report for broadband sound. Engineering practice uses measured curves such as Wittek and Theile's (dots).</p>
+</div>
+
+<h2 id="car">Imaging in a car</h2>
+<p>A home stereo listener sits on the centre line. Nobody in a car does. From the driver's head the left dash midrange is 0.72 m away and the right one 1.16 m: the right speaker arrives 1.26 ms later and 4.1 dB quieter. Both differences push a centred singer towards the left: the time difference alone is enough for almost a full shift, and the image collapses into the left speaker. The passenger hears the mirror image. Remedies:</p>
+<ol class="steps">
+<li><strong>Per-seat presets.</strong> Delay the near speaker and turn it down so that, for one seat, the two arrive together and equally loud. This centres the image perfectly for that seat and makes it worse for the other seats (the passenger's image moves further right). The project's "driver" preset does this from the calibration measurements; a tuner may refine it by ear with small offsets.</li>
+<li><strong>A centre speaker</strong> fed by an upmixer (Lecture 17): the centred part of the music is played by a real source in the middle of the dash, so no seat depends on a phantom image for it.</li>
+<li><strong>A compromise preset</strong> ("front"): delays that leave both front seats with a moderate, symmetrical shift.</li>
+</ol>
+<div class="lab" id="ci">
+  <h4>Lab: where does the centre voice appear?</h4>
+  <svg id="ciSvg" role="img" aria-label="Top view of the front of the cabin with the two speakers, the listener and the predicted image position"></svg>
+  <div class="controls">
+    <label>Seat <select id="cis"><option value="driver">Driver</option><option value="passenger">Passenger</option><option value="rearLeft">Rear left</option></select></label>
+    <label>Delay on the left speaker <output for="cid"></output><input id="cid" type="range" min="0" max="2" step="0.02" value="0" data-unit=" ms"></label>
+    <label>Left speaker level <output for="cil"></output><input id="cil" type="range" min="-8" max="0" step="0.5" value="0" data-unit=" dB"></label>
+  </div>
+  <div class="readout" id="ciRead"></div>
+  <p>A rule-of-thumb model: the time difference is converted to an equivalent level difference with the trading curve above, added to the level difference, and mapped back to an image shift. For the driver, a delay of 1.26 ms and −4 dB on the left speaker centre the image; then switch to the passenger and see the price.</p>
+</div>
+
+<h2 id="model">The project's imaging model</h2>
+<p>The lab's shortcut ignores the head and the cabin. The project's own predictor (<code>imaging.py</code>) works on the ear signals a listener in the seat would receive (cabin model plus head model or measured HRTF, the same responses as the headphone renderer of Lecture 18):</p>
+<ul>
+<li>Only the early window counts: 0.5 ms before to 1.5 ms after the first arrival of each speaker group (precedence). Later groups are aligned to the earliest one and weighted down by the level equivalent of their lag (the trading curve).</li>
+<li>ITD from 200 Hz to 1.4 kHz by generalized cross-correlation of the two ears; ILD per third octave from 1.6 to 8 kHz.</li>
+<li>Each cue is converted to an azimuth using the same head's free-field cues as the reference, and combined with 60% weight on the ITD (low-frequency time dominates when cues conflict [WightmanKistler1992]).</li>
+<li>Disagreement between the cues gives the <strong>image spread</strong>; the interaural cross-correlation coefficient of the early sound (IACC, 200 Hz–4 kHz) tells compact images (high IACC) from wide ones.</li>
+</ul>
+<p>It is validated against the Wittek–Theile data (the "image-model" check of the scorecard) and, in the app, against a person's own ears: the "where is the voice?" test plays the seat's binaural rendering on headphones and asks the listener to point.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>binaural.py</code>: <code>HeadModel</code>: Woodworth delays, Brown–Duda head shadow, pinna echoes, diffuse-field EQ; <code>HEAD_RADIUS_M = 0.0875</code>.</li>
+<li><code>hrtf.py</code>: SOFA sets (SADIE II KEMAR), nearest-direction lookup, head-centre referencing, diffuse-field EQ.</li>
+<li><code>imaging.py</code>: <code>PHANTOM_SHIFT</code>, <code>equivalent_level_db()</code>, <code>precedence_sum()</code>, ITD/ILD/IACC and the combined image.</li>
+<li><code>listening.py</code>: the "where is the voice?" listening test.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Woodworth's formula</h3>
+<p>For a distant source at azimuth \(\theta\), the wavefront is plane. To the near ear the path is shorter than to the head centre by \(a\sin\theta\). To the far ear the wave travels to the tangent point (as far as the centre's projection) and then along the arc of angle \(\theta\): \(a\theta\) longer. The difference is \(a(\theta + \sin\theta)\). (The project's code measures each ear's delay from the head centre separately, \(-\frac{a}{c}\cos\theta_e\) on the lit side and \(\frac{a}{c}(\theta_e - \pi/2)\) in the shadow, which gives the same total.) At low frequencies the true ITD of a sphere is about 1.5 times larger than Woodworth's high-frequency value, \(\approx 3\frac{a}{c}\sin\theta\) (Kuhn).</p>
+<h3>The tangent law</h3>
+<p>At low frequencies, with the head small compared with the wavelength, two speakers at ±\(\theta_0\) with gains \(g_L, g_R\) create at the head a pressure and a particle velocity. The direction of the velocity vector (Makita's theory) is the perceived direction. Each speaker contributes velocity \(g\,\hat{\mathbf u}\), so \(\tan\theta = \frac{(g_L - g_R)\sin\theta_0}{(g_L + g_R)\cos\theta_0}\), the tangent law. It assumes a listener on the centre line facing forward; the "sine law" is the version for a head that is free to rotate. Neither accounts for the high-frequency ILD that real listeners also use, which is why measured curves shift faster.</p>
+<h3>Interaural cross-correlation</h3>
+<p>\(\text{IACC} = \max_{|\tau| \le 1\,\text{ms}} \frac{\left|\int p_L(t)\,p_R(t+\tau)\,dt\right|}{\sqrt{\int p_L^2\,dt\int p_R^2\,dt}}\). A single source in free field gives IACC near 1 (the ear signals are copies with a delay); a diffuse field gives values near 0 above a few hundred hertz. Concert-hall acoustics links low early IACC to apparent source width and late lateral energy to envelopment [ISO3382].</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>Compute the ITD for a source at 30° and at 60° (a = 8.75 cm).
+<details><summary>Answer</summary>30°: (0.0875/343)(0.524 + 0.5) = 0.261 ms. 60°: (0.0875/343)(1.047 + 0.866) = 0.488 ms.</details></li>
+<li>Above what frequency is a 0.5 ms ITD ambiguous in phase?
+<details><summary>Answer</summary>When it exceeds half a period: 1/(2 × 0.5 ms) = 1 kHz.</details></li>
+<li>With the Brown–Duda model, what is the high-frequency level at the ear facing a source at 90° and at the far ear?
+<details><summary>Answer</summary>Near ear: θ_e = 0, α = 1.05 + 0.95 = 2 → +6 dB. Far ear: θ_e = 180°, α = 1.05 + 0.95 cos(216°) = 1.05 − 0.77 = 0.28 → −11 dB. ILD about 17 dB (the deepest shadow, −20 dB, is at θ_e = 150°).</details></li>
+<li>The passenger sits at y = +0.37 m. With the driver preset (left speaker delayed 1.26 ms and −4.1 dB), roughly how far does the passenger's image move?
+<details><summary>Answer</summary>For the passenger the right speaker was already 1.26 ms earlier and 4.1 dB louder; the preset adds 1.26 ms and 4.1 dB more in the same direction: 2.5 ms and 8.2 dB. The image sits fully in the right speaker (try it in the lab).</details></li>
+<li><em>(Harder.)</em> Using the tangent law for a ±30° pair, what level difference puts the image at 15°? Compare with the Wittek–Theile curve.
+<details><summary>Answer</summary>tan 15°/tan 30° = 0.464 = (r−1)/(r+1) → r = 2.73 → 8.7 dB. Wittek–Theile: 50% shift at 6.5 dB. The tangent law needs about 2 dB more.</details></li>
+<li><em>(Harder.)</em> Why is a centre speaker better than per-seat delays for a car with four occupants?
+<details><summary>Answer</summary>Delays can satisfy only one listening position: the path differences differ in sign between left and right seats. A real source in the centre gives every listener a direct sound from the middle; its image does not depend on summing localization. Its remaining limitation is that it is nearer the front seats than the rear ones, so the rear image still drifts slightly forward, and its own reflections must not be too strong (windscreen).</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Azimuth: ITD (max 0.66 ms, below ~1.5 kHz) and ILD (head shadow, above ~1.5 kHz). Elevation and front–back: pinna spectral cues and head movements. Distance: level, direct-to-reverberant ratio, spectrum, near-field ILD.</li>
+<li>HRTFs collect all cues per direction; SOFA stores them; diffuse-field EQ removes their average colour.</li>
+<li>The precedence effect: the first arrival wins the direction; under ~1 ms arrivals fuse.</li>
+<li>Phantom images follow level and time differences; trading curves (Wittek–Theile) predict them better than the tangent law.</li>
+<li>In a car every seat is off-centre: per-seat presets centre one seat, a centre speaker fixes all of them.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>J. Blauert, <em>Spatial Hearing</em>, rev. ed., MIT Press, 1997 [Blauert1997]: the reference work.</li>
+<li>C. P. Brown, R. O. Duda, "A structural model for binaural sound synthesis," <em>IEEE Trans. Speech Audio Process.</em> 6(5):476–488, 1998 [BrownDuda1998].</li>
+<li>R. Y. Litovsky et al., "The precedence effect," <em>J. Acoust. Soc. Am.</em> 106(4):1633–1654, 1999 [Litovsky1999].</li>
+<li>H. Wittek, G. Theile, "The recording angle based on localisation curves," 112th AES Convention, 2002 [WittekTheile2002].</li>
+<li>V. Pulkki, M. Karjalainen, <em>Communication Acoustics</em>, Wiley, 2015: spatial hearing and panning.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const a = 0.0875, c = 343, w0 = c / a;
+  const earAngle = (az, sign) => Math.acos(Math.max(-1, Math.min(1, sign * Math.sin(az))));     // angle source-to-ear-axis
+  const alpha = th => 1.05 + 0.95 * Math.cos(th / (150 * Math.PI / 180) * Math.PI);
+  const tau = th => th < Math.PI / 2 ? -a / c * Math.cos(th) : a / c * (th - Math.PI / 2);
+  const shadowDb = (f, th) => { const w = 2 * Math.PI * f, al = alpha(th); return 10 * Math.log10((1 + (al * w / (2 * w0)) ** 2) / (1 + (w / (2 * w0)) ** 2)); };
+  function hero() {
+    const az = C.val("haz") * Math.PI / 180, thL = earAngle(az, -1), thR = earAngle(az, 1), itd = tau(thR) - tau(thL);
+    const svg = document.getElementById("hdSvg"), W = Math.max(svg.clientWidth, 240), H = 150; svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = H + "px"; svg.replaceChildren();
+    const cx = W / 2, cy = 85, R = 34;
+    C.el("circle", { cx, cy, r: R, fill: "#0d1a40", stroke: "#e9edf9", "stroke-width": 2 }, svg);
+    C.el("path", { d: `M${cx - 7},${cy - R + 1} L${cx},${cy - R - 9} L${cx + 7},${cy - R + 1}`, fill: "#0d1a40", stroke: "#e9edf9", "stroke-width": 2 }, svg);
+    C.el("ellipse", { cx: cx - R, cy, rx: 5, ry: 10, fill: C.col.teal }, svg); C.el("ellipse", { cx: cx + R, cy, rx: 5, ry: 10, fill: C.col.blue }, svg);
+    const sx = cx + 70 * Math.sin(az), sy = cy - 70 * Math.cos(az);
+    C.el("line", { x1: cx, y1: cy, x2: sx, y2: sy, stroke: C.col.yellow, "stroke-dasharray": "4 4" }, svg);
+    C.el("circle", { cx: sx, cy: sy, r: 8, fill: C.col.yellow }, svg);
+    C.el("text", { x: cx - R - 10, y: cy + 26, "text-anchor": "end", fill: C.col.teal, "font-size": 12, text: "left" }, svg);
+    C.el("text", { x: cx + R + 10, y: cy + 26, fill: C.col.blue, "font-size": 12, text: "right" }, svg);
+    const f = C.logspace(100, 16000, 200);
+    C.plot(document.getElementById("ildSvg"), [{ x: f, y: f.map(x => shadowDb(x, thR) - shadowDb(x, thL)), color: C.col.yellow, label: "ILD, right minus left" }], { xmin: 100, xmax: 16000, xlog: true, ymin: -25, ymax: 25, xlabel: "frequency (Hz)", ylabel: "dB", h: 190 });
+    document.getElementById("hdRead").innerHTML = `<span><b>${C.fmt(itd * 1e6, 0)} µs</b>ITD (positive: left ear leads)</span><span><b>${C.fmt(shadowDb(8000, thR) - shadowDb(8000, thL), 1)} dB</b>ILD at 8 kHz</span>`;
+  }
+  C.lab("hero", hero);
+  document.getElementById("hplay").addEventListener("click", () => {
+    const fs = 44100, n = Math.round(fs * 1.5), az = C.val("haz") * Math.PI / 180, mode = document.getElementById("hcue").value;
+    const r = C.rng(3), src = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const t = i / fs, ph = t % 0.3; src[i] = ph < 0.18 ? C.gauss(r) * Math.min(1, ph / 0.005, (0.18 - ph) / 0.01) : 0; }
+    const ear = sign => {
+      const th = earAngle(az, sign), out = new Float32Array(n);
+      let x = src;
+      if (mode !== "itd") { const al = alpha(th), K = fs / w0; const b0 = 1 + al * K, b1 = 1 - al * K, a0 = 1 + K, a1 = 1 - K; const y = new Float64Array(n); let x1 = 0, y1 = 0; for (let i = 0; i < n; i++) { y[i] = (b0 * x[i] + b1 * x1 - a1 * y1) / a0; x1 = x[i]; y1 = y[i]; } x = y; }
+      const d = mode === "ild" ? 0 : (tau(th) + a / c) * fs, di = Math.floor(d), fr = d - di;
+      for (let i = 0; i < n; i++) { const j = i - di; out[i] = 0.3 * ((j >= 0 ? x[j] : 0) * (1 - fr) + (j - 1 >= 0 ? x[j - 1] : 0) * fr); }
+      return out;
+    };
+    C.play([ear(-1), ear(1)], fs, 0.8);
+  });
+
+  // panning law vs data
+  {
+    const dL = C.linspace(0, 20, 120), tan30 = Math.tan(Math.PI / 6);
+    const tl = dL.map(d => { const g = 10 ** (d / 20); return Math.atan(tan30 * (g - 1) / (g + 1)) * 180 / Math.PI / 30 * 100; });
+    const draw = () => C.plot(document.getElementById("plSvg"), [
+      { x: dL, y: tl, color: C.col.teal, label: "tangent law (±30° pair)" },
+      { x: [0, 3, 6.5, 11, 18], y: [0, 25, 50, 75, 100], color: C.col.yellow, label: "Wittek & Theile (listening data)" },
+      { x: [3, 6.5, 11, 18], y: [25, 50, 75, 100], type: "dots", color: C.col.yellow },
+    ], { xmin: 0, xmax: 20, ymin: 0, ymax: 105, xlabel: "level difference (dB)", ylabel: "image shift (%)", h: 220 });
+    draw(); new ResizeObserver(draw).observe(document.getElementById("pl"));
+  }
+
+  // car imaging
+  const SP = { L: [1.05, -0.55, 0.85], R: [1.05, 0.55, 0.85] }, SEAT = { driver: [0.35, -0.37, 0.80], passenger: [0.35, 0.37, 0.80], rearLeft: [-0.55, -0.38, 0.82] };
+  const TS = [[0, 0, 0], [0.25, 3.0, 0.23e-3], [0.5, 6.5, 0.48e-3], [0.75, 11.0, 0.81e-3], [1, 18.0, 1.5e-3]];
+  const lin = (x, xs, ys) => { if (x >= xs[xs.length - 1]) return ys[ys.length - 1]; for (let i = 0; i < xs.length - 1; i++) if (x <= xs[i + 1]) return ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i]); return ys[0]; };
+  const eqDb = dt => lin(Math.abs(dt), TS.map(r => r[2]), TS.map(r => r[1]));
+  const shift = db => lin(Math.abs(db), TS.map(r => r[1]), TS.map(r => r[0]));
+  C.lab("ci", () => {
+    const s = SEAT[document.getElementById("cis").value], dly = C.val("cid") / 1000, lev = C.val("cil");
+    const rL = Math.hypot(...SP.L.map((v, i) => v - s[i])), rR = Math.hypot(...SP.R.map((v, i) => v - s[i]));
+    const tL = rL / c + dly, tR = rR / c, LL = -20 * Math.log10(rL) + lev, LR = -20 * Math.log10(rR);
+    // positive = towards left
+    const tot = (LL - LR) + Math.sign(tR - tL) * eqDb(tR - tL), frac = Math.sign(tot) * shift(tot);
+    const svg = document.getElementById("ciSvg"), W = Math.max(svg.clientWidth, 260), H = 190; svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = H + "px"; svg.replaceChildren();
+    const X = y => W / 2 + y * Math.min(W / 2.2, 170), Y = x => 20 + (1.15 - x) * 85;
+    C.el("rect", { x: X(-0.76), y: Y(1.15), width: X(0.76) - X(-0.76), height: Y(-0.7) - Y(1.15), rx: 10, fill: "#0d1a40", stroke: "rgba(233,237,249,.4)" }, svg);
+    for (const k of ["L", "R"]) C.el("rect", { x: X(SP[k][1]) - 9, y: Y(SP[k][0]) - 6, width: 18, height: 12, rx: 3, fill: C.col.blue }, svg);
+    for (const [k, p] of Object.entries(SEAT)) C.el("circle", { cx: X(p[1]), cy: Y(p[0]), r: 9, fill: p === s ? C.col.teal : "none", stroke: C.col.teal, "stroke-width": 1.5, opacity: p === s ? 1 : 0.4 }, svg);
+    const ix = X(-frac * 0.55);
+    C.el("line", { x1: X(-0.55), x2: X(0.55), y1: Y(1.05) + 16, y2: Y(1.05) + 16, stroke: "rgba(233,237,249,.3)" }, svg);
+    C.el("circle", { cx: ix, cy: Y(1.05) + 16, r: 7, fill: C.col.yellow }, svg);
+    C.el("text", { x: ix, y: Y(1.05) + 36, "text-anchor": "middle", fill: C.col.yellow, "font-size": 12, text: "voice" }, svg);
+    document.getElementById("ciRead").innerHTML = `<span><b>${C.fmt((tR - tL) * 1000, 2)} ms</b>left arrives earlier by</span><span><b>${C.fmt(LL - LR, 1)} dB</b>left louder by</span><span><b>${C.fmt(Math.abs(frac) * 100, 0)}% ${frac > 0.01 ? "left" : frac < -0.01 ? "right" : ""}</b>image shift from centre</span>`;
+  });
+}
+</script>

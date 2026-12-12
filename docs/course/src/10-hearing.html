@@ -1,0 +1,245 @@
+<!--{"search": "Lecture on psychoacoustics for audio engineers: anatomy of the ear, the range of hearing, loudness in phon and sone, ISO 226 equal-loudness contours and loudness compensation, A- and K-weighting and LUFS, critical bands, Bark and ERB scales, simultaneous and temporal masking, pitch and the missing fundamental, just-noticeable differences in level and frequency, the audibility of peaks and dips, and safe listening levels.", "toc": [["ear", "The ear"], ["range", "Range of hearing"], ["loud", "Loudness"], ["comp", "Loudness compensation"], ["weight", "Weighting and LUFS"], ["bands", "Critical bands"], ["mask", "Masking"], ["pitch", "Pitch"], ["jnd", "What differences we hear"], ["safe", "Listening levels"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["summary", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>How we hear loudness and pitch</h1>
+      <p class="lede">A measurement microphone is linear and flat. The ear is neither: its sensitivity depends on frequency and level, loud sounds hide quiet ones, and the brain fills in notes that are not there. A sound system is tuned for ears, so these facts decide what is worth correcting.</p>
+      <ul>
+        <li>Equal-loudness contours, and why bass vanishes when you turn the volume down</li>
+        <li>Critical bands and masking: why road noise swallows detail</li>
+        <li>The missing fundamental, and how small speakers fake deep bass</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 1, 2, 4.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Equal-loudness contours (ISO 226)</h4>
+      <svg id="elSvg" role="img" aria-label="Equal-loudness contours: sound pressure level needed for equal loudness versus frequency"></svg>
+      <div class="controls">
+        <label>Highlight contour <output for="elp"></output><input id="elp" type="range" min="20" max="90" step="10" value="40" data-unit=" phon"></label>
+      </div>
+      <div class="readout" id="elRead"></div>
+      <p>Each curve joins tones that sound equally loud. The dashed line is the threshold of hearing. The curves crowd together in the bass: there, a small change in level is a big change in loudness.</p>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="ear">The ear</h2>
+<p>The ear has three parts, each one shaping what we hear:</p>
+<ul>
+<li><strong>The outer ear</strong> (pinna and ear canal) collects sound. The pinna's folds add direction-dependent notches above about 5 kHz, which help us tell up from down and front from back (Lecture 11). The ear canal, a tube about 25 mm long closed by the eardrum, resonates near \(c/(4L) \approx 3.4\) kHz and boosts that region by 10–15 dB. That is one reason the ear is most sensitive between 2 and 5 kHz.</li>
+<li><strong>The middle ear</strong> (three small bones, the ossicles) matches the low impedance of air to the high impedance of the fluid in the inner ear. Without it about 99.9% of the energy would reflect at the fluid surface (a 30 dB loss). The eardrum's area is about 17 times that of the oval window, and the bones add a lever ratio of about 1.3, giving a pressure gain of about 22, or 27 dB. Tiny muscles stiffen the chain for loud sounds (the acoustic reflex), slowly and only partly.</li>
+<li><strong>The inner ear</strong> (cochlea) is a coiled, fluid-filled tube about 35 mm long, split along its length by the <strong>basilar membrane</strong>. The membrane is stiff and narrow at the base and floppy and wide at the apex, so each frequency makes it vibrate most at one place: high frequencies near the base, low ones near the apex. The cochlea is therefore a mechanical spectrum analyser, a bank of overlapping band-pass filters. About 3500 inner hair cells turn motion into nerve signals; about 12 000 outer hair cells amplify quiet sounds by up to 40–50 dB and compress loud ones. That active amplifier explains the ear's huge dynamic range, its sharp frequency tuning at low levels, and, when it is damaged by noise or age, why hearing loss also muddles sounds instead of only making them quieter.</li>
+</ul>
+
+<h2 id="range">The range of hearing</h2>
+<ul>
+<li><strong>Frequency</strong>: about 20 Hz to 20 kHz for young adults. The upper limit falls with age (presbycusis): typically 14–16 kHz at 40 and 10–12 kHz at 60. Below 20 Hz, sound is felt more than heard.</li>
+<li><strong>Level</strong>: from the threshold, 0 dB SPL (20 µPa) near 1–4 kHz and even slightly below it at 3–4 kHz, to discomfort near 110–120 dB and pain near 130–140 dB. That is a factor of 10<sup>6</sup>–10<sup>7</sup> in pressure, the reason the decibel exists (Lecture 1).</li>
+<li>At the threshold the eardrum moves less than the diameter of an atom. A quiet car at 100 km/h has 60–70 dB(A) of noise, so the useful range for music is roughly from that floor up to 95–100 dB.</li>
+</ul>
+
+<h2 id="loud">Loudness: phon and sone</h2>
+<p>Sound pressure level is physical; <strong>loudness</strong> is a sensation. Two scales link them:</p>
+<ul>
+<li>The <strong>loudness level</strong> in <strong>phon</strong> of a sound is the level in dB SPL of a 1 kHz tone that sounds equally loud. By definition a 1 kHz tone at 60 dB SPL has 60 phon. The ISO 226 equal-loudness contours (top) show, for each phon value, the level needed at every frequency [ISO226]. At 40 phon, a 50 Hz tone needs 78 dB SPL, 38 dB more than at 1 kHz; at 90 phon it needs 107.5 dB, only 17.5 dB more. The ear's bass sensitivity improves as level rises.</li>
+<li><strong>Loudness</strong> in <strong>sone</strong> measures how loud, on a ratio scale: 1 sone is 40 phon, and every +10 phon doubles the loudness (Stevens' power law, loudness \(\propto p^{0.6}\), i.e. \(\propto I^{0.3}\) [Stevens1957]):</li>
+</ul>
+\[ N_{\text{sone}} = 2^{(L_N - 40)/10} \]
+<p>So "twice as loud" is about +10 dB, not +3 dB or +6 dB, which is why amplifier power must rise tenfold to sound twice as loud. In the bass, where the contours crowd, loudness grows faster: around 30 Hz a 5 dB step can double loudness.</p>
+<div class="idea"><b>Key idea.</b> The ear's frequency response depends on level. A tune that sounds balanced at 80 phon sounds thin in the bass at 50 phon, because the bass loses loudness faster than the midrange as the volume falls.</div>
+
+<h2 id="comp">Loudness compensation</h2>
+<p>Old hi-fi amplifiers had a "loudness" button that boosted the bass at low volume. The project does it properly from ISO 226 (<code>iso226.py</code>). Suppose the tune was voiced at a reference of 80 phon and the listener turns the volume down by \(v\) dB (\(v \le 0\)). The volume control lowers every frequency by \(v\), but to keep the tonal balance, frequency \(f\) should move from the 80-phon contour to the \((80 + v)\)-phon contour. The extra EQ needed is</p>
+\[ \text{comp}(f) = \big[L_p(f, 80 + v) - L_p(f, 80)\big] - v \]
+<p>It is 0 dB at 1 kHz by construction, positive in the bass (and slightly in the top octave), and never more than \(-v\): it can undo the volume cut, never exceed it. The hub realizes it with a short cascade of shelving and peaking filters fitted to the curve, updated as the volume changes.</p>
+<div class="lab" id="lc">
+  <h4>Lab: the loudness compensation curve</h4>
+  <svg id="lcSvg" role="img" aria-label="Loudness compensation EQ versus frequency for the chosen volume"></svg>
+  <div class="controls">
+    <label>Volume <output for="lcv"></output><input id="lcv" type="range" min="-50" max="0" value="-20" data-unit=" dB"></label>
+    <label>Voiced at <output for="lcr"></output><input id="lcr" type="range" min="60" max="90" step="5" value="80" data-unit=" phon"></label>
+  </div>
+  <div class="readout" id="lcRead"></div>
+</div>
+
+<h2 id="weight">Weighting curves and LUFS</h2>
+<p>A sound level meter cannot judge loudness exactly, but a weighting filter gets it roughly right:</p>
+<ul>
+<li><strong>A-weighting</strong> (dB(A)) approximates the inverse of the 40-phon contour: it cuts 30 dB at 50 Hz. It is the standard for noise (car interior noise, occupational exposure), but it underweights bass at the levels of music.</li>
+<li><strong>C-weighting</strong> is nearly flat, for loud sounds.</li>
+<li><strong>K-weighting</strong> (ITU-R BS.1770 [ITU-R-BS1770]) is the broadcast standard for programme loudness: a high shelf of +4 dB above about 2 kHz (the effect of the head on a diffuse field) and a gentle high-pass near 60 Hz (the "revised low-frequency B" curve). Loudness in <strong>LUFS</strong> (loudness units relative to full scale) is the gated mean square of the K-weighted signal, summed over channels. Streaming services normalize songs to about −14 LUFS, so loudness, not peak level, sets what you hear.</li>
+</ul>
+<div class="lab" id="wt">
+  <h4>Lab: A- and K-weighting</h4>
+  <svg id="wtSvg" role="img" aria-label="A-weighting and K-weighting frequency responses"></svg>
+  <p>A-weighting from its standard analogue formula; K-weighting from the BS.1770 biquad coefficients at 48 kHz, the same ones in <code>loudness.py</code>. The dashed line is the inverse of the 40-phon contour, normalized at 1 kHz, which A-weighting imitates.</p>
+</div>
+<p>The project uses K-weighting at the listener's two ears to <strong>level-match</strong> tunes before comparing them (Lecture 19): louder almost always sounds "better", so comparisons at unequal loudness are worthless.</p>
+
+<h2 id="bands">Critical bands</h2>
+<p>Because the cochlea is a filter bank, the ear analyses sound in overlapping bands. Sounds within one band interact strongly (they mask each other, their loudness combines differently, they beat), and sounds in different bands are processed largely independently. The width of these <strong>critical bands</strong> is about 100 Hz below 500 Hz and roughly 15–20% of the centre frequency above. Two scales measure it:</p>
+\[ \text{ERB}(f) = 24.7\left(\frac{4.37 f}{1000} + 1\right)\ \text{Hz}, \qquad z_{\text{Bark}}(f) = 13\arctan(0.00076 f) + 3.5\arctan\!\left[\left(\frac{f}{7500}\right)^2\right] \]
+<p>The equivalent rectangular bandwidth (ERB, Glasberg and Moore [Glasberg1990]) is 133 Hz at 1 kHz (about 1/5 octave) and 35 Hz at 100 Hz (about 1/2 octave). The Bark scale (Zwicker) divides hearing into 24 bands. This is the physiological reason for fractional-octave smoothing and for 1/3-octave analysis: at mid and high frequencies the ear itself cannot resolve finer detail in a steady sound. (At low frequencies the project smooths more finely than the ear's resolution, 1/12 octave, for a different reason: cabin modes are stable, strong peaks worth correcting precisely, Lecture 13.)</p>
+
+<h2 id="mask">Masking</h2>
+<p>A loud sound makes quieter sounds near it in frequency inaudible: <strong>simultaneous masking</strong>. The masked threshold is highest in the masker's own critical band and falls off on both sides, steeply below (about 25 dB per Bark) and more gently above (10 dB per Bark or less at high levels): <strong>upward spread of masking</strong>. Low-frequency noise therefore hides higher sounds, never the reverse. Masking also extends in time: a loud sound hides sounds up to 100–200 ms after it (forward masking) and, surprisingly, 5–20 ms before it (backward masking).</p>
+<div class="lab" id="mk">
+  <h4>Lab: can you hear the tone over the noise?</h4>
+  <svg id="mkSvg" role="img" aria-label="Threshold in quiet, masked threshold of a noise band, and a probe tone"></svg>
+  <div class="controls">
+    <label>Noise band at <output for="mkf"></output><input id="mkf" type="range" min="100" max="4000" step="10" value="250" data-unit=" Hz"></label>
+    <label>Noise level <output for="mkl"></output><input id="mkl" type="range" min="20" max="90" value="70" data-unit=" dB SPL"></label>
+    <label>Tone at <output for="mtf"></output><input id="mtf" type="range" min="50" max="10000" step="10" value="1000" data-unit=" Hz"></label>
+    <label>Tone level <output for="mtl"></output><input id="mtl" type="range" min="0" max="90" value="35" data-unit=" dB SPL"></label>
+  </div>
+  <div class="readout" id="mkRead"></div>
+  <p>A simplified model: the threshold in quiet (Terhardt's formula), plus a narrow noise band whose masking spreads with Schroeder's spreading function on the Bark scale, 5 dB below the noise level at its centre [Schroeder1979], [Zwicker2007]. On the Bark scale the masking falls about 25 dB per Bark below the noise and about 10 dB per Bark above it. (On this log-frequency axis the low side looks wide, because below 500 Hz one Bark is a constant ~100 Hz.) Put the noise at 1 kHz, 70 dB, and compare a tone at 700 Hz with one at 1.4 kHz: the threshold above the noise is about 16 dB higher.</p>
+</div>
+<p>What this means in a car: road and wind noise, strongest below 500 Hz, mask the bass and lower midrange of the music, and quiet passages vanish. Responses include noise-dependent volume and EQ (raising what is masked), active road-noise cancellation (Lecture 22), and putting alerts in the 400–4000 Hz band where hearing is sensitive and road noise masks least (<code>alerts.py</code>). Perceptual audio codecs (MP3, AAC, Dolby Digital) use the same masking models to discard what cannot be heard.</p>
+
+<h2 id="pitch">Pitch and the missing fundamental</h2>
+<p><strong>Pitch</strong> is the sensation of how high a sound is. For a pure tone it follows frequency; for a musical note, a harmonic series \(f_0, 2f_0, 3f_0, \dots\), it follows the fundamental \(f_0\). Remarkably, the pitch stays at \(f_0\) even when \(f_0\) itself is removed: the brain infers it from the spacing of the harmonics and from the waveform repeating every \(1/f_0\) seconds. This is the <strong>missing fundamental</strong> (or residue pitch). A telephone passes nothing below 300 Hz, yet a male voice at 120 Hz keeps its pitch.</p>
+<div class="lab" id="mf">
+  <h4>Lab: hear the missing fundamental</h4>
+  <svg id="mfSvg" role="img" aria-label="Spectrum of the chosen sound: harmonic lines"></svg>
+  <div class="controls">
+    <button id="mf1" type="button">Full note: 55 Hz + harmonics</button>
+    <button id="mf2" type="button">Harmonics only (no 55 Hz)</button>
+    <button id="mf3" type="button">55 Hz alone</button>
+    <button id="mf0" type="button">Stop</button>
+  </div>
+  <p>Use headphones or decent speakers; laptop speakers cannot play 55 Hz at all, which is the point. The "harmonics only" note has the same pitch as the full note (an A, 55 Hz), only a thinner timbre. The project's virtual bass (<code>bassext.py</code>, Lecture 16) uses this: below a small speaker's limit it creates the 2nd, 3rd and 4th harmonics of the bass (weights 1, 0.6, 0.35) and plays those instead.</p>
+</div>
+
+<h2 id="jnd">What differences we can hear</h2>
+<ul>
+<li><strong>Level</strong>: the just-noticeable difference for broadband sound is about 0.5–1 dB. EQ residuals under 1 dB are not worth chasing, which is where the project's EQ fitter stops (<code>FitLimits</code>, stop at 1 dB).</li>
+<li><strong>Frequency</strong>: about 0.2–0.5% for tones at mid frequencies (2–5 Hz at 1 kHz), much finer than a critical band. Pitch discrimination and spectral resolution are different things.</li>
+<li><strong>Resonances</strong>: broad peaks (low Q) are audible at smaller heights than narrow ones; a +1 dB peak an octave wide is audible, while a narrow +3 dB peak at Q = 10 may not be [Toole1988]. Peaks are much more audible than dips of the same size, because a dip is filled in by reflections and by neighbouring frequencies and contains less energy. This is the reason EQ is <strong>cut-biased</strong>: cut the peaks, mostly leave the dips (the project limits boosts to 3 dB and cuts to 12 dB).</li>
+<li><strong>Time</strong>: the ear integrates loudness over about 100–200 ms, but resolves gaps of 2–3 ms. Group delay in the midrange becomes audible around 1–2 ms (Lecture 6).</li>
+</ul>
+
+<h2 id="safe">Listening levels and hearing safety</h2>
+<p>Hearing damage depends on level and time. A common guideline is 85 dB(A) for 8 hours, with every +3 dB halving the safe time: 88 dB(A) for 4 hours, 94 dB(A) for 1 hour, 100 dB(A) for 15 minutes. People drive with music at 75–85 dB(A) and noise underneath; turning up the music to beat road noise raises exposure. A quieter cabin (active noise control) is also a hearing-health feature: it lets people listen at lower levels.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>iso226.py</code>: ISO 226:2003 equation and table, <code>compensation_db()</code>, <code>design()</code> (the biquad cascade).</li>
+<li><code>loudness.py</code>: BS.1770 K-weighting, <code>seat_loudness()</code> at both ears, <code>match_offsets()</code> (matching by turning louder tunes down).</li>
+<li><code>engine/bassext.py</code>: virtual bass from the missing fundamental.</li>
+<li><code>engine/alerts.py</code>: alerts in 400–4000 Hz, music ducked by 20 dB.</li>
+<li><code>eqfit.py</code>: cut-biased limits (boost ≤ 3 dB, cut ≤ 12 dB, stop at 1 dB residual).</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>The ISO 226 equation</h3>
+<p>For loudness level \(L_N\) (phon) and frequency \(f\) with tabulated \(\alpha_f\), \(L_U\), \(T_f\):</p>
+\[ A_f = 4.47\times10^{-3}\left(10^{0.025L_N} - 1.15\right) + \left[0.4\times10^{\left(\frac{T_f + L_U}{10} - 9\right)}\right]^{\alpha_f}, \qquad L_p = \frac{10}{\alpha_f}\log_{10}A_f - L_U + 94 \]
+<p>It is a loudness function of the form \(N \propto (p^{2\alpha} - p_{\text{th}}^{2\alpha})\), a power law with a threshold, passed through the ear's transfer function \(L_U\). The exponent \(\alpha_f\) is larger in the bass (0.53 at 20 Hz versus 0.25 at 1 kHz), which is exactly why the contours crowd there: loudness grows faster with level.</p>
+<h3>Why loudness doubles per 10 dB</h3>
+<p>With \(N \propto I^{0.3}\), doubling \(N\) needs \(I\) multiplied by \(2^{1/0.3} = 10.08\): +10 dB. Two uncorrelated sounds in different critical bands add their loudness (sones); in the same critical band they add their intensity first. Two equally loud tones far apart in frequency sound about twice as loud as one, but two in the same band only about +3 dB louder, i.e. 1.23 times.</p>
+<h3>Binaural loudness</h3>
+<p>A sound heard with both ears is louder than with one, by about 3–6 dB in equivalent level depending on the model. The project sums the K-weighted power of both ears, a +3 dB binaural summation, as a simple, consistent rule for comparisons.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>Music plays at 80 phon. It is turned down 30 dB. Use the contours to estimate how much quieter 50 Hz becomes relative to 1 kHz.
+<details><summary>Answer</summary>At 80 phon, 50 Hz needs 101.7 dB; at 50 phon, 84.0 dB: the contour falls only 17.7 dB while the volume fell 30 dB. A plain 30 dB cut therefore leaves 50 Hz 12.3 dB short of the loudness it needs, and the compensation at 50 Hz is +12.2 dB (the small difference is interpolation between table points).</details></li>
+<li>How many sones is a 1 kHz tone at 70 dB SPL? How much power does a 100 W amplifier need to sound "twice as loud"?
+<details><summary>Answer</summary>2^((70−40)/10) = 8 sone. Twice as loud is +10 dB: 1000 W.</details></li>
+<li>What is the ERB at 250 Hz and at 4 kHz, in hertz and in octaves?
+<details><summary>Answer</summary>250 Hz: 24.7(1.0925+1) = 51.7 Hz ≈ 0.30 octave. 4 kHz: 24.7(17.48+1) = 456 Hz ≈ 0.16 octave.</details></li>
+<li>Road noise peaks around 200 Hz at 70 dB SPL. Which is more likely masked: a 100 Hz bass note at 50 dB or a 1 kHz detail at 50 dB?
+<details><summary>Answer</summary>Hard to say by level alone, but masking spreads upward, so the 1 kHz detail is more exposed to the noise's upper skirt; the 100 Hz note lies on the steep lower skirt. In practice the bass note is also near the threshold in quiet. The lab shows the upward-spread asymmetry.</details></li>
+<li><em>(Harder.)</em> From the compensation formula, show that comp(1 kHz) = 0 for every volume, and explain why the cap at −v exists.
+<details><summary>Answer</summary>At 1 kHz the phon value equals the SPL by definition, so L_p(1k, 80+v) − L_p(1k, 80) = v and comp = 0. The cap: at frequencies where the contour is flat or even falls faster than the volume (beyond the defined range, where values are held), the formula could ask for more than −v. Boosting by more than the volume was cut would make that frequency louder than before turning down, so it is clipped.</details></li>
+<li><em>(Harder.)</em> Estimate the pressure gain of the middle ear and the resulting improvement in transmission compared with sound hitting the cochlear fluid directly.
+<details><summary>Answer</summary>Area ratio ~17 × lever 1.3 ≈ 22 → +27 dB in pressure. Air (ρc ≈ 415) to fluid (≈ 1.5 × 10⁶ Rayl) transmits 4Z₁Z₂/(Z₁+Z₂)² ≈ 0.0011 of the energy, −29.5 dB. The middle ear recovers most of that loss.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>The ear: canal resonance near 3 kHz, middle-ear impedance matching (~27 dB), a cochlear filter bank with active amplification.</li>
+<li>Loudness level (phon) and loudness (sone): +10 dB doubles loudness. Equal-loudness contours crowd in the bass, so tonal balance changes with volume; ISO 226 compensation corrects it.</li>
+<li>A-weighting for noise, K-weighting/LUFS for programme loudness and fair comparisons.</li>
+<li>Critical bands (ERB, Bark) set the ear's resolution; masking spreads upward and in time. Road noise masks bass and low mids.</li>
+<li>The missing fundamental lets small speakers suggest deep bass. Level JND ~0.5–1 dB; peaks are more audible than dips, so EQ is cut-biased.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>B. C. J. Moore, <em>An Introduction to the Psychology of Hearing</em>, 6th ed., Brill, 2013 [Moore2013]: the standard text.</li>
+<li>H. Fastl, E. Zwicker, <em>Psychoacoustics: Facts and Models</em>, 3rd ed., Springer, 2007 [Zwicker2007]: masking, critical bands, loudness models.</li>
+<li>ISO 226:2003, <em>Normal equal-loudness-level contours</em> [ISO226]; ITU-R BS.1770-4 [ITU-R-BS1770].</li>
+<li>B. R. Glasberg, B. C. J. Moore, "Derivation of auditory filter shapes from notched-noise data," <em>Hearing Research</em> 47:103–138, 1990 [Glasberg1990].</li>
+<li>F. E. Toole, S. E. Olive, "The modification of timbre by resonances," <em>J. Audio Eng. Soc.</em> 36(3):122–142, 1988 [Toole1988].</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const T1 = [[20, 0.532, -31.6, 78.5], [25, 0.506, -27.2, 68.7], [31.5, 0.480, -23.0, 59.5], [40, 0.455, -19.1, 51.1], [50, 0.432, -15.9, 44.0], [63, 0.409, -13.0, 37.5], [80, 0.387, -10.3, 31.5], [100, 0.367, -8.1, 26.5], [125, 0.349, -6.2, 22.1], [160, 0.330, -4.5, 17.9], [200, 0.315, -3.1, 14.4], [250, 0.301, -2.0, 11.4], [315, 0.288, -1.1, 8.6], [400, 0.276, -0.4, 6.2], [500, 0.267, 0.0, 4.4], [630, 0.259, 0.3, 3.0], [800, 0.253, 0.5, 2.2], [1000, 0.250, 0.0, 2.4], [1250, 0.246, -2.7, 3.5], [1600, 0.244, -4.1, 1.7], [2000, 0.243, -1.0, -1.3], [2500, 0.243, 1.7, -4.2], [3150, 0.243, 2.5, -6.0], [4000, 0.242, 1.2, -5.4], [5000, 0.242, -2.1, -1.5], [6300, 0.245, -7.1, 6.0], [8000, 0.254, -11.2, 12.6], [10000, 0.271, -10.7, 13.9], [12500, 0.301, -3.1, 12.3]];
+  const F = T1.map(r => r[0]);
+  const splTab = phon => T1.map(([f, af, lu, tf]) => { const ln = Math.min(Math.max(phon, 20), f <= 4000 ? 90 : 80); const a = 4.47e-3 * (10 ** (0.025 * ln) - 1.15) + (0.4 * 10 ** ((tf + lu) / 10 - 9)) ** af; return 10 / af * Math.log10(a) - lu + 94; });
+  const interp = (tab, f) => { const lf = Math.log10(Math.min(Math.max(f, 20), 12500)); for (let i = 0; i < F.length - 1; i++) { const a = Math.log10(F[i]), b = Math.log10(F[i + 1]); if (lf <= b) return tab[i] + (tab[i + 1] - tab[i]) * (lf - a) / (b - a); } return tab[tab.length - 1]; };
+  const thr = T1.map(r => r[3]);
+  C.lab("hero", () => {
+    const hl = C.val("elp"), ser = [];
+    for (let p = 20; p <= 90; p += 10) ser.push({ x: F, y: splTab(p), color: p === hl ? C.col.yellow : "rgba(127,140,255,.55)", width: p === hl ? 3 : 1.3, label: p === hl ? `${p} phon` : undefined });
+    ser.push({ x: F, y: thr, color: "rgba(233,237,249,.6)", dash: "5 4", width: 1.4, label: "threshold" });
+    C.plot(document.getElementById("elSvg"), ser, { xmin: 20, xmax: 12500, xlog: true, ymin: -10, ymax: 130, xlabel: "frequency (Hz)", ylabel: "dB SPL", h: 270, xticks: [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000] });
+    const t = splTab(hl);
+    document.getElementById("elRead").innerHTML = `<span><b>${C.fmt(interp(t, 50), 0)} dB</b>needed at 50 Hz</span><span><b>${C.fmt(Math.min(...t), 0)} dB</b>minimum (near ${C.fmtHz(F[t.indexOf(Math.min(...t))])} Hz)</span><span><b>${C.fmt(2 ** ((hl - 40) / 10), 2)} sone</b>loudness</span>`;
+  });
+  C.lab("lc", () => {
+    const v = C.val("lcv"), ref = C.val("lcr"), f = C.logspace(20, 16000, 300), a = splTab(ref + v), b = splTab(ref);
+    const comp = f.map(x => Math.min(Math.max(interp(a, x) - interp(b, x) - v, v === 0 ? 0 : -60), -v));
+    C.plot(document.getElementById("lcSvg"), [{ x: f, y: comp, color: C.col.yellow, label: "extra EQ at this volume" }], { xmin: 20, xmax: 16000, xlog: true, ymin: -5, ymax: Math.max(20, -v + 2), xlabel: "frequency (Hz)", ylabel: "dB", h: 220 });
+    const at = x => comp[f.findIndex(q => q >= x)];
+    document.getElementById("lcRead").innerHTML = `<span><b>+${C.fmt(at(40), 1)} dB</b>at 40 Hz</span><span><b>+${C.fmt(at(100), 1)} dB</b>at 100 Hz</span><span><b>${C.fmt(ref + v, 0)} phon</b>listening level</span>`;
+  });
+  // weighting curves
+  {
+    const f = C.logspace(10, 20000, 400);
+    const Aw = x => { const f2 = x * x, r = (12194 ** 2 * f2 * f2) / ((f2 + 20.6 ** 2) * Math.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2)); return 20 * Math.log10(r) + 2.0; };
+    const K1 = [[1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585]], K2 = [[1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621]];
+    const K = x => C.db(C.cx.abs(C.freqz(K1[0], K1[1], x, 48000)) * C.cx.abs(C.freqz(K2[0], K2[1], x, 48000)));
+    const k1k = K(1000), t40 = splTab(40), inv40 = x => -(interp(t40, x) - 40);
+    const draw = () => C.plot(document.getElementById("wtSvg"), [
+      { x: f, y: f.map(Aw), color: C.col.teal, label: "A-weighting" },
+      { x: f, y: f.map(x => K(x) - k1k), color: C.col.yellow, label: "K-weighting (BS.1770)" },
+      { x: f.filter(x => x >= 20 && x <= 12500), y: f.filter(x => x >= 20 && x <= 12500).map(inv40), color: "rgba(233,237,249,.6)", dash: "5 4", label: "inverse 40-phon contour" },
+    ], { xmin: 10, xmax: 20000, xlog: true, ymin: -50, ymax: 10, xlabel: "frequency (Hz)", ylabel: "dB re 1 kHz", h: 230 });
+    draw(); new ResizeObserver(draw).observe(document.getElementById("wt"));
+  }
+  // masking
+  const bark = f => 13 * Math.atan(0.00076 * f) + 3.5 * Math.atan((f / 7500) ** 2);
+  const quiet = f => { const k = f / 1000; return 3.64 * k ** -0.8 - 6.5 * Math.exp(-0.6 * (k - 3.3) ** 2) + 1e-3 * k ** 4; };
+  const SF = dz => 15.81 + 7.5 * (dz + 0.474) - 17.5 * Math.sqrt(1 + (dz + 0.474) ** 2);
+  C.lab("mk", () => {
+    const fm = C.val("mkf"), Lm = C.val("mkl"), ft = C.val("mtf"), Lt = C.val("mtl"), f = C.logspace(30, 16000, 400);
+    const masked = x => 10 * Math.log10(10 ** (quiet(x) / 10) + 10 ** ((Lm - 5 + SF(bark(x) - bark(fm))) / 10));
+    C.plot(document.getElementById("mkSvg"), [
+      { x: f, y: f.map(quiet), color: "rgba(233,237,249,.6)", dash: "5 4", label: "threshold in quiet" },
+      { x: f, y: f.map(masked), color: C.col.blue, width: 2.4, label: "masked threshold" },
+      { x: [fm], y: [Lm], type: "stem", color: C.col.red, label: "noise band" },
+      { x: [ft], y: [Lt], type: "stem", color: C.col.yellow, label: "tone" },
+    ], { xmin: 30, xmax: 16000, xlog: true, ymin: -10, ymax: 100, xlabel: "frequency (Hz)", ylabel: "dB SPL", h: 250 });
+    const m = masked(ft), audible = Lt > m;
+    document.getElementById("mkRead").innerHTML = `<span><b>${C.fmt(m, 0)} dB</b>masked threshold at the tone</span><span><b>${audible ? "audible" : "masked"}</b>${audible ? C.fmt(Lt - m, 0) + " dB above threshold" : C.fmt(m - Lt, 0) + " dB below threshold"}</span>`;
+  });
+  // missing fundamental
+  {
+    const fs = 44100, f0 = 55, n = Math.round(fs * 1.6), amps = [1, 0.7, 0.55, 0.45, 0.35, 0.28, 0.22, 0.18];
+    const make = (from, to) => { const x = new Float32Array(n); for (let i = 0; i < n; i++) { const t = i / fs, env = Math.min(1, t / 0.02, (1.6 - t) / 0.08); let s = 0; for (let k = from; k <= to; k++) s += amps[k - 1] * Math.sin(2 * Math.PI * k * f0 * t); x[i] = 0.18 * env * s; } return x; };
+    const show = (from, to) => C.plot(document.getElementById("mfSvg"), [{ x: amps.map((_, i) => (i + 1) * f0).filter((_, i) => i + 1 >= from && i + 1 <= to), y: amps.filter((_, i) => i + 1 >= from && i + 1 <= to).map(a => C.db(a)), type: "stem", color: C.col.yellow, label: "harmonics" }], { xmin: 0, xmax: 500, ymin: -20, ymax: 2, xlabel: "frequency (Hz)", ylabel: "dB", h: 170, marks: [{ x: f0, label: "55 Hz" }] });
+    let cur = [1, 8];
+    show(...cur); new ResizeObserver(() => show(...cur)).observe(document.getElementById("mf"));
+    const btn = (id, a, b) => document.getElementById(id).addEventListener("click", () => { cur = [a, b]; show(a, b); C.play(make(a, b), fs, 0.9); document.querySelectorAll("#mf button").forEach(x => x.setAttribute("aria-pressed", x.id === id)); });
+    btn("mf1", 1, 8); btn("mf2", 2, 8); btn("mf3", 1, 1);
+    document.getElementById("mf0").addEventListener("click", () => { C.stop(); document.querySelectorAll("#mf button").forEach(x => x.setAttribute("aria-pressed", "false")); });
+  }
+}
+</script>

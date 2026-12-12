@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gain staging and protecting the speakers</title>
+<meta name="claude:search" content="Lecture on gain staging and loudspeaker protection: headroom and the worst-case path through a tune, the input pre-gain, the look-ahead peak limiter and its gain computer, predicting cone excursion with a closed-box model, Xmax, the dynamic bass EQ that avoids pumping, thermal models of the voice coil and magnet with time constants, power compression, the soft clipper, true peak, and virtual bass from the missing fundamental with Chebyshev polynomials. Labs limit a woofer&#x27;s excursion with and without the dynamic bass EQ, heat a voice coil, and play virtual bass.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 16 of 23</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Gain staging and protecting the speakers</h1>
+      <p class="lede">A car is played loud, with bass, for hours, through small speakers in doors. The tune must never overload the processor, never push a cone past its limit, never cook a voice coil, and do all of that without the listener noticing anything except clean sound.</p>
+      <ul>
+        <li>How big can a signal get inside a tune, and what to do about it</li>
+        <li>How to stop a woofer at its excursion limit without pumping the voice</li>
+        <li>How to hear bass that a speaker cannot play</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 4, 5, 10, 15.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: a door woofer at its limit</h4>
+      <svg id="exSvg" role="img" aria-label="Cone excursion over time against Xmax"></svg>
+      <svg id="voSvg" role="img" aria-label="Level of the voice over time"></svg>
+      <div class="controls">
+        <label>Protection <select id="exm"><option value="none">None</option><option value="lim">Limiter alone</option><option value="dyn" selected>Dynamic bass EQ + limiter (as the engine)</option></select></label>
+        <label>Bass note <output for="exf"></output><input id="exf" type="range" min="30" max="150" step="1" value="45" data-unit=" Hz"></label>
+        <label>Bass level <output for="exl"></output><input id="exl" type="range" min="-20" max="0" step="0.5" value="-1" data-unit=" dBFS"></label>
+      </div>
+      <div class="readout" id="exRead"></div>
+      <p class="dim">The project's 165 mm woofer module: Xmax 5.5 mm, box resonance 55 Hz, Qtc 0.9, 9 mm at full scale. A bass note pulses three times while a steady 1 kHz tone at −20 dBFS stands in for a voice.</p>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#why">What can go wrong</a><a href="#stage">Gain staging</a><a href="#limiter">The look-ahead limiter</a><a href="#excursion">Predicting excursion</a><a href="#dynbass">The dynamic bass EQ</a><a href="#thermal">Heat</a><a href="#clip">The last backstop</a><a href="#vbass">Virtual bass</a><a href="#project">In the project</a><a href="#deep">Going deeper</a><a href="#ex">Exercises</a><a href="#summary">Summary</a><a href="#read">Reading</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="why">What can go wrong</h2>
+<p>Four different limits, each on its own time scale:</p>
+<ul>
+<li><strong>Digital overload</strong> (instantly): a number larger than full scale is clipped, producing harsh distortion on every speaker that receives it.</li>
+<li><strong>Excursion</strong> (milliseconds): a cone moved past its linear travel \(X_{\max}\) distorts heavily, and further still it hits its mechanical end stops, which can tear the suspension or knock the voice coil out of its gap.</li>
+<li><strong>Heat</strong> (seconds to minutes): almost all electrical power becomes heat in the voice coil. Too hot, and the adhesive softens, the coil deforms, the insulation fails.</li>
+<li><strong>The amplifier</strong>: its rails limit the voltage; driven past them it clips, sending square-edged waves full of high harmonics to the tweeters.</li>
+</ul>
+<p>The project answers with layers, from slowest to fastest: static gain staging per tune; a thermal limiter per output; a dynamic bass EQ per woofer; a look-ahead peak and excursion limiter per output; and a soft clipper as the final backstop (<code>engine/dynamics.py</code>, <code>engine/runtime.py</code>).</p>
+
+<h2 id="stage">Gain staging</h2>
+<p>Inside a tune a signal can grow: an EQ boost, the bass target's shelf, the tone controls, and above all the bass management sum, where the low frequencies of FL, FR and C are added together into the subwoofer (Lecture 6). If FL and FR carry the same bass (most music's bass is mono), their sum is 6 dB louder than either. The <strong>worst-case gain</strong> of a tune is the largest magnitude of any input-to-output transfer function, over all frequencies, for a single channel at full scale or for FL + FR in phase:</p>
+\[ G_{\text{peak}} = \max_{o,\,f}\ \max\left(\max_{c}|H_{c\to o}(f)|,\ |H_{FL\to o}(f) + H_{FR\to o}(f)|\right) \]
+<p>The engine scales its input by one <strong>pre-gain</strong> \(g = -G_{\text{peak}}\) (in dB, clamped to −24…+12 dB), so the worst path just reaches full scale. One gain for everything keeps the balance between speakers untouched. It works both ways: it makes room when boosts need it, and it gives back headroom a tune does not use. A calibration that only cuts (Lecture 13) would otherwise play many dB quieter than it could, for no reason. In the project's <code>gain-staging</code> check the sedan-full calibrated tune gets +10.0 dB, its safe default −4.8 dB, and a deliberately boosted tune +6.0 dB. Rarer cases (FL, FR and C all in phase and at full scale at once) are left to the limiter.</p>
+<div class="idea"><b>Key idea.</b> Headroom is a budget: every boost spends it, every cut saves it. Compute the worst path through the whole tune once, and set one pre-gain from it.</div>
+
+<h2 id="limiter">The look-ahead limiter</h2>
+<p>A limiter turns the signal down when it would exceed a ceiling. A simple one reacts after the peak has arrived, so either it is too late (the peak gets through) or it reacts instantly (a step in gain: a click). A <strong>look-ahead</strong> limiter delays the audio by \(L\) samples (2 ms, 96 samples) and computes the gain from the undelayed signal, so the gain can ramp down smoothly and be exactly right when the peak comes out [Giannoulis2012]. The project's gain computer:</p>
+<ol>
+<li>The required gain for each input sample: \(g_{\text{req}}[t] = \min\left(1,\ \frac{c}{|y[t]|},\ \frac{x_{\text{lim}}}{|x[t]|}\right)\), with the ceiling \(c\) = −1.5 dBFS and \(x\) the predicted excursion (next section).</li>
+<li>A running minimum over the look-ahead window: \(H[j] = \min_{j-L\le k\le j} g_{\text{req}}[k]\).</li>
+<li>A moving average of the minimum: \(G_{\text{att}}[t] = \frac1L\sum_{j=t-L+1}^{t}H[j]\). Every \(H[j]\) in this average includes sample \(t-L\), so \(G_{\text{att}}[t] \le g_{\text{req}}[t-L]\): the delayed sample is always turned down enough, and the gain reaches that value along a smooth ramp.</li>
+<li>Release: the reduction \(r = 1 - G\) decays with a one-pole filter (150 ms), but rises instantly.</li>
+</ol>
+<p>Every output is delayed by the same 2 ms, so the timing between speakers is untouched. Below the ceiling, nothing changes at all: the <code>peak-limiter</code> check confirms quiet signals come out bit-exact, only delayed by 96 samples.</p>
+
+<h2 id="excursion">Predicting excursion</h2>
+<p>A loudspeaker in a closed box is, mechanically, a mass on a spring (Lecture 5). Driven by a voltage, its displacement is a second-order low-pass at the box resonance \(f_c\) with quality factor \(Q_{tc}\):</p>
+\[ \frac{X(s)}{X_{\text{dc}}} = \frac{\omega_c^2}{s^2 + s\,\omega_c/Q_{tc} + \omega_c^2} \]
+<p>Below resonance the excursion for a given voltage is constant; above it falls 12 dB per octave. That is why excursion is a bass problem: the same voltage that is harmless at 200 Hz moves the cone 16 times further at 50 Hz. Each module's descriptor states \(X_{\max}\), \(f_c\), \(Q_{tc}\) and the excursion a full-scale signal would cause at DC (Lecture 12; class defaults fill gaps). The limiter runs the signal through this filter, so it knows the excursion before the cone does, and caps it at 90% of \(X_{\max}\). The model is linear; a real driver's stiffness and force factor vary with excursion [Klippel2006], which is one reason for the margin.</p>
+
+<h2 id="dynbass">The dynamic bass EQ</h2>
+<p>A limiter alone has a flaw: when a bass note is too big, it turns the <em>whole</em> signal down, including the voice and the guitar, which are not the problem. Each bass hit makes everything duck and recover: <strong>pumping</strong>. Try it in the lab: choose "limiter alone" and watch the voice level swing by several dB.</p>
+<p>The cure is to cut only what causes the excursion. The dynamic bass EQ predicts each block's excursion before the limiter and, when it would pass 80% of \(X_{\max}\), applies a low shelf at \(1.5 f_c\) cut by just enough (in 0.25 dB steps, at most 18 dB), fading in over 64 samples and recovering over 0.3 s. Because only frequencies below about 80 Hz are cut, the cut can be fast without clicking. The limiter, now set at 90%, only catches the occasional fast transient. Speaker amplifiers with excursion control work in this way [Klippel2006], [LarsenAarts2004]. In the project's <code>dynamic-bass</code> check on a 100 mm coaxial speaker, the voice swings by 0.82 dB with it and 5.74 dB with the limiter alone, while excursion stays within \(X_{\max}\) either way.</p>
+<h3>Why the targets are below 100%</h3>
+<p>Look closely at the lab's excursion plot at the start of each note: the first cycle overshoots the steady level. The limiter predicts the excursion of the signal <em>before</em> it is turned down, and assumes that turning the drive down turns the excursion down at once. But the cone is a resonant system: its excursion now depends on the drive of the last several milliseconds, and at 45 Hz the excursion lags the drive by about 4 ms, longer than the 2 ms look-ahead. During the first cycle, the drive that builds the peak was applied before the gain had come down. That is what the margins (75% alone, 90% with the dynamic bass EQ) are for. They are not always enough: fed directly with a note at 0 dBFS and 30 Hz, both the lab and the project's own limiter reach about 6.0 mm, 10% over Xmax, for one cycle. In a real tune the woofer never receives that: its high-pass at no less than its <code>hpMin</code> (40 Hz) removes most of it. A stricter design would predict the excursion of the limited signal itself, or look further ahead at low frequencies.</p>
+
+<h2 id="thermal">Heat</h2>
+<p>The voice coil heats quickly, because it is small; the magnet and frame heat slowly, because they are large, and the coil sheds heat into them. A first-order model of each is a thermal resistance \(R\) and capacity \(C\):</p>
+\[ C\frac{dT}{dt} = P(t) - \frac{T}{R}, \qquad T(t) = PR\left(1 - e^{-t/\tau}\right),\quad \tau = RC \]
+<p>with time constants of seconds for the coil and minutes for the magnet (descriptor defaults: woofer 5 s and 90 s, tweeter 2 s and 40 s). The engine tracks the power actually delivered to each driver through both time constants, \(p_{\text{coil}}\) and \(p_{\text{mag}}\), and allows the coil up to 2× the rated power and the magnet up to 1×: a cold driver can take a loud burst, but never more heat on average than it can shed. Each block it computes the steady power \(D\) that would bring a state exactly to its cap over a quarter of its time constant,</p>
+\[ b\,p + (1 - b)\,D = \text{cap}, \qquad b = e^{-1/4} \]
+<p>and sets the gain to \(\sqrt{D/P_{\text{in}}}\) (power goes as voltage squared), with the attack limited to 0.1 dB per block and never more than 20 dB of reduction. A state approaches its cap exponentially and never overshoots: in the <code>thermal</code> check, 3.2× the rated power for 4 minutes gives a coil peak of 2.01× and a final reduction of 5.0 dB, just what \(10\log_{10}3.2\) predicts.</p>
+<div class="lab" id="th">
+  <h4>Lab: heat a voice coil</h4>
+  <svg id="thSvg" role="img" aria-label="Coil and magnet load over time"></svg>
+  <svg id="thG" role="img" aria-label="Thermal gain reduction over time"></svg>
+  <div class="controls">
+    <label>Input power <output for="thp"></output><input id="thp" type="range" min="0.5" max="5" step="0.1" value="3.2" data-unit=" × rating"></label>
+    <label>Played for <output for="thd"></output><input id="thd" type="range" min="5" max="240" step="5" value="150" data-unit=" s"></label>
+    <label>Thermal limiter <input id="thon" type="checkbox" checked></label>
+  </div>
+  <div class="readout" id="thRead"></div>
+  <p>The woofer's time constants (coil 5 s, magnet 90 s). Load 1 means at its cap (2× rating for the coil, 1× for the magnet). Turn the limiter off to see where the unprotected driver would go.</p>
+</div>
+<p>A hot coil also plays quieter: copper's resistance rises by 0.39% per kelvin, so at +100 K the coil has 39% more resistance and the same voltage delivers 1.4 dB less sound. This <strong>power compression</strong> is why a long, loud drive sounds duller than a short one.</p>
+
+<h2 id="clip">The last backstop</h2>
+<p>After everything, a soft clipper at −1 dBFS catches anything left (in practice nothing): below 70% of the limit it does nothing; above it, a tanh curve approaches the limit and never crosses it. Its activations are counted as clips, so a test can prove there were none. Note also the gap between a <em>sample</em> peak and the <em>true</em> peak between samples: after the digital-to-analog converter's reconstruction filter, a signal can exceed its largest sample by up to about 3 dB for content near half the sample rate, which is why ceilings sit 1–1.5 dB below full scale and broadcast standards specify true-peak meters with 4× oversampling [BS1770].</p>
+
+<h2 id="vbass">Virtual bass</h2>
+<p>Small door speakers in a car without a subwoofer roll off below 80–120 Hz, and pushing them harder only reaches \(X_{\max}\) sooner. But the ear hears the pitch of a harmonic series even when its fundamental is missing (Lecture 10). So a bass note at \(f_0\) can be suggested by its harmonics \(2f_0, 3f_0, 4f_0\), which the speaker can play [LarsenAarts2002]. The project's <code>bassext.py</code>:</p>
+<ol>
+<li>Takes out the band below the speakers' low limit \(f_c\) (4th-order low-pass).</li>
+<li>Normalizes it by its envelope, \(u = x/e\), so \(u\) is a unit-amplitude wave, \(u \approx \cos\theta\).</li>
+<li>Applies Chebyshev polynomials, which turn a cosine into its exact harmonics: \(T_k(\cos\theta) = \cos k\theta\). With \(T_2 = 2u^2 - 1\), \(T_3 = 4u^3 - 3u\), \(T_4 = 8u^4 - 8u^2 + 1\), weighted 1, 0.6, 0.35, and multiplied back by the envelope, the harmonics follow the note's level.</li>
+<li>Band-passes them to \(f_c\)…\(4f_c\) and adds them at −3 dB.</li>
+</ol>
+<p>The original signal is untouched, so turning it off is bit-transparent, and a channel that a subwoofer or woofer covers (down to 60 Hz) is never processed. The <code>virtual-bass</code> check measures, for a 50 Hz note with a 95 Hz speaker limit, harmonics at −4.8, −7.4 and −12.3 dB and a perceived pitch period of exactly 20.00 ms.</p>
+<div class="lab" id="vb">
+  <h4>Lab: virtual bass</h4>
+  <svg id="vbSvg" role="img" aria-label="Spectrum of a bass note through a small speaker with and without virtual bass"></svg>
+  <div class="controls">
+    <label>Note <output for="vbf"></output><input id="vbf" type="range" min="30" max="90" step="1" value="50" data-unit=" Hz"></label>
+    <label>Speaker low limit <output for="vbc"></output><input id="vbc" type="range" min="70" max="160" step="5" value="95" data-unit=" Hz"></label>
+    <button id="vbp0" type="button">Play: small speaker</button>
+    <button id="vbp1" type="button">Play: with virtual bass</button>
+    <button id="vbp2" type="button">Play: the full note</button>
+  </div>
+  <p>Through laptop speakers, which cannot play 50 Hz either, the full note and the small speaker sound almost the same; with virtual bass the pitch comes back. On good headphones you can hear that it is an illusion: the low "weight" is missing, the pitch is not.</p>
+</div>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>engine/dynamics.py</code>: <code>headroom()</code> (worst path, pre-gain −24…+12 dB); <code>OutputDynamics</code>: thermal limiter, <code>_dynamic_bass()</code>, look-ahead peak and excursion limiter; <code>excursion_sos()</code>; constants <code>LOOKAHEAD_S</code>, <code>PEAK_CEILING_DBFS</code>, <code>EXCURSION_TARGET</code>, <code>DYN_BASS_*</code>, <code>THERMAL_*</code>.</li>
+<li><code>engine/runtime.py</code>: <code>soft_limit()</code> at −1 dBFS; the order of the stages in <code>render()</code>.</li>
+<li><code>descriptor.py</code>: <code>PROTECTION_DEFAULTS</code> per driver class; <code>protection()</code> fills a module's own values over them.</li>
+<li><code>engine/bassext.py</code>: virtual bass (<code>COVERED_HZ</code>, <code>HARMONICS</code>, <code>ENV_HZ</code>).</li>
+<li><code>topology.py</code>: <code>check_protection()</code>: a graph that would send bass into a small driver is refused before it reaches the engine (Lecture 12).</li>
+<li>Checks: <code>gain-staging</code>, <code>peak-limiter</code>, <code>excursion</code>, <code>thermal</code>, <code>dynamic-bass</code>, <code>virtual-bass</code>.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Why a moving average of a running minimum</h3>
+<p>We want a gain \(G[t]\) that (a) never exceeds the requirement of the sample being output, \(G[t] \le g_{\text{req}}[t-L]\), and (b) changes smoothly. The running minimum \(H\) satisfies (a) at every \(j\) in \([t-L, t]\), and a moving average of values that all satisfy (a) also satisfies it. The average turns the minimum's steps into linear ramps of length \(L\): a drop of \(\Delta g\) is spread over 2 ms, a gain change too slow to click and fast enough for transients. Any smoother kernel (Hann, Gaussian) of length \(L\) with positive weights works as well.</p>
+<h3>Excursion and frequency at constant SPL</h3>
+<p>For a piston radiating into half space, the far-field pressure is proportional to cone acceleration: \(p \propto \omega^2 X\). So the excursion needed for a given SPL grows as \(1/f^2\): each octave lower needs 4 times the excursion. In a car, cabin gain (Lecture 7) helps below about 60 Hz, adding up to 12 dB per octave of pressure for the same excursion, one of the reasons small subwoofers work in cars.</p>
+<h3>Why the thermal gain is a square root</h3>
+<p>The limiter scales voltage by \(g\); power into a resistive load is \(V^2/R\), so it scales by \(g^2\). To bring the input power \(P_{\text{in}}\) to the allowed \(D\): \(g^2 P_{\text{in}} = D\), \(g = \sqrt{D/P_{\text{in}}}\).</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>A tune boosts 4 dB at 60 Hz on FL and FR, both of which are routed into the subwoofer. What is the worst-case gain at the subwoofer, and the pre-gain?
+<details><summary>Answer</summary>FL + FR in phase add 6 dB, plus the 4 dB boost: 10 dB. Pre-gain −10 dB.</details></li>
+<li>The woofer module (9 mm at full scale at DC, \(f_c\) = 55 Hz, \(Q_{tc}\) = 0.9) plays a 40 Hz sine at −1 dBFS. Estimate the excursion and compare with Xmax 5.5 mm.
+<details><summary>Answer</summary>r = 40/55 = 0.727. |H| = 1/√((1 − r²)² + (r/Q)²) = 1/√(0.222 + 0.653) = 1.07. X = 9 × 0.891 × 1.07 = 8.6 mm: 56% over Xmax. The limiter caps it at 0.9 × 5.5 = 4.95 mm, a cut of 4.8 dB.</details></li>
+<li>A coil has τ = 5 s. Starting cold, it receives a constant 2× the rated power. When does its state reach 90% of the coil cap (2×)?
+<details><summary>Answer</summary>p(t) = 2(1 − e^{−t/5}); 0.9 × 2 = 1.8 → e^{−t/5} = 0.1 → t = 5 ln 10 = 11.5 s.</details></li>
+<li>Show that \(T_3(\cos\theta) = \cos3\theta\).
+<details><summary>Answer</summary>cos 3θ = cos(2θ + θ) = cos 2θ cos θ − sin 2θ sin θ = (2cos²θ − 1)cos θ − 2 sin²θ cos θ = 2cos³θ − cos θ − 2(1 − cos²θ)cos θ = 4cos³θ − 3cos θ.</details></li>
+<li><em>(Harder.)</em> Why must the dynamic bass EQ be placed before the excursion limiter, and why is the limiter's target (90%) higher than the EQ's (80%)?
+<details><summary>Answer</summary>The EQ must see and cut the bass first, so that the limiter receives a signal that is mostly within its limit and acts only on what the EQ could not catch in time (fast transients faster than its block-based decision). If both had the same target, the limiter would act on every hit at the same time as the EQ, and pumping would return. The 10% gap gives the EQ the job and the limiter the emergencies.</details></li>
+<li><em>(Harder.)</em> Without the thermal limiter, a woofer receives 3.2× its rating indefinitely. What would its coil and magnet states settle at, and what is the limiter's steady reduction?
+<details><summary>Answer</summary>Both first-order states settle at the input power: 3.2× rating. The coil cap is 2×, the magnet cap 1×; the magnet decides. Steady reduction: g² × 3.2 = 1 → 10 log₁₀ 3.2 = 5.05 dB, as the check measures (5.0 dB).</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Gain staging: one input pre-gain set from the worst path through the tune (single channel or FL + FR in phase), −24…+12 dB.</li>
+<li>Look-ahead limiter: 2 ms delay, running minimum then moving average, 150 ms release; ceiling −1.5 dBFS; bit-exact below it.</li>
+<li>Excursion predicted with a closed-box second-order model; capped at 90% of Xmax.</li>
+<li>Dynamic bass EQ: low shelf at 1.5 f_c cutting only the bass when excursion would pass 80%: no pumping.</li>
+<li>Thermal: coil (2× rating) and magnet (1×) first-order models; gain √(D/P), never overshooting.</li>
+<li>Soft clipper at −1 dBFS as backstop; mind true peaks.</li>
+<li>Virtual bass: Chebyshev harmonics of the missing bass, heard through the missing fundamental.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>D. Giannoulis, M. Massberg, J. D. Reiss, "Digital dynamic range compressor design: a tutorial and analysis," <em>J. Audio Eng. Soc.</em> 60(6):399–408, 2012 [Giannoulis2012].</li>
+<li>W. Klippel, "Tutorial: loudspeaker nonlinearities: causes, parameters, symptoms," <em>J. Audio Eng. Soc.</em> 54(10):907–939, 2006 [Klippel2006].</li>
+<li>E. Larsen, R. M. Aarts, "Reproducing low-pitched signals through small loudspeakers," <em>J. Audio Eng. Soc.</em> 50(3):147–164, 2002 [LarsenAarts2002]; and <em>Audio Bandwidth Extension</em>, Wiley, 2004 [LarsenAarts2004].</li>
+<li>R. H. Small, "Closed-box loudspeaker systems," <em>J. Audio Eng. Soc.</em> 20(10), 1972 and 21(1), 1973 [Small1973].</li>
+<li>ITU-R BS.1770, true-peak measurement (annex 2) [BS1770].</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const fs = 48000;
+  // streaming biquad (DF2T) on a typed array, state {s1, s2}
+  const bq = (c, x, st) => { let s1 = st.s1, s2 = st.s2; const y = new Float64Array(x.length);
+    for (let i = 0; i < x.length; i++) { const v = x[i], o = c.b[0] * v + s1; s1 = c.b[1] * v - c.a[1] * o + s2; s2 = c.b[2] * v - c.a[2] * o; y[i] = o; } st.s1 = s1; st.s2 = s2; return y; };
+  const S0 = () => ({ s1: 0, s2: 0 });
+  // ---------- woofer lab ----------
+  const XMAX = 5.5, XFS = 9.0, FC = 55, QTC = 0.9, L = 96, BLK = 256, N = 96000;
+  const exc = C.rbj("lowpass", FC, fs, QTC);
+  const ceil = 10 ** (-1.5 / 20), rel = Math.exp(-1 / (0.15 * fs)), dbRel = Math.exp(-BLK / (0.3 * fs));
+  function signal(fb, lev) { const x = new Float64Array(N), A = 10 ** (lev / 20), V = 0.1;
+    const gate = t => { for (const [a, b] of [[0.2, 0.55], [0.8, 1.15], [1.4, 1.75]]) { if (t >= a && t <= b) { const e = Math.min(t - a, b - t); return e < 0.005 ? 0.5 - 0.5 * Math.cos(Math.PI * e / 0.005) : 1; } } return 0; };
+    for (let i = 0; i < N; i++) { const t = i / fs; x[i] = A * gate(t) * Math.sin(2 * Math.PI * fb * t) + V * Math.sin(2 * Math.PI * 1000 * t); } return x; }
+  function protect(x, mode) {
+    let y = Float64Array.from(x); let maxCut = 0;
+    if (mode === "dyn") {
+      const pre = S0(); let g = 1, q = 0, zi = S0();
+      const shelf = qq => C.rbj("lowshelf", 1.5 * FC, fs, Math.SQRT1_2, qq);
+      const limD = 0.8 * XMAX / XFS;
+      for (let s = 0; s < N; s += BLK) {
+        const blk = y.subarray(s, s + BLK), xe = bq(exc, blk, pre); let pk = 0; for (const v of xe) pk = Math.max(pk, Math.abs(v));
+        const target = Math.min(1, limD / Math.max(pk, 1e-12));
+        g = target < g ? target : g + (1 - g) * (1 - dbRel);
+        let qn = Math.max(Math.round(20 * Math.log10(Math.max(g, 1e-9)) / 0.25) * 0.25, -18); if (qn > -0.25) qn = 0;
+        let out;
+        if (q === 0 && qn === 0) out = blk;
+        else if (q === qn) out = bq(shelf(qn), blk, zi);
+        else { const zn = { ...zi }; const yo = q === 0 ? blk : bq(shelf(q), blk, zi); let yn, znew = zn; if (qn === 0) { yn = blk; znew = S0(); } else yn = bq(shelf(qn), blk, zn);
+          out = new Float64Array(blk.length); for (let i = 0; i < blk.length; i++) { const r = qn < q ? Math.min((i + 0.5) / 64, 1) : (i + 0.5) / blk.length; out[i] = r * yn[i] + (1 - r) * yo[i]; } zi = znew; }
+        y.set(out, s); q = qn; maxCut = Math.max(maxCut, -qn); if (g > 0.9999) g = 1;
+      }
+    }
+    if (mode === "none") return { y, maxCut, gmin: 1 };
+    const xl = (mode === "dyn" ? 0.9 : 0.75) * XMAX / XFS, xe = bq(exc, y, S0()), greq = new Float64Array(N);
+    for (let i = 0; i < N; i++) greq[i] = Math.min(1, ceil / Math.max(Math.abs(y[i]), 1e-12), xl / Math.max(Math.abs(xe[i]), 1e-12));
+    const H = new Float64Array(N); for (let j = 0; j < N; j++) { let m = 1; for (let k = Math.max(0, j - L); k <= j; k++) if (greq[k] < m) m = greq[k]; H[j] = m; }
+    const out = new Float64Array(N); let sum = L, rr = 0, gmin = 1;
+    for (let t = 0; t < N; t++) { sum += H[t] - (t >= L ? H[t - L] : 1); const ga = Math.min(1, sum / L); rr = Math.max(1 - ga, rel * rr); const gg = 1 - rr; gmin = Math.min(gmin, gg); out[t] = (t >= L ? y[t - L] : 0) * gg; }
+    return { y: out, maxCut, gmin };
+  }
+  function hero() {
+    const mode = document.getElementById("exm").value, fb = C.val("exf"), lev = C.val("exl");
+    const x = signal(fb, lev), r = protect(x, mode), xe = bq(exc, r.y, S0());
+    const t = [], ex = [], W = 96; let pk = 0;
+    for (let s = 0; s < N; s += W) { let m = 0; for (let i = s; i < s + W; i++) m = Math.max(m, Math.abs(xe[i]) * XFS); t.push(s / fs); ex.push(m); if (s > 2000) pk = Math.max(pk, m); }
+    C.plot(document.getElementById("exSvg"), [{ x: t, y: ex, type: "area", color: C.col.teal, label: "cone excursion (peak)" }, { x: [0, 2], y: [XMAX, XMAX], color: C.col.red, dash: "6 5", label: "Xmax" }],
+      { xmin: 0, xmax: 2, ymin: 0, ymax: Math.max(10, pk * 1.1), xlabel: "time (s)", ylabel: "mm", h: 190 });
+    // voice level: 1 kHz band (two band-pass biquads), RMS over 10 ms
+    const bp = C.rbj("bandpass", 1000, fs, 5), v = bq(bp, bq(bp, r.y, S0()), S0()), vt = [], vl = []; let vmin = Infinity, vmax = -Infinity;
+    for (let s = 4800; s + 480 <= N; s += 480) { let e = 0; for (let i = s; i < s + 480; i++) e += v[i] * v[i]; const d = C.dbp(e / 480 * 2 / 0.01 + 1e-20); vt.push(s / fs); vl.push(d); vmin = Math.min(vmin, d); vmax = Math.max(vmax, d); }
+    C.plot(document.getElementById("voSvg"), [{ x: vt, y: vl, color: C.col.yellow, label: "voice (1 kHz) level re its input" }], { xmin: 0, xmax: 2, ymin: -12, ymax: 3, xlabel: "time (s)", ylabel: "dB", h: 150 });
+    document.getElementById("exRead").innerHTML = `<span><b>${C.fmt(pk, 2)} mm</b>peak excursion (${C.fmt(pk / XMAX * 100, 0)} % of Xmax)</span><span><b>${C.fmt(vmax - vmin, 2)} dB</b>voice swing</span><span><b>${C.fmt(r.maxCut, 2)} dB</b>largest bass cut</span><span><b>${C.fmt(-C.db(r.gmin), 1)} dB</b>largest limiter reduction</span>`;
+  }
+  C.lab("hero", hero);
+
+  // ---------- thermal lab ----------
+  C.lab("th", () => {
+    const P = C.val("thp"), D = C.val("thd"), on = document.getElementById("thon").checked, B = 512, nb = Math.round(240 * fs / B);
+    const aC = Math.exp(-B / (5 * fs)), aM = Math.exp(-B / (90 * fs)), aP = Math.exp(-B / (0.2 * fs)), b = Math.exp(-0.25), att = 10 ** (-0.1 / 20);
+    let pc = 0, pm = 0, pa = 0, g = 1; const t = [], lc = [], lm = [], gr = []; let pkC = 0;
+    for (let k = 0; k < nb; k++) {
+      const tm = k * B / fs, pin = tm < D ? P : 0;
+      pa = aP * pa + (1 - aP) * pin;
+      let gN = 1;
+      if (on) { const allowed = Math.min(2 - b * pc, 1 - b * pm) / (1 - b), ratio = pa > 0 ? allowed / pa : 1, target = Math.sqrt(Math.min(1, Math.max(0.01, ratio)));
+        gN = target < g ? Math.max(target, g * att) : Math.min(target, g + 0.05 * (target - g) + 1e-4); }
+      const deliv = pin * (on ? (g * g + g * gN + gN * gN) / 3 : 1); g = gN;
+      pc = aC * pc + (1 - aC) * deliv; pm = aM * pm + (1 - aM) * deliv; pkC = Math.max(pkC, pc);
+      if (k % 20 === 0) { t.push(tm); lc.push(pc / 2); lm.push(pm); gr.push(-C.db(g)); }
+    }
+    C.plot(document.getElementById("thSvg"), [{ x: t, y: lc, color: C.col.red, label: "coil (power / 2× rating)" }, { x: t, y: lm, color: C.col.blue, label: "magnet (power / rating)" }, { x: [0, 240], y: [1, 1], color: C.col.dim, dash: "5 5" }],
+      { xmin: 0, xmax: 240, ymin: 0, ymax: Math.max(1.3, Math.max(...lc, ...lm) * 1.1), xlabel: "time (s)", ylabel: "load", h: 190 });
+    C.plot(document.getElementById("thG"), [{ x: t, y: gr, color: C.col.yellow, label: "thermal gain reduction" }], { xmin: 0, xmax: 240, ymin: 0, ymax: 12, xlabel: "time (s)", ylabel: "dB", h: 140 });
+    document.getElementById("thRead").innerHTML = `<span><b>${C.fmt(pkC, 2)} ×</b>coil peak (cap 2×)</span><span><b>${C.fmt(Math.max(...lm), 2)} ×</b>magnet peak (cap 1×)</span><span><b>${C.fmt(Math.max(...gr), 1)} dB</b>largest reduction</span>`;
+  });
+
+  // ---------- virtual bass ----------
+  const VN = 48000;
+  const sosB = (type, f, qs) => qs.map(q => C.rbj(type, f, fs, q));
+  const runS = (secs, x) => secs.reduce((y, c) => bq(c, y, S0()), x);
+  function vbass(f0, fc) {
+    const note = new Float64Array(VN); for (let i = 0; i < VN; i++) { const t = i / fs, e = Math.min(1, t / 0.02, (1 - t) / 0.05); note[i] = 0.5 * Math.max(0, e) * Math.sin(2 * Math.PI * f0 * t); }
+    const spk = runS(sosB("highpass", fc, [0.5412, 1.3066]), note);
+    const low = runS(sosB("lowpass", fc, [0.5412, 1.3066]), note);
+    const env = runS([C.rbj("lowpass", 20, fs, Math.SQRT1_2)], low.map(Math.abs)).map(v => v * Math.PI / 2);
+    const h = low.map((v, i) => { const u = Math.max(-1, Math.min(1, v / Math.max(env[i], 1e-9))), u2 = u * u; return env[i] * ((2 * u2 - 1) + 0.6 * u * (4 * u2 - 3) + 0.35 * (8 * u2 * (u2 - 1) + 1)); });
+    const hb = runS([...sosB("highpass", fc, [0.5412, 1.3066]), C.rbj("lowpass", Math.min(4 * fc, 0.45 * fs), fs, Math.SQRT1_2)], h).map(v => v * 10 ** (-3 / 20));
+    const withVb = spk.map((v, i) => v + hb[i]);
+    return { note, spk, withVb };
+  }
+  const specOf = x => { const M = 32768, re = new Float64Array(M), im = new Float64Array(M); for (let i = 0; i < M; i++) re[i] = x[8000 + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / M)); C.fft(re, im); return Array.from({ length: 1200 }, (_, k) => C.dbp((re[k] ** 2 + im[k] ** 2) / (M * M / 16) + 1e-20)); };
+  let vbCache = null;
+  C.lab("vb", () => {
+    const f0 = C.val("vbf"), fc = C.val("vbc"); vbCache = vbass(f0, fc);
+    const fr = Array.from({ length: 1200 }, (_, k) => k * fs / 32768);
+    const a = specOf(vbCache.note), b = specOf(vbCache.spk), c = specOf(vbCache.withVb);
+    C.plot(document.getElementById("vbSvg"), [{ x: fr.slice(20), y: a.slice(20), color: C.col.dim, label: "the full note" }, { x: fr.slice(20), y: b.slice(20), color: C.col.teal, label: "small speaker" }, { x: fr.slice(20), y: c.slice(20), color: C.col.yellow, label: "with virtual bass" }],
+      { xmin: 25, xmax: 800, xlog: true, ymin: -90, ymax: 0, xlabel: "frequency (Hz)", ylabel: "dB re full scale", h: 240, xticks: [25, 50, 100, 200, 400, 800], marks: [{ x: fc, label: "speaker limit" }] });
+  });
+  document.getElementById("vbp0").addEventListener("click", () => vbCache && C.play([Array.from(vbCache.spk)], fs, 0.8));
+  document.getElementById("vbp1").addEventListener("click", () => vbCache && C.play([Array.from(vbCache.withVb)], fs, 0.8));
+  document.getElementById("vbp2").addEventListener("click", () => vbCache && C.play([Array.from(vbCache.note)], fs, 0.8));
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="15-realtime.html"><small>Previous · Lecture 15</small>The real-time engine</a><a href="17-rendering.html"><small>Next · Lecture 17</small>Spatial rendering in the car</a></div></footer>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+</body>
+</html>

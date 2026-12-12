@@ -1,0 +1,299 @@
+<!--{"search": "Lecture on acoustic measurement for car audio calibration: impulse responses, test signals and crest factor, the exponential sine sweep, regularized (Kirkeby) deconvolution, separating harmonic distortion, signal-to-noise ratio and averaging, gating, measurement microphones and calibration files, spatial averaging with a six-microphone array, fractional-octave smoothing, sound-card latency, arrival time and polarity by cross-correlation, installation checks, and locating a module by multilateration.", "toc": [["why", "Why measure"], ["what", "What we measure"], ["stimuli", "Test signals"], ["ess", "The exponential sweep"], ["deconv", "Deconvolution"], ["harm", "Distortion"], ["snr", "Noise and SNR"], ["mics", "Microphones"], ["space", "Spatial averaging"], ["smooth", "Smoothing"], ["timing", "Timing and polarity"], ["checks", "Installation checks"], ["locate", "Locating modules"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["summary", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Measuring sound in a car</h1>
+      <p class="lede">The hub knows each module from its descriptor, but not how the car changes it. So it listens: it plays a sweep through every module, records it at 24 microphones around the four heads, and turns each recording into an impulse response, an arrival time and a polarity.</p>
+      <ul>
+        <li>Why a sine sweep that rises exponentially is the best test signal</li>
+        <li>How dividing two spectra, carefully, gives the impulse response, and pushes distortion aside</li>
+        <li>How timing alone finds a wrongly wired module, or even where a module is</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 2, 3, 7, 8.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: measure a distorting speaker with a sweep</h4>
+      <svg id="esSvg" role="img" aria-label="Deconvolved impulse response in dB versus time, with harmonic responses before the linear one"></svg>
+      <div class="controls">
+        <label>Sweep length <output for="eT"></output><input id="eT" type="range" min="0.25" max="2" step="0.05" value="1" data-unit=" s"></label>
+        <label>2nd harmonic <output for="e2"></output><input id="e2" type="range" min="-60" max="-10" value="-30" data-unit=" dB"></label>
+        <label>3rd harmonic <output for="e3"></output><input id="e3" type="range" min="-60" max="-10" value="-30" data-unit=" dB"></label>
+        <label>Background noise <output for="en"></output><input id="en" type="range" min="-80" max="-20" value="-50" data-unit=" dB"></label>
+      </div>
+      <div class="readout" id="esRead"></div>
+      <p>A 50 Hz–7 kHz sweep through a speaker with a resonance and some distortion, recorded with noise, then divided out. The linear response sits at its true delay of 3 ms; each harmonic's response lands <em>earlier</em>, where it can be cut away. (The harmonic peaks sit lower than their slider settings because the speaker's 4 kHz low-pass removes the upper part of each harmonic.)</p>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="why">Why measure at all</h2>
+<p>The descriptor says what a module does on a test baffle at 1 m. In the car the same module sits behind a grille, in a door panel that resonates, at an angle to the listener, with glass a few centimetres away and a cabin full of modes (Lectures 7 and 8). Some facts also cannot be known in advance: whether the installer wired it backwards, whether it went into the slot the harness says it did, or whether it works at all. Calibration starts by measuring every module at every microphone. Everything later (delays, levels, EQ, crossover alignment, subwoofer optimization, verification) is computed from these measurements.</p>
+
+<h2 id="what">What we measure</h2>
+<p>For each module \(m\) and microphone \(i\) the goal is the transfer function \(H_{mi}(f)\) from the hub's output to the microphone, or equivalently the impulse response \(h_{mi}(t)\) (Lecture 3). From it the hub extracts:</p>
+<ul>
+<li>the <strong>magnitude</strong> \(|H|\), smoothed and averaged over microphones, for level and EQ;</li>
+<li>the <strong>direct-sound arrival time</strong>, for delays and for checking which slot the module is in;</li>
+<li>the <strong>polarity</strong>, from the sign of the direct sound;</li>
+<li>the <strong>signal-to-noise ratio</strong>, to tell a working module from a dead one;</li>
+<li>the full complex response, for the phase-sensitive steps (crossover and subwoofer alignment, sound zones, road-noise cancellation).</li>
+</ul>
+<p>The measurement assumes the system is <strong>linear and time-invariant</strong> (Lecture 3). Speakers are slightly non-linear (distortion) and cars slightly time-variant (temperature, people moving), so a good method must tolerate both.</p>
+
+<h2 id="stimuli">Test signals</h2>
+<p>The obvious stimulus is a click: play an impulse, record the impulse response. It fails in practice because an impulse carries very little energy: its peak must fit under full scale, but it lasts one sample. The key figure is the <strong>crest factor</strong>, peak divided by RMS:</p>
+<div class="scroll"><table>
+<thead><tr><th>Signal</th><th>Crest factor</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Impulse (one sample in N)</td><td>\(\sqrt N\): 45 dB for 1 s at 48 kHz</td><td>Hopeless SNR</td></tr>
+<tr><td>White or pink noise</td><td>≈ 4 (12 dB)</td><td>Needs long averaging; distortion spreads as noise</td></tr>
+<tr><td>Maximum-length sequence (MLS)</td><td>1 (0 dB)</td><td>Efficient, but distortion appears as spurious spikes all over the response</td></tr>
+<tr><td>Sine sweep</td><td>\(\sqrt2\) (3 dB)</td><td>Nearly as efficient; distortion can be separated (below)</td></tr>
+</tbody></table></div>
+<p>For a fixed peak level (set by what the speaker and amplifier can take), the energy delivered, and so the SNR, is highest for signals with a low crest factor and a long duration. The sine sweep has won in car and room acoustics because it adds one more property: it separates distortion from the linear response [Farina2000], [Muller2001].</p>
+
+<h2 id="ess">The exponential sine sweep</h2>
+<p>An exponential sweep starts at \(f_1\) and ends at \(f_2\) after \(T\) seconds, with its frequency rising by the same factor every second:</p>
+\[ f(t) = f_1\,e^{tR/T}, \qquad R = \ln\frac{f_2}{f_1}, \qquad x(t) = \sin\!\left(\frac{2\pi f_1 T}{R}\left(e^{tR/T} - 1\right)\right) \]
+<p>(the phase is the integral of \(2\pi f(t)\)). It spends the same time in every octave, \(T\ln 2/R\), so its spectrum falls at 3 dB per octave (pink), which matches the background noise in cars (mostly low-frequency road and wind noise) better than a flat spectrum would. Short raised-cosine fades at both ends stop clicks. This is <code>ess_sweep()</code> in <code>measure.py</code>; calibration uses 15 Hz–22 kHz in 0.5 s per module.</p>
+<div class="idea"><b>Key idea.</b> An exponential sweep is a sine whose frequency rises by a constant factor per second. It has almost the lowest possible crest factor, a pink spectrum, and a hidden bonus: each frequency is played at a known moment, so anything that responds at a different frequency (distortion) lands at a different time.</div>
+
+<h2 id="deconv">Deconvolution: from recording to impulse response</h2>
+<p>The microphone records \(y = h * x + n\). In the frequency domain \(Y = HX + N\), so in principle \(H = Y/X\). Outside the sweep's range \(X\) is nearly zero, and dividing by it amplifies noise enormously. The fix is <strong>regularized division</strong> (Kirkeby and Nelson [Kirkeby1998]):</p>
+\[ \hat H(f) = \frac{Y(f)\,X^*(f)}{|X(f)|^2 + \varepsilon(f)} \]
+<p>Where \(|X|^2 \gg \varepsilon\) this is \(Y/X\); where the sweep has no energy it tends smoothly to zero instead of to noise divided by nothing. The project uses \(\varepsilon = 10^{-6}\max|X|^2\) inside \([f_1, f_2]\) and \(\max|X|^2\) outside (<code>deconvolve()</code>). An inverse impulse response gives the same result in the time domain: Farina's "inverse sweep" is the time-reversed sweep with a +3 dB/octave amplitude correction, and convolving the recording with it compresses the sweep into an impulse.</p>
+
+<h2 id="harm">Separating distortion</h2>
+<p>A non-linear speaker driven at frequency \(f\) also radiates \(2f, 3f, \dots\). During the sweep, the \(k\)-th harmonic of the instantaneous frequency \(f(t)\) is the frequency \(k f(t)\), which the sweep itself reaches later, at \(t + T\ln k/R\). After deconvolution, which "un-delays" each frequency to the moment the sweep played it, the harmonic's response therefore arrives <strong>earlier</strong> than the linear one, by</p>
+\[ \Delta t_k = \frac{T\ln k}{R} \]
+<p>With \(T = 1\) s from 50 Hz to 7 kHz, \(R = 4.94\): the 2nd harmonic response sits 140 ms before the linear one, the 3rd 222 ms before. In a circular deconvolution "before" means at the end of the buffer. A window around the linear response removes all harmonics; a window around each harmonic measures the distortion separately. The lab at the top shows it: raise the distortion and the early responses grow while the linear one is untouched. <code>fieldmeasure.py</code> uses exactly this to report distortion when measuring real speakers.</p>
+
+<h2 id="snr">Noise, SNR and averaging</h2>
+<p>Deconvolution gathers the sweep's energy into the impulse, while uncorrelated noise stays spread out. Doubling the sweep length doubles the signal energy collected but leaves the noise floor of the impulse response unchanged per sample, so the SNR improves by 3 dB per doubling (10 log T). Averaging \(N\) repeats gives the same 10 log N, provided nothing moves between them. Try the sweep-length slider.</p>
+<p>The project estimates SNR per measurement by comparing the energy in the first 50 ms (the direct sound and early reflections) with the noise in the last 20% of the response (<code>_snr_db()</code>). A module whose median SNR across microphones is under 20 dB (<code>min_snr_db</code>) is declared dead or disconnected. For real measurements, <code>fieldmeasure.py</code> records a silent take through the same chain and compares, per third octave, the measurement with that noise floor [ISO18233].</p>
+<h3>Gating</h3>
+<p>Loudspeaker engineers often <strong>gate</strong> an impulse response: keep only the first few milliseconds, before the first reflection, to get a quasi-anechoic response. The price is resolution: a window of length \(T_g\) cannot resolve details finer than about \(1/T_g\) in frequency, so a 3 ms gate is useless below a few hundred hertz. In a car the first reflection arrives within 1–2 ms, so gating is impractical; the in-car approach is the opposite: keep everything the listener hears and average over space instead.</p>
+
+<h2 id="mics">Microphones</h2>
+<ul>
+<li><strong>Measurement microphones</strong> are small omnidirectional pressure microphones (6–12 mm diaphragms) with a flat, known response. Each comes with a <strong>calibration file</strong> (frequency, dB deviation, sometimes phase), which is subtracted from every measurement. <code>fieldmeasure.py</code> reads the common format.</li>
+<li><strong>Laptop and phone microphones</strong> run automatic gain control and noise suppression. They make speech clearer and measurements wrong: the "gain" changes with the signal. The linearity test catches them: a take 10 dB quieter must give the same response, 10 dB lower. When the project was tested with a laptop's built-in microphone, this test flagged the enhancement processing.</li>
+<li>A microphone in a car must be held still and kept out of reflections from the person holding it; production tuning uses fixed rigs (a head-shaped fixture or a bar with several microphones) at each seat.</li>
+</ul>
+
+<h2 id="space">Spatial averaging: six microphones per head</h2>
+<p>Above a few hundred hertz the response changes within centimetres (comb filters from strong reflections, Lecture 8), and a listener's two ears are 17 cm apart and their head moves. Correcting the response at one point would fix that point and make others worse. In-car practice therefore measures at several points around each head and averages [AES-TCAA]. The project uses six per seat: both ears (±8 cm), front and back (±6 cm), up and down (±5 cm): 24 microphones for four seats (<code>MIC_OFFSETS</code>).</p>
+<p>How to average matters:</p>
+<ul>
+<li><strong>Power average</strong>, \(\overline{|H|^2} = \frac1M\sum_i |H_i|^2\): what a listener moving around the area receives on average. Dips at one microphone are filled by the others. Used for level and EQ.</li>
+<li><strong>Complex average</strong>, \(\frac1M\sum_i H_i\): keeps phase, but at high frequencies the responses cancel each other and the average falls, meaninglessly. Used only at low frequencies, where the microphones are close compared with the wavelength.</li>
+</ul>
+<div class="lab" id="sa">
+  <h4>Lab: six microphones around the driver's head</h4>
+  <svg id="saSvg" role="img" aria-label="Frequency responses at six microphone positions and their smoothed power average"></svg>
+  <div class="controls">
+    <label>Source <select id="sas"><option value="fr">Right pillar tweeter</option><option value="fl">Left pillar tweeter</option><option value="c">Centre (dash)</option></select></label>
+    <label>Wall absorption α <output for="saa"></output><input id="saa" type="range" min="0.05" max="0.9" step="0.05" value="0.3"></label>
+    <label style="flex:0 0 auto">Smooth the average <input id="sasm" type="checkbox" checked></label>
+  </div>
+  <div class="readout" id="saRead"></div>
+  <p>Direct sound plus reflections up to second order (the image model of Lecture 8). Each thin line is one microphone; their comb-filter notches fall at different frequencies. The thick line is the power average, smoothed the way <code>eqfit.py</code> smooths it: what the EQ will actually be fitted to.</p>
+</div>
+
+<h2 id="smooth">Fractional-octave smoothing</h2>
+<p>Even averaged, a response has fine ripple that no EQ should chase: it changes with every head movement and is often inaudible (we hear in critical bands of roughly 1/4 to 1/3 octave, Lecture 10). <strong>Fractional-octave smoothing</strong> replaces each point by the mean power over a band of fixed width in octaves around it. The project's width grows with frequency (<code>smoothing_width_oct()</code>): 1/12 octave below 200 Hz, where modes are real, stable and worth correcting, rising to 1/3 octave above 3 kHz, where only broad trends are reliable. In between it is interpolated on a log scale. Power is smoothed, not dB, so a deep notch does not dominate.</p>
+
+<h2 id="timing">Timing and polarity</h2>
+<h3>The latency problem</h3>
+<p>A sound card adds an unknown delay between "play" and "record", often different every time a stream opens. In the hub, outputs and inputs share one clock and the latency is fixed and known. With an external interface (the field measurements), two standard fixes: a <strong>loopback</strong> (the sweep also goes to a spare output wired straight to a spare input; its arrival is the latency) or an <strong>acoustic reference</strong> (a short chirp from a reference speaker in the same take; arrivals are measured relative to it, which is all time alignment needs).</p>
+<h3>Arrival time</h3>
+<p>The direct sound is not simply the largest peak: a strong reflection can exceed it, and a band-limited module (a tweeter, a subwoofer) smears it. The project cross-correlates the measured response with a model of the module's own band-pass response (built from the descriptor: 2nd-order high- and low-pass with −6 dB at the band edges, <code>driver_model()</code>), which concentrates the direct sound into a sharp peak. It takes the <em>first</em> correlation peak within 6 dB of the largest, and refines it to a fraction of a sample by fitting a parabola through the peak and its two neighbours:</p>
+\[ \delta = \frac{1}{2}\,\frac{y_{-1} - y_{+1}}{y_{-1} - 2y_0 + y_{+1}} \]
+<p>One sample at 48 kHz is 21 µs, or 7 mm of travel; the interpolation reaches a few µs.</p>
+<h3>Polarity</h3>
+<p>The sign of the correlation peak is the polarity of the direct sound. A module wired backwards gives a negative peak at most microphones. The project takes the sign of the sum across the seat's microphones, which survives a few odd ones.</p>
+
+<h2 id="checks">Installation checks</h2>
+<p>Before tuning, <code>check_installation()</code> compares what was measured with what the vehicle profile predicts, for every module:</p>
+<ol class="steps">
+<li><strong>Dead.</strong> Median SNR under 20 dB: no signal. The module is excluded and reported.</li>
+<li><strong>Wrong slot.</strong> For every slot in the profile, compute the expected arrivals at all 24 microphones (distance over \(c\) plus the module's latency and acoustic offset) and the median error against the measured ones. If the module's own slot is off by more than 0.25 ms and another slot fits at least twice as well, the harness connector is probably crossed, and the hub says which slot it really is in.</li>
+<li><strong>Arrival mismatch.</strong> Off by more than 0.25 ms with no better slot: the profile's coordinates may be wrong.</li>
+<li><strong>Reversed polarity.</strong> Wired backwards: compensated in the DSP and reported.</li>
+</ol>
+<p>Subwoofers are skipped for timing and polarity: their band is too low for a sharp arrival. Their delay and polarity are chosen later by a phase search against the main speakers (Lecture 14).</p>
+
+<h2 id="locate">Locating modules by multilateration</h2>
+<p>A module plugged into a free position has no coordinates in the profile. But each of its 24 arrival times, minus the known latency and offset, is a distance: the module lies on a sphere around each microphone. The position that best fits all 24 spheres is found by non-linear least squares (<code>locate.py</code>, [Kay1993]):</p>
+\[ \hat{\mathbf p} = \arg\min_{\mathbf p \in \text{cabin}} \sum_i \rho\!\left(\|\mathbf p - \mathbf m_i\| - c\,(t_i - t_0)\right) \]
+<p>With \(\rho(r) = r^2\) one corrupted arrival (a reflection mistaken for the direct sound) can pull the answer far off. The project uses the <strong>soft-L1</strong> loss \(\rho(r) = 2s^2\big(\sqrt{1 + (r/s)^2} - 1\big)\) with \(s = 2\) cm: quadratic for small residuals and linear for large ones, so outliers count less. The position then decides the module's role: which channel group it joins and so what it plays (Lecture 12).</p>
+<div class="lab" id="ml">
+  <h4>Lab: find a module from 24 arrival times</h4>
+  <svg id="mlSvg" role="img" aria-label="Top view of the cabin with 24 microphones, the true and estimated module positions"></svg>
+  <div class="controls">
+    <label>Module at <select id="mlp"><option value="0.2,0.47,0.82">Passenger headrest</option><option value="-1.05,-0.45,0.85">Rear deck left</option><option value="0.55,0.45,1.22">Roof, front right</option><option value="-0.35,-0.72,0.35">Rear left door</option></select></label>
+    <label>Timing noise <output for="mln"></output><input id="mln" type="range" min="0" max="100" step="5" value="20" data-unit=" µs"></label>
+    <label style="flex:0 0 auto">One arrival hit by a reflection <input id="mlo" type="checkbox"></label>
+    <label style="flex:0 0 auto">Robust (soft-L1) loss <input id="mlr" type="checkbox" checked></label>
+  </div>
+  <div class="readout" id="mlRead"></div>
+  <p>Tick "reflection" (one arrival 1.2 ms late, as if a reflection had been taken for the direct sound), then compare the plain least-squares answer with the robust one.</p>
+</div>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>measure.py</code>: <code>ess_sweep()</code>, <code>deconvolve()</code>, <code>MIC_OFFSETS</code>, <code>driver_model()</code>, <code>_arrival_and_polarity()</code>, <code>_snr_db()</code>, and <code>simulate_measurements()</code>, which runs this exact chain against the cabin model with deterministic mounting irregularities per slot (<code>mounting_response()</code>), sensor noise at −80 dB and optional faults (reversed wiring, swapped slots) for testing the checks.</li>
+<li><code>fieldmeasure.py</code>: the same chain on a real sound card: latency reference, noise floor per third octave, harmonic distortion, clipping, linearity and repeatability tests, microphone calibration files.</li>
+<li><code>eqfit.py</code>: <code>smoothing_width_oct()</code>, <code>smooth_power()</code>.</li>
+<li><code>calibrate.py</code>: <code>check_installation()</code>.</li>
+<li><code>locate.py</code>: <code>locate()</code> (soft-L1 least squares within the cabin box), <code>assign_group()</code>.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Why harmonics come early</h3>
+<p>The sweep's group delay (the moment at which it plays frequency \(f\)) is \(\tau(f) = \frac{T}{R}\ln\frac{f}{f_1}\). Deconvolution applies the opposite delay, \(-\tau(f)\), to each frequency. The \(k\)-th harmonic created at time \(\tau(f)\) has frequency \(kf\) and is "un-delayed" by \(\tau(kf) = \tau(f) + \frac{T}{R}\ln k\). It therefore ends up at \(-\frac{T\ln k}{R}\). Choosing \(T\) so that \(\Delta t_2\) exceeds the length of the room response keeps the harmonic responses from overlapping the linear one.</p>
+<h3>Kirkeby regularization is Tikhonov regularization</h3>
+<p>At each frequency, choose \(H\) to minimize \(|XH - Y|^2 + \varepsilon|H|^2\): fit the data, but pay for large \(H\). Setting the derivative with respect to \(H^*\) to zero gives \(X^*(XH - Y) + \varepsilon H = 0\), i.e. \(H = X^*Y/(|X|^2 + \varepsilon)\). The frequency-dependent \(\varepsilon\) says how much we trust the data at each frequency.</p>
+<h3>How accurate can localization be?</h3>
+<p>Linearize: a small position error \(\delta\mathbf p\) changes range \(i\) by \(\mathbf u_i\cdot\delta\mathbf p\), where \(\mathbf u_i\) is the unit vector from microphone \(i\) to the module. With independent range errors of standard deviation \(\sigma_r = c\sigma_t\), the least-squares covariance is \(\sigma_r^2(\mathbf U^\top\mathbf U)^{-1}\), with the rows of \(\mathbf U\) the \(\mathbf u_i\). This is also the Cramér–Rao bound. Microphones spread around the module (good geometry) make \(\mathbf U^\top\mathbf U\) large in all directions; microphones all on one side (a module far in a corner) leave one direction poorly determined: the "dilution of precision" of GPS.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>A 0.5 s sweep from 15 Hz to 22 kHz is used. How early do the 2nd and 3rd harmonic responses arrive? Is the cabin's response short enough not to overlap them?
+<details><summary>Answer</summary>R = ln(22000/15) = 7.29. Δt₂ = 0.5 × 0.693/7.29 = 47.5 ms, Δt₃ = 75 ms. Above 500 Hz the cabin decays 60 dB in about 50 ms, so it is clear of them; but at 125 Hz (T₆₀ ≈ 0.25 s) the tail is only about 11 dB down after 47 ms, so in the bass the linear tail and the 2nd-harmonic response overlap. Simulated modules have no distortion, so calibration is unaffected; for real speakers a 2 s sweep pushes the 2nd harmonic to 190 ms.</details></li>
+<li>By how much does the SNR improve going from a 0.5 s sweep to four averaged 2 s sweeps?
+<details><summary>Answer</summary>×4 length: +6 dB; ×4 averages: +6 dB; total +12 dB (if nothing changes between takes).</details></li>
+<li>Six microphones give at 5 kHz the levels 0, −2, −14, +1, −1, −3 dB. Compare the dB average with the power average.
+<details><summary>Answer</summary>dB average −3.2 dB. Power average: (1 + 0.631 + 0.040 + 1.259 + 0.794 + 0.501)/6 = 0.704 → −1.5 dB. The power average is not dragged down by the one deep notch, which an EQ should not try to fill.</details></li>
+<li>A module's measured arrivals fit its slot with a median error of 0.9 ms and another slot with 0.15 ms. What does the hub report?
+<details><summary>Answer</summary>0.9 > 0.25 ms tolerance and 0.15 < 0.45: "wrong slot": it measures like the other slot; check the harness connector.</details></li>
+<li><em>(Harder.)</em> Show that Farina's inverse filter, the time-reversed sweep, must have an amplitude proportional to the frequency it is playing at each moment (6 dB per octave) for the deconvolution to come out flat.
+<details><summary>Answer</summary>The sweep spends dτ/df = T/(R f) seconds per hertz, so its power spectrum is ∝ 1/f and |X(f)| ∝ 1/√f. Time reversal does not change the magnitude spectrum, so the plain reversed sweep also has |X_rev| ∝ 1/√f and the product falls as 1/f. Multiplying the reversed sweep's amplitude by f(t), the frequency it plays at that moment, makes |X_inv| ∝ f/√f = √f, and |X·X_inv| is constant: a flat impulse.</details></li>
+<li><em>(Harder.)</em> With 24 microphones roughly surrounding a module and timing noise σ_t = 20 µs, estimate the position accuracy.
+<details><summary>Answer</summary>σ_r = 343 × 20 × 10⁻⁶ = 6.9 mm. For well-spread directions, UᵀU ≈ (24/3)·I, so σ per axis ≈ 6.9/√8 = 2.4 mm. A module in a corner, seen from one side, can be several times worse along the poorly observed direction.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>The hub measures every module at 24 microphones (six around each head) to learn what the car does to it.</li>
+<li>Exponential sweeps: low crest factor, pink spectrum, and harmonic responses that land \(T\ln k/R\) before the linear one.</li>
+<li>Regularized division \(YX^*/(|X|^2 + \varepsilon)\) recovers the impulse response without amplifying out-of-band noise.</li>
+<li>SNR grows 3 dB per doubling of sweep length or averages; under 20 dB a module counts as dead.</li>
+<li>Power-average around the head, smooth by 1/12 octave in the bass up to 1/3 octave in the treble.</li>
+<li>Arrival (first cross-correlation peak, parabolic refinement) and polarity reveal dead, swapped and reversed modules, and multilateration locates modules in free slots.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>A. Farina, "Simultaneous measurement of impulse response and distortion with a swept-sine technique," 108th AES Convention, preprint 5093, 2000 [Farina2000].</li>
+<li>S. Müller, P. Massarani, "Transfer-function measurement with sweeps," <em>J. Audio Eng. Soc.</em> 49(6):443–471, 2001 [Muller2001].</li>
+<li>O. Kirkeby, P. A. Nelson et al., "Fast deconvolution of multichannel systems using regularization," <em>IEEE Trans. Speech Audio Process.</em> 6(2):189–194, 1998 [Kirkeby1998].</li>
+<li>S. M. Kay, <em>Fundamentals of Statistical Signal Processing, Vol. I: Estimation Theory</em>, Prentice Hall, 1993 [Kay1993].</li>
+<li>ISO 18233, <em>Acoustics: application of new measurement methods in building and room acoustics</em>, 2006 [ISO18233].</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  // ---------- hero: ESS measurement with distortion ----------
+  const ifft = (re, im) => { for (let i = 0; i < im.length; i++) im[i] = -im[i]; C.fft(re, im); const n = re.length; for (let i = 0; i < n; i++) { re[i] /= n; im[i] = -im[i] / n; } };
+  C.lab("hero", () => {
+    const fs = 16000, f1 = 50, f2 = 7000, T = C.val("eT"), d2 = 10 ** (C.val("e2") / 20), d3 = 10 ** (C.val("e3") / 20), nl = 10 ** (C.val("en") / 20);
+    const R = Math.log(f2 / f1), Ns = Math.round(T * fs), N = Ns + Math.round(0.15 * fs);
+    let n = 1; while (n < 2 * N) n <<= 1;
+    const x = new Float64Array(n), nf = Math.round(0.01 * fs);
+    for (let i = 0; i < Ns; i++) { const t = i / fs; let v = Math.sin(2 * Math.PI * f1 * T / R * (Math.exp(t * R / T) - 1)); const w = i < nf ? 0.5 - 0.5 * Math.cos(Math.PI * i / nf) : i >= Ns - nf ? 0.5 - 0.5 * Math.cos(Math.PI * (Ns - 1 - i) / nf) : 1; x[i] = v * w; }
+    // speaker: memoryless distortion (Chebyshev terms give pure harmonics), then a resonance, a low-pass and a 3 ms delay
+    let y = new Float64Array(n);
+    for (let i = 0; i < Ns; i++) { const v = x[i]; y[i] = v + d2 * (2 * v * v - 1) + d3 * (4 * v * v * v - 3 * v); }
+    y = C.filter(C.rbj("peaking", 800, fs, 2, 6), y); y = C.filter(C.rbj("lowpass", 4000, fs, 0.707, 0), y); y = C.filter(C.rbj("highpass", 60, fs, 0.707, 0), y);
+    const D = Math.round(0.003 * fs), r = C.rng(5), yr = new Float64Array(n), yi = new Float64Array(n);
+    for (let i = 0; i < N; i++) yr[i] = (i >= D ? y[i - D] : 0) + nl * C.gauss(r);
+    const xr = Float64Array.from(x), xi = new Float64Array(n);
+    C.fft(xr, xi); C.fft(yr, yi);
+    let pmax = 0; for (let k = 0; k < n; k++) pmax = Math.max(pmax, xr[k] * xr[k] + xi[k] * xi[k]);
+    const hr = new Float64Array(n), hi = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      const f = Math.min(k, n - k) * fs / n, p = xr[k] * xr[k] + xi[k] * xi[k], eps = (f >= f1 && f <= f2 ? 1e-6 : 1) * pmax;
+      const ar = yr[k] * xr[k] + yi[k] * xi[k], ai = yi[k] * xr[k] - yr[k] * xi[k];
+      hr[k] = ar / (p + eps); hi[k] = ai / (p + eps);
+    }
+    ifft(hr, hi);
+    // time axis from -260 ms to +40 ms (negative times wrap to the end)
+    const t0 = -0.26, t1 = 0.04, bins = 700, tt = [], yy = [];
+    let peak = 0; for (let i = 0; i < Math.round(0.02 * fs); i++) peak = Math.max(peak, Math.abs(hr[i]));
+    for (let b = 0; b < bins; b++) {
+      const a = Math.round((t0 + (t1 - t0) * b / bins) * fs), e = Math.round((t0 + (t1 - t0) * (b + 1) / bins) * fs);
+      let m = 0; for (let s = a; s < Math.max(e, a + 1); s++) m = Math.max(m, Math.abs(hr[((s % n) + n) % n]));
+      tt.push((t0 + (t1 - t0) * (b + 0.5) / bins) * 1000); yy.push(20 * Math.log10(m / peak + 1e-12));
+    }
+    const dt2 = T * Math.log(2) / R * 1000, dt3 = T * Math.log(3) / R * 1000;
+    C.plot(document.getElementById("esSvg"), [{ x: tt, y: yy, color: C.col.yellow, width: 1.4, label: "measured impulse response (dB re peak)" }],
+      { xmin: t0 * 1000, xmax: t1 * 1000, ymin: -100, ymax: 5, xlabel: "time (ms)", ylabel: "dB", h: 240, marks: [{ x: 3 - dt2, label: "2nd", color: C.col.teal }, { x: 3 - dt3, label: "3rd", color: C.col.blue }, { x: 3, label: "linear", color: C.col.red }] });
+    const tail = yy.filter((_, i) => tt[i] > -60 && tt[i] < -20), floor = tail.reduce((a, b) => a + b, 0) / tail.length;
+    document.getElementById("esRead").innerHTML = `<span><b>−${C.fmt(dt2, 0)} / −${C.fmt(dt3, 0)} ms</b>harmonic advance, T ln k / R</span><span><b>${C.fmt(floor, 0)} dB</b>noise floor of the response</span>`;
+  });
+
+  // ---------- spatial averaging lab ----------
+  const lo = [-1.65, -0.76, 0.15], dims = [2.85, 1.52, 1.13];
+  const SRC = { fl: [1.0, -0.62, 1.0], fr: [1.0, 0.62, 1.0], c: [1.10, 0, 0.88] }, EAR = [0.35, -0.37, 0.80];
+  const OFF = [[0, -0.08, 0], [0, 0.08, 0], [0.06, 0, 0], [-0.06, 0, 0], [0, 0, 0.05], [0, 0, -0.05]];
+  const imgs = (s, N) => { const per = [0, 1, 2].map(d => { const out = []; for (let m = -N; m <= N; m++) { out.push({ x: s[d] - lo[d] + 2 * m * dims[d] + lo[d], n: 2 * Math.abs(m) }); out.push({ x: -(s[d] - lo[d]) + 2 * m * dims[d] + lo[d], n: Math.abs(2 * m - 1) }); } return out.filter(o => o.n <= N); }); const all = []; for (const a of per[0]) for (const b of per[1]) for (const c of per[2]) if (a.n + b.n + c.n <= N) all.push({ p: [a.x, b.x, c.x], n: a.n + b.n + c.n }); return all; };
+  const fgrid = C.logspace(150, 16000, 560), per = 1 / Math.log2(fgrid[1] / fgrid[0]);
+  const width = f => { const x = Math.min(1, Math.max(0, (Math.log2(f) - Math.log2(200)) / (Math.log2(3000) - Math.log2(200)))); return 2 ** ((1 - x) * Math.log2(1 / 12) + x * Math.log2(1 / 3)); };
+  const smooth = p => p.map((_, i) => { const h = Math.round(width(fgrid[i]) * per / 2); let s = 0, c = 0; for (let j = Math.max(0, i - h); j <= Math.min(p.length - 1, i + h); j++) { s += p[j]; c++; } return s / c; });
+  C.lab("sa", () => {
+    const s = SRC[document.getElementById("sas").value], R = Math.sqrt(1 - C.val("saa")), sm = document.getElementById("sasm").checked, im = imgs(s, 2);
+    const powers = OFF.map(o => { const m = EAR.map((e, i) => e + o[i]); const rs = im.map(q => ({ r: Math.hypot(q.p[0] - m[0], q.p[1] - m[1], q.p[2] - m[2]), g: R ** q.n })); return fgrid.map(f => { const k = 2 * Math.PI * f / 343; let re = 0, imv = 0; for (const q of rs) { re += q.g / q.r * Math.cos(k * q.r); imv -= q.g / q.r * Math.sin(k * q.r); } return re * re + imv * imv; }); });
+    const avg = fgrid.map((_, i) => powers.reduce((a, p) => a + p[i], 0) / powers.length), shown = sm ? smooth(avg) : avg;
+    const ref = C.dbp(avg.slice(200, 400).reduce((a, b) => a + b, 0) / 200);
+    const ser = powers.map((p, j) => ({ x: fgrid, y: p.map(v => C.dbp(v) - ref), color: "rgba(127,140,255,.45)", width: 1, label: j ? undefined : "each microphone" }));
+    ser.push({ x: fgrid, y: shown.map(v => C.dbp(v) - ref), color: C.col.yellow, width: 2.8, label: sm ? "power average, smoothed" : "power average" });
+    C.plot(document.getElementById("saSvg"), ser, { xmin: 150, xmax: 16000, xlog: true, ymin: -30, ymax: 12, xlabel: "frequency (Hz)", ylabel: "dB", h: 250 });
+    const i5 = fgrid.findIndex(f => f >= 5000), lv = powers.map(p => C.dbp(p[i5])), mean = lv.reduce((a, b) => a + b, 0) / 6, sd = Math.sqrt(lv.reduce((a, b) => a + (b - mean) ** 2, 0) / 6);
+    const band = shown.map(v => C.dbp(v)).filter((_, i) => fgrid[i] > 1000 && fgrid[i] < 10000);
+    document.getElementById("saRead").innerHTML = `<span><b>${C.fmt(sd, 1)} dB</b>spread between microphones at 5 kHz</span><span><b>${C.fmt(Math.max(...band) - Math.min(...band), 1)} dB</b>peak-to-peak of the average, 1–10 kHz</span>`;
+  });
+
+  // ---------- multilateration lab ----------
+  const SEATS = [[0.35, -0.37, 0.80], [0.35, 0.37, 0.80], [-0.55, -0.38, 0.82], [-0.55, 0.38, 0.82]];
+  const MICS = SEATS.flatMap(s => OFF.map(o => s.map((v, i) => v + o[i])));
+  const hiB = [1.20, 0.76, 1.28];
+  function solve(ranges, robust) {
+    let p = [-0.2, 0, 0.7];
+    const sc = 0.02;
+    for (let it = 0; it < 60; it++) {
+      const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], b = [0, 0, 0];
+      MICS.forEach((m, i) => {
+        const d = [p[0] - m[0], p[1] - m[1], p[2] - m[2]], r = Math.hypot(...d) || 1e-9, res = r - ranges[i], u = d.map(v => v / r);
+        const w = robust ? 1 / Math.sqrt(1 + (res / sc) ** 2) : 1;
+        for (let a = 0; a < 3; a++) { b[a] -= w * u[a] * res; for (let c = 0; c < 3; c++) A[a][c] += w * u[a] * u[c]; }
+      });
+      for (let a = 0; a < 3; a++) A[a][a] += 1e-9;
+      // solve 3x3 by Cramer's rule
+      const det = M => M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+      const D0 = det(A), step = [0, 1, 2].map(k => det(A.map((row, i) => row.map((v, j) => j === k ? b[i] : v))) / D0);
+      p = p.map((v, i) => Math.min(hiB[i], Math.max(lo[i], v + step[i])));
+      if (Math.hypot(...step) < 1e-7) break;
+    }
+    return p;
+  }
+  C.lab("ml", () => {
+    const P = document.getElementById("mlp").value.split(",").map(Number), sig = C.val("mln") * 1e-6 * 343, out = document.getElementById("mlo").checked, rob = document.getElementById("mlr").checked;
+    const r = C.rng(17), ranges = MICS.map((m, i) => Math.hypot(P[0] - m[0], P[1] - m[1], P[2] - m[2]) + sig * C.gauss(r) + (out && i === 7 ? 343 * 0.0012 : 0));
+    const est = solve(ranges, rob), err = Math.hypot(est[0] - P[0], est[1] - P[1], est[2] - P[2]);
+    const svg = document.getElementById("mlSvg"), W = Math.max(svg.clientWidth, 260), sc = Math.min((W - 24) / dims[0], 160 / dims[1]), H = dims[1] * sc + 24;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = `${H}px`; svg.replaceChildren();
+    const X = x => W / 2 + (x - (lo[0] + hiB[0]) / 2) * sc, Y = y => 12 + (y - lo[1]) * sc;
+    C.el("rect", { x: X(lo[0]), y: Y(lo[1]), width: dims[0] * sc, height: dims[1] * sc, rx: 8, fill: "#0d1a40", stroke: "rgba(233,237,249,.5)" }, svg);
+    MICS.forEach((m, i) => C.el("circle", { cx: X(m[0]), cy: Y(m[1]), r: 2.6, fill: out && i === 7 ? C.col.red : "rgba(233,237,249,.75)" }, svg));
+    C.el("circle", { cx: X(P[0]), cy: Y(P[1]), r: 8, fill: "none", stroke: C.col.teal, "stroke-width": 2.5 }, svg);
+    C.el("circle", { cx: X(est[0]), cy: Y(est[1]), r: 4, fill: C.col.yellow }, svg);
+    C.el("text", { x: X(lo[0]) + 6, y: Y(hiB[1]) - 6, fill: C.col.dim, "font-size": 11, text: "rear" }, svg);
+    C.el("text", { x: X(hiB[0]) - 6, y: Y(hiB[1]) - 6, "text-anchor": "end", fill: C.col.dim, "font-size": 11, text: "front" }, svg);
+    document.getElementById("mlRead").innerHTML = `<span><b>${C.fmt(err * 100, 1)} cm</b>position error (teal ring: true, yellow dot: estimate)</span><span><b>${C.fmt(sig * 1000, 1)} mm</b>range noise per microphone</span>`;
+  });
+}
+</script>

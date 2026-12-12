@@ -1,0 +1,244 @@
+<!--{"search": "Lecture on in-car calibration of time, level and bass: delays from measured arrival times per preset, polarity, integrating the subwoofer with the main speakers by a delay and polarity search across seats, optimizing several subwoofers together for even bass at every seat, crossover fine alignment, linear-phase crossovers and their pre-ringing, and checking the tune's robustness to head movement and passengers. Labs search the subwoofer delay in a modal cabin model, optimize three subwoofers, and compare minimum-phase and linear-phase crossovers in time.", "toc": [["what", "What is left"], ["delay", "Delays and levels per preset"], ["pol", "Polarity"], ["sub", "Integrating the subwoofer"], ["multi", "Several subwoofers"], ["xo", "Crossover fine alignment"], ["lin", "Linear-phase crossovers"], ["robust", "Robustness"], ["project", "In the project"], ["deep", "Going deeper"], ["ex", "Exercises"], ["summary", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Calibration II: time, level and bass</h1>
+      <p class="lede">With the EQ fitted, the speakers must be made to act as one: arriving together, at the right levels, in the right polarity. The hardest part is the bass, where a trunk subwoofer and two door woofers meet inside the cabin's modes, and the answer is found not by geometry but by search.</p>
+      <ul>
+        <li>Why the subwoofer's best delay is not its distance divided by the speed of sound</li>
+        <li>How several subwoofers can make the bass the same at every seat</li>
+        <li>When a linear-phase crossover is worth its latency</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 6, 7, 9, 13.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Lab: find the subwoofer's delay</h4>
+      <svg id="sbSvg" role="img" aria-label="Summed bass response of the door woofers and the subwoofer at each seat of the preset"></svg>
+      <svg id="scSvg" role="img" aria-label="Alignment score versus subwoofer delay for both polarities"></svg>
+      <div class="controls">
+        <label>Preset <select id="sp"><option value="driver">Driver</option><option value="front" selected>Front seats</option><option value="all">All seats</option></select></label>
+        <label>Extra subwoofer delay <output for="sd"></output><input id="sd" type="range" min="-10" max="15" step="0.05" value="0" data-unit=" ms"></label>
+        <label>Polarity <select id="spol"><option value="1">Normal</option><option value="-1">Inverted</option></select></label>
+        <button id="sbest" type="button">Search, as the hub does</button>
+      </div>
+      <div class="readout" id="sbRead"></div>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="what">What is left after EQ</h2>
+<p>Lecture 13 fitted each output's EQ. To make the speakers sum into one coherent system, calibration still needs, per <strong>preset</strong> (driver, front seats, all seats):</p>
+<ul>
+<li>a <strong>delay</strong> and a <strong>level</strong> for every output;</li>
+<li>the <strong>polarity</strong> of every output;</li>
+<li>the subwoofer's delay and polarity relative to the main speakers, and, with several subwoofers, each one's delay, gain and polarity;</li>
+<li>small timing corrections at each crossover.</li>
+</ul>
+<p>Each is computed from the same measurements, by a small optimization with a clear objective.</p>
+
+<h2 id="delay">Delays and levels per preset</h2>
+<p>For every output, the arrival time is the median of its direct-sound arrivals (Lecture 9) at the preset's microphones. Each output is delayed so that all arrive together, \(\tau_k = \max_j t_j - t_k\), and the delays are then re-based so the smallest is zero (latency is never added for nothing). This is the same rule as the safe default (Lecture 12), but measured: it includes the true acoustic centres, the module latencies and the path the sound actually takes, around a seat or a headrest. Levels are set as in Lecture 13: in-band mean after EQ, everyone turned down to the quietest. A preset with more seats aligns to the middle of them: perfect for no one, fair to everyone (Lecture 11).</p>
+
+<h2 id="pol">Polarity</h2>
+<p>A module wired backwards is detected from the sign of its direct sound (Lecture 9) and inverted in the DSP: no need to open the door panel. Subwoofers are the exception: below 100 Hz the "direct sound" is a slow, smeared wave mixed with modes, and its sign means little. Their polarity is chosen by the alignment search below, as part of what sums best.</p>
+
+<h2 id="sub">Integrating the subwoofer</h2>
+<p>Below 80 Hz the subwoofer plays the bass of the front speakers; above, the door woofers do; around 80 Hz both play, through the complementary LR4 filters of bass management (Lecture 6). Their sum is flat only if they arrive in phase. Geometry alone does not guarantee that:</p>
+<ul>
+<li>The trunk subwoofer is about 2 m from the front heads, the door woofers 0.5–1.2 m: arrival differences of 3–5 ms.</li>
+<li>In this frequency range the cabin is modal (Lecture 7): the phase at a seat is set by the modes, which add a different phase for each source position.</li>
+<li>Different seats see different phase differences; one delay must serve the preset's seats together.</li>
+</ul>
+<p>So the hub searches. For every candidate delay \(d\) from −10 to +15 ms in steps of 0.05 ms and both polarities \(\pi = \pm1\), it predicts from the measurements the summed response at every microphone of the preset, and scores it by the weighted mean of its level in dB between 35 and 150 Hz:</p>
+\[ S(d, \pi) = \sum_m w_m\,\frac{1}{|B|}\sum_{f \in B} 10\log_{10}\left|M_m(f) + \pi\,e^{-j2\pi f d}\,U_m(f)\right|^2 \]
+<p>where \(M_m\) is the main speakers' bass at microphone \(m\) and \(U_m\) the subwoofer's, both through their filters and EQ. Averaging dB (not power) punishes holes: a cancellation dip lowers the score much more than a peak raises it. The polarity is chosen once, for the best total over all presets; the delay per preset (<code>_align_subs()</code>). Try it in the lab, which uses the same modal cabin model as Lecture 7 for the trunk subwoofer and the two front door woofers: find the best delay by hand, then press "search". Notice how the best delay changes between presets. (The model cabin is symmetric and the subwoofer sits on its centre line, so left and right seats give identical curves.)</p>
+<div class="idea"><b>Key idea.</b> At low frequencies, "time alignment" is really phase alignment in the crossover region, at several seats at once. A direct search over delay and polarity, scored on the predicted response at the microphones, beats any formula.</div>
+
+<h2 id="multi">Several subwoofers</h2>
+<p>One subwoofer excites each cabin mode according to its position, and each seat hears each mode according to its own position (Lecture 7). The result is a seat-to-seat bass difference of 10 dB or more at some frequencies, which no EQ can fix: a cut for one seat deepens another's dip. A second or third subwoofer changes that: with the right delays, gains and polarities, the sources can excite the troublesome modes less, or excite them so that the seats' differences cancel. Studies of rooms show large improvements in seat-to-seat consistency with two to four subwoofers [Welti2006], and multi-subwoofer optimization is common practice [MSO].</p>
+<p>The project (<code>_joint_subs()</code>, for two or more subwoofers) measures the seat-to-seat spread as the weighted standard deviation over microphones of the level in dB, averaged over 25–100 Hz, and minimizes</p>
+\[ J = \overline{\sigma}_{\text{seats}} + 0.3\cdot\max(0,\ L_0 - L) \]
+<p>where \(L_0 - L\) is the loss of average output level compared with the start (an even response that is 10 dB quieter is no gain). It adjusts every extra subwoofer in turn (delay ±6 ms in 0.25 ms steps, gain 0 to −6 dB, polarity) by coordinate descent, three rounds, keeping the first subwoofer as the reference. Then one shared EQ is fitted to the sum and the sum's level is trimmed to what a single calibrated subwoofer had. On the project's <code>sedan-multisub</code> car (all seats) this cuts the spread from 4.0 dB to 1.7 dB, with the trunk subwoofer delayed by 5.75 ms (the <code>multi-sub</code> check).</p>
+<div class="lab" id="ms">
+  <h4>Lab: three subwoofers, four seats</h4>
+  <svg id="msSvg" role="img" aria-label="Bass response at the four seats with the chosen subwoofer settings"></svg>
+  <div class="controls">
+    <label>Subwoofers <select id="mn"><option value="1">Trunk only</option><option value="3" selected>Trunk + two under the front seats</option></select></label>
+    <button id="mopt" type="button">Optimize together</button>
+    <button id="mreset" type="button">Reset (all equal, no delay)</button>
+  </div>
+  <div class="readout" id="msRead"></div>
+  <p>The example sedan with a trunk subwoofer and two subwoofers under the front seats (the project's <code>sedan-multisub</code> installation), modal cabin model, seat weights 1 (front) and 0.5 (rear), no EQ. Compare the spread for the trunk alone, all three unoptimized, and all three optimized.</p>
+</div>
+
+<h2 id="xo">Crossover fine alignment</h2>
+<p>The crossovers between woofer, midrange and tweeter were designed for drivers at one point (Lecture 6), and the arrival-time delays align their direct sounds. What remains are small phase errors from mounting and acoustic centres. For every multi-way group and every crossover, the hub tries shifting all the upper tiers by up to ±0.25 ms (one sample at a time) and scores the summed response within half an octave of the crossover, the same mean-dB score as for the subwoofer. A shift is kept only if it gains at least 0.2 dB (<code>_align_crossovers()</code>): small corrections that matter only if they help.</p>
+
+<h2 id="lin">Linear-phase crossovers</h2>
+<p>A Linkwitz–Riley crossover sums to a flat magnitude but not a flat phase: its sum is an allpass whose phase turns 360° around the crossover (Lecture 6). A transient (a drum hit) therefore leaves the tweeter and the woofer at slightly different times. Linear-phase FIR filters with the same magnitudes, \(|L| + |H| = 1\), and equal delay sum to a pure delay: no phase rotation at all [Lipshitz1983]. The price is that a symmetric impulse response rings <em>before</em> its peak (pre-ringing), and it delays everything by half its length. The filter must be several periods of the crossover frequency long, so the cost grows as the frequency falls. The project offers it for crossovers at or above 1 kHz, with 255 taps: \((255 - 1)/2/48\,000 = 2.65\) ms of latency for every output, within the 10 ms budget (<code>linphase.py</code>).</p>
+<div class="lab" id="lp">
+  <h4>Lab: an LR4 crossover and its linear-phase twin, in time (step responses)</h4>
+  <svg id="lpSvg" role="img" aria-label="Impulse responses of the low-pass and high-pass branches and their sum"></svg>
+  <div class="controls">
+    <label>Type <select id="lpt"><option value="lr">Linkwitz–Riley 4 (IIR)</option><option value="lin">Linear phase (FIR, 255 taps)</option></select></label>
+    <label>Crossover <output for="lpf"></output><input id="lpf" type="range" min="300" max="5000" step="50" value="1000" data-unit=" Hz"></label>
+  </div>
+  <div class="readout" id="lpRead"></div>
+  <p>Step responses: what each branch does when the input jumps from 0 to 1. The LR4 branches start at time zero; the woofer's step rises slowly, the tweeter's spikes and dies away, and their sum (yellow) is the step response of an allpass: it overshoots and dips before settling. The linear-phase branches are symmetric about 2.65 ms and start moving before it (pre-ringing), but their sum is a perfect, delayed step. Lower the crossover and watch the pre-ringing grow: by 300 Hz 255 taps no longer reach the slope, which is why the project stops at 1 kHz.</p>
+</div>
+
+<h2 id="robust">Robustness</h2>
+<p>A tune is calibrated with microphones at nominal head positions, with one set of occupants. In use, people sit taller or shorter, slide their seats, lean, and carry passengers who absorb sound and block reflections (Lecture 8). <code>robustness.py</code> re-computes the true response at each seat under changed conditions (shifted heads, added passengers) directly from the cabin model, and compares the calibrated tune with the safe default there, using the same deviation-from-target metric. A good tune must stay better than the safe default under all of them; a tune that only wins at the exact microphone positions has over-fitted. In the project's <code>robustness</code> check (7 conditions × 4 seats), the calibrated tune stays better than the default everywhere, by at least 0.93 dB, and its error changes by at most 0.7 dB. This is the final argument for everything in Lecture 13: spatial averaging, smoothing, few filters and cut bias.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>calibrate.py</code>: steps 3–5 of <code>calibrate()</code>: per-preset levels and delays, <code>_joint_subs()</code> and <code>bass_spread_db()</code>, <code>_align_subs()</code>, <code>_align_crossovers()</code>; <code>CalibrationConfig</code> holds every search range and step.</li>
+<li><code>linphase.py</code>: <code>linearize(graph, min_hz=1000, taps=255)</code>.</li>
+<li><code>robustness.py</code>: re-simulation with moved heads and passengers.</li>
+<li><code>sim.py</code>: <code>channel_to_outputs()</code>, <code>predict_at_mics()</code>: the response a graph would give at the microphones, used by every search.</li>
+<li><code>examples/installs/sedan-multisub.yaml</code>: three subwoofers.</li>
+</ul></div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Why several sources can even out the modes</h3>
+<p>From the modal sum (Lecture 7), sources \(k\) with complex gains \(a_k\) excite mode \(n\) with strength \(\sum_k a_k\psi_n(\mathbf r_k)\). If two sources sit where a mode's shape has opposite signs, equal in-phase gains cancel that mode entirely: subwoofers at the front and rear ends of the cabin, at \(\psi_{100} = \pm1\), remove the (1, 0, 0) mode (60 Hz) that makes front and rear seats differ. Sources on the centre line already excite no (0, 1, 0) mode. With \(K\) sources and delays one can, in principle, null \(K-1\) troublesome modes at one frequency; the optimizer finds the best compromise over a band and over seats.</p>
+<h3>Why the subwoofer search scores mean dB</h3>
+<p>Maximizing summed power would accept a 20 dB hole at one frequency if it bought a 3 dB peak elsewhere. The mean of \(10\log|\cdot|^2\) is the log of the geometric mean of the power: a hole drives it to \(-\infty\), so the search avoids cancellations first. The same score at several seats, weighted, avoids buying one seat's improvement with another's hole.</p>
+<h3>Latency of a linear-phase FIR</h3>
+<p>A linear-phase FIR of \(N\) taps has \(h[n] = h[N-1-n]\), so \(H(e^{j\omega}) = e^{-j\omega(N-1)/2}A(\omega)\) with \(A\) real: a delay of \((N-1)/2\) samples. To realize an LR4 slope at \(f_c\) it must resolve frequencies down to roughly \(f_c/2\), needing a length of a few periods of \(f_c\): \(N \approx k f_s/f_c\) with \(k\) of 4–8. At 1 kHz and 48 kHz: 192–384 taps.</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>The trunk subwoofer is 2.05 m from the driver's head, the left door woofer 0.55 m. What delay does geometric alignment give the woofer?
+<details><summary>Answer</summary>(2.05 − 0.55)/343 = 4.37 ms on the woofer (the subwoofer, farthest, gets none).</details></li>
+<li>At 80 Hz, how large a phase error does a 2 ms delay error cause, and what does it do to the sum of two equal contributions?
+<details><summary>Answer</summary>360° × 80 × 0.002 = 57.6°. |1 + e^{−j57.6°}|/2 = cos(28.8°) = 0.876 → −1.1 dB. At 4 ms (115°) it would be −5.6 dB.</details></li>
+<li>Where would you put two subwoofers to cancel the (1, 0, 0) mode? The (0, 1, 0) mode?
+<details><summary>Answer</summary>(1, 0, 0): one at each end of the cabin's length, in phase (ψ = +1 and −1 cancel). (0, 1, 0): one on each side, in phase, or simply one on the centre line, where ψ = 0.</details></li>
+<li>Why does the project optimize several subwoofers before aligning them with the mains?
+<details><summary>Answer</summary>The joint optimization changes the subwoofers' relative delays, gains and polarities and gives them one shared EQ, which changes the phase of their sum. Alignment with the mains must then be done on that final sum, so it comes after.</details></li>
+<li><em>(Harder.)</em> A linear-phase crossover at 1 kHz with 255 taps is added to the front speakers only. What must happen to every other output, and why?
+<details><summary>Answer</summary>Every other output must be delayed by the same 127 samples (2.65 ms), or the time alignment between groups (and between the subwoofer and the mains) breaks. linearize() gives them a one-tap FIR at that delay.</details></li>
+<li><em>(Harder.)</em> Show that the mean-dB score of the subwoofer search is maximized, for one frequency and one microphone, when the two contributions are in phase.
+<details><summary>Answer</summary>|M + πe^{−jθ}U|² = |M|² + |U|² + 2π|M||U|cos(θ + φ_U − φ_M). This is maximized when the cosine is +1, i.e. the two arrive in phase; the log is monotonic, so the dB score is too. With many frequencies and microphones, the search finds the d and π whose phase errors are smallest on average, weighted towards avoiding cancellations.</details></li>
+</ol>
+
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Per preset: delays from measured arrivals (re-based to zero), levels by attenuation, polarity from the direct sound.</li>
+<li>The subwoofer is aligned by searching delay (−10 to +15 ms) and polarity for the best mean-dB bass (35–150 Hz) across the preset's microphones.</li>
+<li>Several subwoofers are optimized together to minimize seat-to-seat spread (25–100 Hz) without losing output, then share one EQ.</li>
+<li>Crossovers get small timing corrections (±0.25 ms) when they gain ≥ 0.2 dB.</li>
+<li>Linear-phase crossovers (≥ 1 kHz, 255 taps, 2.65 ms) remove the allpass phase at the cost of latency and pre-ringing.</li>
+<li>Robustness checks re-simulate moved heads and passengers: a tune must beat the safe default everywhere.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>T. Welti, A. Devantier, "Low-frequency optimization using multiple subwoofers," <em>J. Audio Eng. Soc.</em> 54(5):347–364, 2006 [Welti2006].</li>
+<li>S. P. Lipshitz, J. Vanderkooy, "A family of linear-phase crossover networks of high slope derived by time delay," <em>J. Audio Eng. Soc.</em> 31(1/2):2–20, 1983 [Lipshitz1983].</li>
+<li>S. Cecchi et al., "Multipoint equalization of digital car audio systems," <em>Proc. ISPA</em>, 2011 [Cecchi2011].</li>
+<li>Multi-Sub Optimizer documentation [MSO]: practical multi-subwoofer optimization.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  // ---- modal cabin model (as cabin.py, constant T60 in the bass) ----
+  const lo = [-1.65, -0.76, 0.15], dims = [2.85, 1.52, 1.13], V = dims[0] * dims[1] * dims[2], T60 = 0.25, LEAK = 16;
+  const modes = []; for (let l = 0; l <= 6; l++) for (let m = 0; m <= 3; m++) for (let n = 0; n <= 3; n++) { const fr = 171.5 * Math.hypot(l / dims[0], m / dims[1], n / dims[2]); if (fr <= 420) modes.push({ n: [l, m, n], k: 2 * Math.PI * fr / 343, lam: [l, m, n].reduce((a, v) => a * (v ? 0.5 : 1), 1), kap: l + m + n === 0 ? Math.PI * LEAK / 343 : 6.91 / T60 / 343 }); }
+  const psi = (nn, p) => nn.reduce((a, ni, i) => a * Math.cos(Math.PI * ni * (p[i] - lo[i]) / dims[i]), 1);
+  const modal = (s, r, fr) => fr.map(fq => { const k = 2 * Math.PI * fq / 343; let re = 0, im = 0; for (const m of modes) { const num = psi(m.n, s) * psi(m.n, r) / m.lam, dr = m.k * m.k - k * k, di = 2 * k * m.kap, dd = dr * dr + di * di; re += num * dr / dd; im -= num * di / dd; } return [4 * Math.PI / V * re, 4 * Math.PI / V * im]; });
+  const SEATS = { driver: [0.35, -0.37, 0.80], passenger: [0.35, 0.37, 0.80], rearLeft: [-0.55, -0.38, 0.82], rearRight: [-0.55, 0.38, 0.82] };
+  const W = { driver: 1, passenger: 1, rearLeft: 0.5, rearRight: 0.5 };
+  const PRESET = { driver: ["driver"], front: ["driver", "passenger"], all: ["driver", "passenger", "rearLeft", "rearRight"] };
+  const SUB = [-1.5, 0, 0.45], DOORS = [[0.75, -0.72, 0.30], [0.75, 0.72, 0.30]];
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const fr = C.logspace(20, 200, 220), band = fr.map(x => x >= 35 && x <= 150);
+  const lr4 = (x, fc, hp) => { const s = [0, x / fc], b = C.cx.add(C.cx.add(C.cx.mul(s, s), C.cx.scale(s, Math.SQRT2)), [1, 0]), b2 = C.cx.mul(b, b); return hp ? C.cx.div(C.cx.mul(C.cx.mul(s, s), C.cx.mul(s, s)), b2) : C.cx.div([1, 0], b2); };
+  const rot = (z, t) => C.cx.mul(z, C.cx.exp(-t));
+  // cache per seat: mains (both doors through HP80) and sub (through LP80), before preset delays
+  const cache = {};
+  for (const [name, r] of Object.entries(SEATS)) {
+    const Hs = modal(SUB, r, fr), Hd = DOORS.map(d => modal(d, r, fr));
+    cache[name] = { sub: fr.map((x, i) => C.cx.mul(Hs[i], lr4(x, 80, false))), main: fr.map((x, i) => C.cx.mul(C.cx.add(Hd[0][i], Hd[1][i]), lr4(x, 80, true))) };
+  }
+  // preset geometric alignment: reference point = mean of the preset's ears; delay the nearer sources
+  const geo = p => { const pts = PRESET[p].map(s => SEATS[s]), ref = [0, 1, 2].map(i => pts.reduce((a, q) => a + q[i], 0) / pts.length); const ts = dist(SUB, ref) / 343, tm = DOORS.reduce((a, d) => a + dist(d, ref), 0) / 2 / 343; return { main: Math.max(0, ts - tm), sub: Math.max(0, tm - ts) }; };
+  const sumAt = (s, p, d, pol) => { const g = geo(p); return fr.map((x, i) => C.cx.add(rot(cache[s].main[i], 2 * Math.PI * x * g.main), C.cx.scale(rot(cache[s].sub[i], 2 * Math.PI * x * (g.sub + d)), pol))); };
+  const score = (p, d, pol) => { const seats = PRESET[p], wsum = seats.reduce((a, s) => a + W[s], 0); let tot = 0; for (const s of seats) { const h = sumAt(s, p, d, pol); let a = 0, n = 0; h.forEach((z, i) => { if (band[i]) { a += C.dbp(z[0] * z[0] + z[1] * z[1]); n++; } }); tot += W[s] / wsum * a / n; } return tot; };
+  const dGrid = []; for (let d = -10; d <= 15.0001; d += 0.25) dGrid.push(d);
+  let curves = {};
+  const colors = { driver: C.col.yellow, passenger: C.col.teal, rearLeft: C.col.red, rearRight: C.col.blue };
+  const names = { driver: "Driver", passenger: "Passenger", rearLeft: "Rear left", rearRight: "Rear right" };
+  function hero() {
+    const p = document.getElementById("sp").value, d = C.val("sd") / 1000, pol = +document.getElementById("spol").value;
+    if (!curves[p]) curves[p] = { 1: dGrid.map(x => score(p, x / 1000, 1)), "-1": dGrid.map(x => score(p, x / 1000, -1)) };
+    C.plot(document.getElementById("sbSvg"), PRESET[p].map(s => ({ x: fr, y: sumAt(s, p, d, pol).map(z => C.dbp(z[0] * z[0] + z[1] * z[1])), color: colors[s], label: names[s] })), { xmin: 20, xmax: 200, xlog: true, ymin: -10, ymax: 40, xlabel: "frequency (Hz)", ylabel: "dB re free field", h: 230, xticks: [20, 35, 50, 80, 100, 150, 200] });
+    const all = curves[p][1].concat(curves[p]["-1"]), mx = Math.max(...all);
+    C.plot(document.getElementById("scSvg"), [{ x: dGrid, y: curves[p][1], color: C.col.teal, label: "normal polarity" }, { x: dGrid, y: curves[p]["-1"], color: C.col.red, label: "inverted" }, { x: [d * 1000], y: [score(p, d, pol)], type: "dots", color: C.col.yellow }],
+      { xmin: -10, xmax: 15, ymin: mx - 12, ymax: mx + 1, xlabel: "extra subwoofer delay (ms)", ylabel: "score (mean dB)", h: 180 });
+    document.getElementById("sbRead").innerHTML = `<span><b>${C.fmt(score(p, d, pol), 2)} dB</b>score now</span><span><b>${C.fmt(mx, 2)} dB</b>best possible</span><span><b>${C.fmt(geo(p).main * 1000, 2)} ms</b>geometric delay on the door woofers</span>`;
+  }
+  C.lab("hero", hero);
+  document.getElementById("sbest").addEventListener("click", () => {
+    const p = document.getElementById("sp").value; let best = [-Infinity, 0, 1];
+    for (const pol of [1, -1]) for (let d = -10; d <= 15.0001; d += 0.05) { const s = score(p, d / 1000, pol); if (s > best[0]) best = [s, d, pol]; }
+    document.getElementById("sd").value = best[1].toFixed(2); document.getElementById("spol").value = String(best[2]);
+    document.getElementById("sd").dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  // ---- three subwoofers ----
+  const SUBS = [[-1.5, 0, 0.45], [0.05, -0.40, 0.20], [0.05, 0.40, 0.20]];
+  const fm = C.logspace(25, 100, 90);
+  const Hm = SUBS.map(s => Object.fromEntries(Object.entries(SEATS).map(([n, r]) => [n, modal(s, r, fm)])));
+  let par = [[0, 1, 1], [0, 1, 1], [0, 1, 1]];
+  const seatList = Object.keys(SEATS), wv = seatList.map(s => W[s]), wn = wv.reduce((a, b) => a + b, 0);
+  const total = (nsub, P) => seatList.map(s => fm.map((x, i) => { let z = [0, 0]; for (let k = 0; k < nsub; k++) z = C.cx.add(z, C.cx.scale(rot(Hm[k][s][i], 2 * Math.PI * x * P[k][0]), P[k][1] * P[k][2])); return C.dbp(z[0] * z[0] + z[1] * z[1]); }));
+  const metrics = L => { let sp = 0, lv = 0; fm.forEach((_, i) => { const mu = L.reduce((a, row, j) => a + wv[j] / wn * row[i], 0); sp += Math.sqrt(L.reduce((a, row, j) => a + wv[j] / wn * (row[i] - mu) ** 2, 0)); lv += C.dbp(L.reduce((a, row, j) => a + wv[j] / wn * 10 ** (row[i] / 10), 0)); }); return { spread: sp / fm.length, level: lv / fm.length }; };
+  function drawMs() {
+    const n = +document.getElementById("mn").value, L = total(n, par), m = metrics(L);
+    C.plot(document.getElementById("msSvg"), seatList.map((s, j) => ({ x: fm, y: L[j], color: colors[s], label: names[s] })), { xmin: 25, xmax: 100, xlog: true, ymin: Math.min(...L.flat()) - 3, ymax: Math.max(...L.flat()) + 3, xlabel: "frequency (Hz)", ylabel: "dB", h: 240, xticks: [25, 30, 40, 50, 60, 80, 100] });
+    document.getElementById("msRead").innerHTML = `<span><b>${C.fmt(m.spread, 2)} dB</b>mean seat-to-seat spread, 25–100 Hz</span><span><b>${C.fmt(m.level, 1)} dB</b>mean level</span>` + (n > 1 ? `<span><b>${par.slice(1).map(q => `${C.fmt(q[0] * 1000, 2)} ms, ${C.fmt(20 * Math.log10(q[1]), 1)} dB${q[2] < 0 ? ", inv." : ""}`).join(" / ")}</b>under-seat subs</span>` : "");
+  }
+  document.getElementById("mn").addEventListener("change", drawMs);
+  document.getElementById("mreset").addEventListener("click", () => { par = [[0, 1, 1], [0, 1, 1], [0, 1, 1]]; drawMs(); });
+  document.getElementById("mopt").addEventListener("click", () => {
+    document.getElementById("mn").value = "3";
+    par = [[0, 1, 1], [0, 1, 1], [0, 1, 1]];
+    const L0 = metrics(total(3, par)).level, gains = [-6, -4.5, -3, -1.5, 0].map(g => 10 ** (g / 20));
+    for (let it = 0; it < 3; it++) for (let k = 1; k < 3; k++) { let best = [Infinity, null];
+      for (const pol of [1, -1]) for (let d = -6; d <= 6.0001; d += 0.25) for (const g of gains) { const P = par.map(q => q.slice()); P[k] = [d / 1000, g, pol]; const m = metrics(total(3, P)), J = m.spread + 0.3 * Math.max(0, L0 - m.level); if (J < best[0]) best = [J, [d / 1000, g, pol]]; }
+      par[k] = best[1]; }
+    drawMs();
+  });
+  drawMs(); new ResizeObserver(drawMs).observe(document.getElementById("ms"));
+
+  // ---- LR4 vs linear phase in time ----
+  C.lab("lp", () => {
+    const type = document.getElementById("lpt").value, fc = C.val("lpf"), fs = 48000, N = 255, D = (N - 1) / 2, n = 480;
+    let lpI, hpI;
+    if (type === "lr") {
+      const imp = new Float64Array(n); imp[0] = 1;
+      const lpb = C.rbj("lowpass", fc, fs, Math.SQRT1_2), hpb = C.rbj("highpass", fc, fs, Math.SQRT1_2);
+      const nb = q => ({ b: q.b.map(v => v / q.a[0]), a: q.a.map(v => v / q.a[0]) });
+      lpI = C.filter(nb(lpb), C.filter(nb(lpb), imp)); hpI = C.filter(nb(hpb), C.filter(nb(hpb), imp));
+    } else {
+      const M = 2048, re = new Float64Array(M), im = new Float64Array(M);
+      for (let k = 0; k < M; k++) { const f = Math.min(k, M - k) * fs / M; re[k] = 1 / (1 + (f / fc) ** 4); }
+      C.fft(re, im); // real, even spectrum: the FFT gives M * impulse response (circular, centred at 0)
+      lpI = new Float64Array(n); hpI = new Float64Array(n);
+      for (let i = 0; i < N; i++) { const k = ((i - D) % M + M) % M, w = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 1) / (N + 1)); lpI[i] = re[k] / M * w; }
+      for (let i = 0; i < n; i++) hpI[i] = (i === D ? 1 : 0) - lpI[i];
+    }
+    const t = [], a = [], b = [], s = []; let ca = 0, cb = 0;
+    for (let i = 0; i < n; i++) { ca += lpI[i]; cb += hpI[i]; t.push(i / fs * 1000); a.push(ca); b.push(cb); s.push(ca + cb); }
+    C.plot(document.getElementById("lpSvg"), [{ x: t, y: a, color: C.col.teal, width: 1.6, label: "low-pass branch" }, { x: t, y: b, color: C.col.blue, width: 1.6, label: "high-pass branch" }, { x: t, y: s, color: C.col.yellow, width: 2.6, label: "sum" }],
+      { xmin: 0, xmax: n / fs * 1000, ymin: -0.6, ymax: 1.3, xlabel: "time (ms)", ylabel: "step response", h: 240 });
+    let pre = 0; if (type === "lin") for (let i = 0; i < D - 2; i++) pre = Math.max(pre, Math.abs(hpI[i]));
+    document.getElementById("lpRead").innerHTML = type === "lin" ? `<span><b>${C.fmt(D / fs * 1000, 2)} ms</b>latency</span><span><b>${C.fmt(20 * Math.log10(pre / Math.max(...hpI.map(Math.abs)) + 1e-9), 0)} dB</b>largest pre-ringing re branch peak</span>` : `<span><b>0 ms</b>latency</span><span><b>${C.fmt(Math.SQRT2 / (Math.PI * fc) * 1000, 3)} ms</b>group delay of the sum at low frequencies</span>`;
+  });
+}
+</script>

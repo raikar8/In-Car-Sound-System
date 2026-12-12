@@ -1,0 +1,253 @@
+<!--{"search": "Lecture on digital audio filters: difference equations, FIR and IIR, the z-transform, poles and zeros, the second-order section (biquad), Q, the bilinear transform and frequency warping, the RBJ cookbook formulas, cascades and implementation structures. A pole-zero lab designs any cookbook filter and plays noise through it; others show resonator decay and bilinear cramping.", "toc": [["diff", "Difference equations"], ["z", "The z-transform"], ["pz", "Poles and zeros"], ["q", "Second order and Q"], ["blt", "From analog to digital"], ["rbj", "The cookbook"], ["use", "Filters in the project"], ["cascade", "Cascades and structures"], ["deep", "Going deeper"], ["ex", "Exercises"], ["sum", "Summary"], ["read", "Reading"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Digital filters: the biquad</h1>
+      <p class="lede">Almost every filter in a car's DSP, every crossover, EQ band, tone control and protective high-pass, is built from one small recipe: five numbers and two samples of memory. Learn it once and you can read the whole signal path.</p>
+      <ul>
+        <li>How a filter with feedback can resonate, and how to see it on a map of poles and zeros</li>
+        <li>What Q means, precisely</li>
+        <li>How analog filter designs become digital ones, and where they bend near Nyquist</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 2–3.</p>
+    </div>
+    <div class="lab" id="hero">
+      <h4>Design a biquad</h4>
+      <div class="cols" style="gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))">
+        <svg id="pzSvg" role="img" aria-label="Pole-zero plot on the z-plane"></svg>
+        <svg id="bqSvg" role="img" aria-label="Magnitude response of the biquad"></svg>
+      </div>
+      <div class="controls">
+        <label>Type <select id="bt"><option>peaking</option><option>lowpass</option><option>highpass</option><option>bandpass</option><option>notch</option><option>lowshelf</option><option>highshelf</option><option>allpass</option></select></label>
+        <label>Frequency <output for="bf"></output><input id="bf" type="range" min="0" max="1000" value="500"></label>
+        <label>Q <output for="bq"></output><input id="bq" type="range" min="0.3" max="10" step="0.1" value="2"></label>
+        <label>Gain <output for="bg"></output><input id="bg" type="range" min="-15" max="15" step="0.5" value="9" data-unit=" dB"></label>
+        <label style="flex:0 0 auto">Zoom near z = 1 <input id="bz" type="checkbox" checked></label>
+        <div class="row"><button id="bplay" type="button">Hear it on noise</button><button id="bflat" type="button">Hear unfiltered</button></div>
+      </div>
+      <div class="readout" id="bRead"></div>
+      <p>At 48 kHz, 1 kHz is only 7.5° round the circle, so audio-band poles and zeros crowd near z = 1. Untick the zoom to see the whole circle.</p>
+    </div>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="diff">Difference equations</h2>
+<p>A digital filter computes each output sample from a few recent inputs and, possibly, a few recent outputs. The general linear recipe is a <strong>difference equation</strong>:</p>
+\[ y[n] = \sum_{k=0}^{M} b_k\, x[n-k] \;-\; \sum_{k=1}^{N} a_k\, y[n-k] \]
+<ul>
+<li>If all \(a_k = 0\), the output depends only on inputs. Its impulse response is just the list \(b_0, b_1, \dots, b_M\) and then stops: a <strong>finite impulse response (FIR)</strong> filter. FIR filters are always stable and can have exactly linear phase, but sharp responses need many taps. The sound-zone filters (2048 taps) and linear-phase crossovers are FIR.</li>
+<li>If some \(a_k \ne 0\), the output feeds back. One impulse at the input circulates forever, decaying (if the filter is stable): an <strong>infinite impulse response (IIR)</strong> filter. Feedback gives sharp resonances with very few coefficients, at the cost of non-linear phase and the possibility of instability.</li>
+</ul>
+<p>The workhorse of audio is the IIR filter with \(M = N = 2\), the <strong>biquad</strong> (bi-quadratic: two quadratic polynomials). Normalized so that \(a_0 = 1\), exactly as <code>dsp.py</code> stores it:</p>
+\[ y[n] = b_0x[n] + b_1x[n-1] + b_2x[n-2] - a_1y[n-1] - a_2y[n-2] \]
+<p>Five multiplications and four additions per sample. A 48 kHz channel with ten biquads costs 2.4 million multiplications per second, a tiny load for any DSP.</p>
+
+<h2 id="z">The z-transform: delays become algebra</h2>
+<p>Write \(z^{-1}\) for "delay by one sample". The <strong>z-transform</strong> of a sequence is \(X(z) = \sum_n x[n]\,z^{-n}\), and delaying a signal by \(k\) samples multiplies its transform by \(z^{-k}\). Transforming the difference equation term by term turns it into algebra:</p>
+\[ Y(z)\big(1 + a_1z^{-1} + a_2z^{-2}\big) = X(z)\big(b_0 + b_1z^{-1} + b_2z^{-2}\big) \]
+\[ H(z) = \frac{Y(z)}{X(z)} = \frac{b_0 + b_1 z^{-1} + b_2 z^{-2}}{1 + a_1 z^{-1} + a_2 z^{-2}} \]
+<p>\(H(z)\) is the <strong>transfer function</strong>. To get the frequency response, evaluate it on the <strong>unit circle</strong>, \(z = e^{j\omega}\) with \(\omega = 2\pi f/f_s\): as the frequency rises from 0 to Nyquist, \(z\) walks counter-clockwise along the upper half of the circle from \(z = 1\) to \(z = -1\).</p>
+\[ H(e^{j\omega}) = \frac{b_0 + b_1 e^{-j\omega} + b_2 e^{-2j\omega}}{1 + a_1 e^{-j\omega} + a_2 e^{-2j\omega}} \]
+<p>This is exactly what <code>dsp.response()</code> computes for every biquad, and what <code>C.freqz</code> computes in these labs.</p>
+
+<h2 id="pz">Poles and zeros: a map of the filter</h2>
+<p>Factor the numerator and denominator:</p>
+\[ H(z) = b_0\,\frac{(1 - q_1 z^{-1})(1 - q_2 z^{-1})}{(1 - p_1 z^{-1})(1 - p_2 z^{-1})} \]
+<p>The \(q_i\) are the <strong>zeros</strong> (where \(H = 0\)) and the \(p_i\) are the <strong>poles</strong> (where \(H\) is infinite). For real coefficients they are either real or come in complex-conjugate pairs. Their positions in the complex plane tell you the whole response at a glance, because</p>
+\[ |H(e^{j\omega})| = |b_0|\,\frac{|e^{j\omega} - q_1|\,|e^{j\omega} - q_2|}{|e^{j\omega} - p_1|\,|e^{j\omega} - p_2|} \]
+<p>Stand at the point \(e^{j\omega}\) on the unit circle. The gain is the product of your distances to the zeros divided by the product of your distances to the poles. Walking past a pole that sits close to the circle, the denominator becomes small: a peak. Walking past a zero near or on the circle: a dip or a complete null. That is the left panel of the lab above: move the frequency and Q, and watch the poles (×) and zeros (○) move.</p>
+<div class="idea"><b>Key idea.</b> Poles push the response up, zeros pull it down; the closer to the unit circle, the sharper the effect. The angle sets the frequency. A filter is stable exactly when all its poles are strictly inside the unit circle.</div>
+<p>Why inside? A pole at \(p\) contributes a term \(p^n\) to the impulse response (by partial fractions, \(1/(1 - pz^{-1}) = \sum p^n z^{-n}\)). That term decays only if \(|p| < 1\). Zeros, by contrast, may sit anywhere; zeros outside the circle make the filter non-minimum-phase (Lecture 3) but not unstable.</p>
+
+<h2 id="q">The second-order resonance and Q</h2>
+<p>A pair of poles at \(p = r e^{\pm j\theta}\) gives the denominator \(1 - 2r\cos\theta\, z^{-1} + r^2 z^{-2}\), so \(a_1 = -2r\cos\theta\) and \(a_2 = r^2\). The impulse response is a decaying sinusoid:</p>
+\[ h[n] \propto r^n \sin\big((n+1)\theta\big), \qquad f_{\text{ring}} = \frac{\theta}{2\pi} f_s, \qquad \tau = \frac{-1}{f_s \ln r}\ \text{seconds} \]
+<p>For \(r\) close to 1, the −3 dB bandwidth of the peak is approximately</p>
+\[ B \approx \frac{(1 - r)\, f_s}{\pi}\ \text{Hz} \]
+<p>The <strong>quality factor</strong> is the centre frequency divided by that bandwidth, \(Q = f_0/B\). A high Q means a narrow peak, poles close to the circle, and a long ring: the resonance stores energy for about \(Q/\pi\) cycles before it decays to \(1/e\) in amplitude. A cabin mode with Q = 8 at 60 Hz rings for about 40 ms: that lingering is what "boomy" bass sounds like.</p>
+<div class="lab" id="res">
+  <h4>Lab: place a pole pair</h4>
+  <svg id="resIr" role="img" aria-label="Impulse response of a two-pole resonator"></svg>
+  <svg id="resMag" role="img" aria-label="Magnitude response of the resonator"></svg>
+  <div class="controls">
+    <label>Pole angle (frequency) <output for="ra"></output><input id="ra" type="range" min="20" max="400" value="100" data-unit=" Hz"></label>
+    <label>Pole radius r <output for="rr"></output><input id="rr" type="range" min="0.9" max="0.9995" step="0.0005" value="0.995"></label>
+  </div>
+  <div class="readout" id="resRead"></div>
+  <p>Sample rate 4 kHz here so the ringing is easy to see. Push r towards 1: the peak sharpens and the ringing lasts longer. At r = 1 the filter would ring forever (an oscillator); beyond it, it would explode.</p>
+</div>
+<h3>The analog second-order section</h3>
+<p>Filter designers think first in the analog domain, with the Laplace variable \(s\) (where \(s = j2\pi f\) on the frequency axis). The standard second-order low-pass is</p>
+\[ H(s) = \frac{\omega_0^2}{s^2 + \dfrac{\omega_0}{Q}s + \omega_0^2}, \qquad \omega_0 = 2\pi f_0 \]
+<p>Its two poles are at \(s = -\frac{\omega_0}{2Q} \pm j\omega_0\sqrt{1 - \frac{1}{4Q^2}}\). For \(Q = 1/\sqrt 2 \approx 0.707\) the response is as flat as possible in the passband with no peak (the <strong>Butterworth</strong> response) and is −3 dB at \(f_0\). For \(Q = 0.5\) the two poles coincide (critically damped, two first-order filters in a row). For \(Q > 0.707\) a peak appears near \(f_0\), of height about \(20\log_{10}Q\) dB for large Q. Crossovers (Lecture 6) are cascades of such sections with specific Qs.</p>
+
+<h2 id="blt">From analog to digital: the bilinear transform</h2>
+<p>To turn \(H(s)\) into \(H(z)\), the standard method replaces \(s\) by</p>
+\[ s \;\leftarrow\; \frac{2}{T}\,\frac{1 - z^{-1}}{1 + z^{-1}} \]
+<p>This <strong>bilinear transform</strong> maps the whole left half of the s-plane (stable analog poles) into the inside of the unit circle (stable digital poles), and the entire analog frequency axis \(0 \dots \infty\) onto the digital range \(0 \dots f_s/2\). It cannot alias, because it squeezes infinitely many analog hertz into a finite digital band. The squeeze is non-linear (<strong>frequency warping</strong>):</p>
+\[ \omega_{\text{analog}} = \frac{2}{T}\tan\!\left(\frac{\omega_{\text{digital}}}{2}\right) \]
+<p>At low frequencies the two agree; near Nyquist the digital response is compressed. To make an important frequency (a centre or cutoff) land in the right place, the analog design is <strong>prewarped</strong>: designed at \(\tan(\pi f_0/f_s)\cdot 2/T\) instead of \(2\pi f_0\). The RBJ formulas below do this automatically. What remains is a change of shape near Nyquist (<em>cramping</em>): a bell centred at 15 kHz cannot be symmetric on a log axis when the axis ends at 24 kHz.</p>
+<div class="lab" id="warp">
+  <h4>Lab: an analog bell and its digital copy</h4>
+  <svg id="warpSvg" role="img" aria-label="Analog and digital peaking filter responses"></svg>
+  <div class="controls">
+    <label>Centre frequency <output for="wf"></output><input id="wf" type="range" min="1000" max="20000" step="100" value="12000" data-unit=" Hz"></label>
+    <label>Sample rate <select id="ws"><option>44100</option><option selected>48000</option><option>96000</option></select></label>
+  </div>
+  <p>Q = 1, +9 dB. At 1 kHz the curves coincide. Near Nyquist the digital bell is squeezed against the upper edge and its gain at 20 kHz is lower. Doubling the sample rate removes most of the difference. For EQ in the treble this is why some processors oversample, or use matched designs that fit the analog magnitude more closely.</p>
+</div>
+
+<h2 id="rbj">The cookbook</h2>
+<p>Robert Bristow-Johnson's "Audio EQ Cookbook" [RBJ] gives prewarped bilinear designs for every common audio filter in a few lines each. With</p>
+\[ \omega_0 = 2\pi\frac{f_0}{f_s},\quad \alpha = \frac{\sin\omega_0}{2Q},\quad A = 10^{G/40} \]
+<div class="scroll"><table>
+<thead><tr><th>Type</th><th>b₀, b₁, b₂</th><th>a₀, a₁, a₂</th></tr></thead>
+<tbody>
+<tr><td>Low-pass</td><td>\(\frac{1-\cos\omega_0}{2},\ 1-\cos\omega_0,\ \frac{1-\cos\omega_0}{2}\)</td><td>\(1+\alpha,\ -2\cos\omega_0,\ 1-\alpha\)</td></tr>
+<tr><td>High-pass</td><td>\(\frac{1+\cos\omega_0}{2},\ -(1+\cos\omega_0),\ \frac{1+\cos\omega_0}{2}\)</td><td>same</td></tr>
+<tr><td>Band-pass (0 dB peak)</td><td>\(\alpha,\ 0,\ -\alpha\)</td><td>same</td></tr>
+<tr><td>Notch</td><td>\(1,\ -2\cos\omega_0,\ 1\)</td><td>same</td></tr>
+<tr><td>Allpass</td><td>\(1-\alpha,\ -2\cos\omega_0,\ 1+\alpha\)</td><td>same</td></tr>
+<tr><td>Peaking EQ</td><td>\(1+\alpha A,\ -2\cos\omega_0,\ 1-\alpha A\)</td><td>\(1+\alpha/A,\ -2\cos\omega_0,\ 1-\alpha/A\)</td></tr>
+</tbody></table></div>
+<p>(The shelves are a little longer; they are in <code>dsp.py</code> and <code>course.js</code>.) Divide everything by \(a_0\) to normalize. Notice how much the table reveals:</p>
+<ul>
+<li>All of them share the same denominator family: the poles depend only on \(f_0\) and Q. The type is decided by where the zeros go.</li>
+<li>The notch puts its zeros exactly on the unit circle at \(\pm\omega_0\): an infinitely deep null.</li>
+<li>The allpass numerator is the denominator reversed: zeros at the mirror images \(1/p^*\) of the poles, so every frequency has gain exactly 1, while the phase turns by 360° around \(f_0\). Used to match the phase of two paths (Lecture 6).</li>
+<li>The peaking filter with gain \(-G\) swaps \(A\) for \(1/A\), which swaps numerator and denominator: <strong>a cut is the exact inverse of the boost with the same Q</strong>. Its gain at \(f_0\) is \(A^2\) (that is, G dB) and it is 0 dB far away. The Q here is defined so the boost and cut bells are mirror images in dB.</li>
+</ul>
+
+<h2 id="use">Where each filter is used in the project</h2>
+<div class="scroll"><table>
+<thead><tr><th>Filter</th><th>Job</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>High-pass</td><td>Protective: keep bass out of small drivers (below each module's <code>hpMinHz</code>)</td><td><code>topology.py</code>, <code>graph.py</code></td></tr>
+<tr><td>Cascaded low/high-pass</td><td>Linkwitz–Riley crossovers between woofer, mid, tweeter; bass management at 80 Hz</td><td><code>crossover.py</code>, <code>dsp.linkwitz_riley</code></td></tr>
+<tr><td>Peaking</td><td>Cabin EQ: up to 8 bands per output, cuts to −12 dB, boosts to +3 dB</td><td><code>eqfit.py</code></td></tr>
+<tr><td>Shelves</td><td>Tone controls (bass/treble ±6 dB), the dynamic bass EQ (at 1.5× box resonance), loudness compensation</td><td><code>graph.py</code>, <code>engine/dynamics.py</code>, <code>iso226.py</code></td></tr>
+<tr><td>Allpass</td><td>Phase matching between paths of different crossover order</td><td><code>dsp.lr_allpass</code></td></tr>
+<tr><td>Band-limiting low-pass</td><td>Anti-aliasing in the ANC chain (4th-order Butterworth at 700 Hz)</td><td><code>anc.py</code></td></tr>
+</tbody></table></div>
+
+<h2 id="cascade">Cascades and implementation structures</h2>
+<p>Higher-order filters are built as <strong>cascades of second-order sections</strong> (SOS), never as one big polynomial. A 4th-order Butterworth low-pass is two biquads with \(Q = 0.5412\) and \(Q = 1.3066\); in general, for order \(N\),</p>
+\[ Q_k = \frac{1}{2\cos\left(\frac{(2k-1)\pi}{2N}\right)}, \qquad k = 1, \dots, N/2 \]
+<p>Why not one big polynomial? Its roots are extremely sensitive to rounding of the coefficients: a tiny error in one coefficient of a 10th-order denominator can move a pole outside the unit circle. In a cascade each pole pair depends only on its own two coefficients.</p>
+<h3>Direct forms</h3>
+<p>The same biquad can be computed in several orders of operations. <strong>Direct form I</strong> keeps two past inputs and two past outputs (four memory cells) and computes the equation literally; it is robust in fixed point because there is only one rounding point. <strong>Transposed direct form II</strong> needs only two memory cells and has good floating-point behaviour:</p>
+\[ y = b_0 x + s_1,\qquad s_1 \leftarrow b_1 x - a_1 y + s_2,\qquad s_2 \leftarrow b_2 x - a_2 y \]
+<p>A practical trap: a low-frequency filter at a high sample rate (say a 30 Hz high-pass at 48 kHz) has poles extremely close to \(z = 1\), \(a_1 \approx -2\), \(a_2 \approx 1\). Small rounding errors then become large relative errors in the response, and in fixed point the internal states can grow large. Lecture 15 shows how the project's C++ core handles this with extra precision and error feedback, and how coefficient changes are smoothed to avoid clicks.</p>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Why the bilinear transform preserves stability</h3>
+<p>Invert the mapping: \(z = \frac{1 + sT/2}{1 - sT/2}\). For \(s = \sigma + j\Omega\), \(|z|^2 = \frac{(1+\sigma T/2)^2 + (\Omega T/2)^2}{(1-\sigma T/2)^2 + (\Omega T/2)^2}\), which is less than 1 exactly when \(\sigma < 0\). So stable analog poles (left half-plane) become stable digital poles, and the imaginary axis \(\sigma = 0\) maps onto \(|z| = 1\). On it, \(z = e^{j\omega}\) gives \(s = \frac{2}{T}\,j\tan(\omega/2)\): the warping law.</p>
+<h3>Bandwidth of a pole pair</h3>
+<p>Near the pole, \(|e^{j\omega} - re^{j\theta}| \approx \sqrt{(1-r)^2 + (\omega - \theta)^2}\). The gain falls by \(\sqrt 2\) (−3 dB) when \(|\omega - \theta| = 1 - r\), so the bandwidth is \(2(1-r)\) radians per sample, i.e. \(B = (1-r)f_s/\pi\) Hz, provided the conjugate pole is far away (\(\theta\) not too close to 0 or \(\pi\)).</p>
+<h3>Deriving the peaking filter</h3>
+<p>Start from the analog bell \(H(s) = \frac{s^2 + s\,(A/Q) + 1}{s^2 + s/(AQ) + 1}\) (normalized to \(\omega_0 = 1\)). At \(s = j\), \(H = A^2\); for \(s \to 0\) or \(\infty\), \(H \to 1\). Apply the prewarped bilinear transform \(s \leftarrow \frac{1}{\tan(\omega_0/2)}\frac{1-z^{-1}}{1+z^{-1}}\), multiply through by \((1+z^{-1})^2\), and use \(\alpha = \sin\omega_0/(2Q)\) with the identities \(\frac{1-\cos\omega_0}{1+\cos\omega_0} = \tan^2(\omega_0/2)\): the cookbook coefficients drop out. (Try it; it is half a page.)</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>A biquad has poles at \(0.98\,e^{\pm j\,0.0131}\) at 48 kHz. At what frequency does it ring, how wide is its peak, and what is its Q?
+<details><summary>Answer</summary>f = 0.0131/(2π) × 48 000 = 100 Hz. B ≈ 0.02 × 48 000/π = 306 Hz, Q ≈ 0.33. (So this is not a sharp peak; r must be much closer to 1 for a narrow resonance at low frequency: r = 0.998 gives B ≈ 31 Hz, Q ≈ 3.3.)</details></li>
+<li>Compute the normalized coefficients of a Butterworth (Q = 0.7071) low-pass at 1 kHz, 48 kHz.
+<details><summary>Answer</summary>ω₀ = 0.1309, cos ω₀ = 0.99144, sin ω₀ = 0.13053, α = 0.09230. a₀ = 1.0923: b = [0.003916, 0.007832, 0.003916], a = [1, −1.81534, 0.83100]. Check: Σb/Σa = 0.01566/0.01566 = 1 at DC.</details></li>
+<li>Show that a peaking boost of +6 dB followed by a peaking cut of −6 dB with the same f₀ and Q is exactly flat.
+<details><summary>Answer</summary>With A → 1/A, the numerator coefficients 1 ± α/A become the old denominator and vice versa, so H_cut = 1/H_boost and the product is 1 at every frequency.</details></li>
+<li>What are the Qs of the sections of a 6th-order Butterworth filter?
+<details><summary>Answer</summary>N = 6: Q = 1/(2cos(15°)) = 0.5176, 1/(2cos(45°)) = 0.7071, 1/(2cos(75°)) = 1.9319.</details></li>
+<li><em>(Harder.)</em> Design a digital notch at 50 Hz (fs = 48 kHz) with a −3 dB width of 2 Hz using the cookbook. Then show that its poles are at radius about \(1 - \pi B/f_s\).
+<details><summary>Answer</summary>Q = 50/2 = 25. ω₀ = 0.006545, α = sin(ω₀)/(2Q) = 1.309e−4. Denominator (normalized) a₂ = (1 − α)/(1 + α), so r = √a₂ ≈ 1 − α = 1 − 1.309e−4; and πB/f_s = π·2/48 000 = 1.309e−4. ✓</details></li>
+<li><em>(Harder.)</em> A first-order IIR smoother \(y[n] = (1-c)\,x[n] + c\,y[n-1]\) is used to follow an envelope. What \(c\) gives a time constant of 0.3 s at 48 kHz? Where is its pole and what is its −3 dB frequency?
+<details><summary>Answer</summary>c = e^{−1/(0.3·48 000)} = 0.999931. Pole at z = c on the real axis. −3 dB at f ≈ (1 − c) f_s / (2π) = 0.53 Hz (= 1/(2π · 0.3 s)). The dynamic bass EQ's release uses exactly such a smoother.</details></li>
+<li><em>(Harder.)</em> Why does the allpass with numerator = reversed denominator have unit magnitude everywhere?
+<details><summary>Answer</summary>Numerator z⁻²A(z⁻¹) for real coefficients. On the unit circle, |A(e^{−jω})| = |A(e^{jω})*| = |A(e^{jω})| and |e^{−2jω}| = 1, so |H| = 1.</details></li>
+</ol>
+
+<h2 id="sum">Summary</h2>
+<ul>
+<li>FIR filters use only inputs (always stable, can be linear phase); IIR filters feed back (sharp with few coefficients).</li>
+<li>The z-transform turns delays into powers of \(z^{-1}\); the frequency response is \(H(z)\) on the unit circle.</li>
+<li>Poles near the circle make peaks, zeros make dips; poles must be inside for stability. Pole radius sets bandwidth and ringing; Q = f₀/B.</li>
+<li>The bilinear transform maps stable analog designs to stable digital ones, warping frequency near Nyquist; prewarping fixes the key frequency.</li>
+<li>The RBJ cookbook gives every common audio filter. High orders are cascades of biquads.</li>
+</ul>
+<h2 id="read">Reading</h2>
+<ul>
+<li>R. Bristow-Johnson, "Cookbook formulae for audio EQ biquad filter coefficients" [RBJ], and the W3C Audio EQ Cookbook note based on it.</li>
+<li>J. O. Smith III, <em>Introduction to Digital Filters with Audio Applications</em>: chapters on poles and zeros, the biquad and the bilinear transform (Stanford CCRMA, Music 320).</li>
+<li>Oppenheim and Schafer, <em>Discrete-Time Signal Processing</em>, chapter 6 (structures) and 7 (filter design).</li>
+<li>U. Zölzer, <em>Digital Audio Signal Processing</em>, 2nd ed., Wiley, 2008: chapter 5 on audio filters and their fixed-point implementation.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const fs = 48000;
+  const bf = () => 20 * 1000 ** (C.val("bf") / 1000);
+  const roots = (c) => { const [a, b, d] = c; const disc = b * b - 4 * a * d; if (Math.abs(a) < 1e-12) return []; if (disc >= 0) return [[(-b + Math.sqrt(disc)) / (2 * a), 0], [(-b - Math.sqrt(disc)) / (2 * a), 0]]; return [[-b / (2 * a), Math.sqrt(-disc) / (2 * a)], [-b / (2 * a), -Math.sqrt(-disc) / (2 * a)]]; };
+  let cur = null;
+  C.lab("hero", () => {
+    const t = document.getElementById("bt").value, f0 = bf(), Q = C.val("bq"), G = C.val("bg");
+    document.querySelector('output[for="bf"]').textContent = `${C.fmt(f0, 0)} Hz`;
+    const gainUsed = ["peaking", "lowshelf", "highshelf"].includes(t);
+    document.getElementById("bg").disabled = !gainUsed;
+    cur = C.rbj(t, f0, fs, Q, G);
+    // pole-zero plot
+    const svg = document.getElementById("pzSvg"), W = Math.max(svg.clientWidth, 160), H = W;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = `${H}px`; svg.replaceChildren();
+    const zoom = document.getElementById("bz").checked;
+    const all = roots(cur.a).concat(roots(cur.b)).filter(z => Math.hypot(z[0], z[1]) < 3);
+    const span = Math.max(0.01, ...all.map(z => Math.hypot(1 - z[0], z[1]))) * 2.4;
+    const R = zoom ? W * 0.5 / span : W * 0.36, c0 = zoom ? 1 - span * 0.55 : 0;
+    const cx0 = W / 2 - c0 * R, cy0 = H / 2, P = ([x, y]) => [cx0 + x * R, cy0 - y * R];
+    const cpz = C.el("clipPath", { id: "pzc" }, C.el("defs", {}, svg)); C.el("rect", { x: 0, y: 0, width: W, height: H }, cpz);
+    C.el("line", { x1: 4, x2: W - 4, y1: cy0, y2: cy0, stroke: C.col.grid }, svg);
+    C.el("line", { x1: cx0, x2: cx0, y1: 4, y2: H - 4, stroke: C.col.grid }, svg);
+    C.el("circle", { cx: cx0, cy: cy0, r: R, fill: "none", stroke: C.col.axis, "stroke-width": 1.5 }, svg);
+    const w = 2 * Math.PI * f0 / fs, [ux, uy] = P([Math.cos(w), Math.sin(w)]);
+    C.el("circle", { cx: ux, cy: uy, r: 4, fill: C.col.yellow }, svg);
+    C.el("text", { x: 6, y: 16, fill: C.col.dim, "font-size": 12, text: zoom ? `z-plane, zoomed ×${C.fmt(0.72 / span * 1.33, 0)} near z = 1` : "z-plane" }, svg);
+    for (const z of roots(cur.b)) { const [x, y] = P(z); if (Math.abs(x) < 5 * W && Math.abs(y) < 5 * W) C.el("circle", { cx: x, cy: y, r: 6, fill: "none", stroke: C.col.teal, "stroke-width": 2.2 }, svg); }
+    for (const p of roots(cur.a)) { const [x, y] = P(p); C.el("path", { d: `M${x - 5},${y - 5}L${x + 5},${y + 5}M${x - 5},${y + 5}L${x + 5},${y - 5}`, stroke: C.col.red, "stroke-width": 2.4 }, svg); }
+    C.el("text", { x: 6, y: H - 8, fill: C.col.dim, "font-size": 12, text: "× poles  ○ zeros" }, svg);
+    // magnitude
+    const f = C.logspace(20, 20000, 400), mag = f.map(x => C.db(C.cx.abs(C.freqz(cur.b, cur.a, x, fs))));
+    C.plot(document.getElementById("bqSvg"), [{ x: f, y: mag, color: C.col.teal }], { xmin: 20, xmax: 20000, xlog: true, ymin: -30, ymax: 18, ylabel: "dB", h: W, legend: false, marks: [{ x: f0 }], xticks: [20, 100, 1000, 10000] });
+    const pr = roots(cur.a).map(p => Math.hypot(p[0], p[1]));
+    document.getElementById("bRead").innerHTML = `<span><b>${cur.b.map(v => v.toFixed(5)).join(", ")}</b>b₀ b₁ b₂</span><span><b>1, ${cur.a.slice(1).map(v => v.toFixed(5)).join(", ")}</b>a₀ a₁ a₂</span><span><b>${C.fmt(Math.max(...pr), 4)}</b>pole radius</span>`;
+  });
+  const noise = filt => { const n = 48000 * 2, r = C.rng(3), x = new Float64Array(n); for (let i = 0; i < n; i++) x[i] = (r() * 2 - 1) * 0.5; const y = filt ? C.filter(cur, x) : x; for (let i = 0; i < 960; i++) { y[i] *= i / 960; y[n - 1 - i] *= i / 960; } return y; };
+  document.getElementById("bplay").onclick = () => C.play(noise(true), 48000, 0.15);
+  document.getElementById("bflat").onclick = () => C.play(noise(false), 48000, 0.15);
+
+  // resonator
+  C.lab("res", () => {
+    const fsr = 4000, f0 = C.val("ra"), r = C.val("rr"), th = 2 * Math.PI * f0 / fsr;
+    const a = [1, -2 * r * Math.cos(th), r * r], b = [1 - r, 0, 0];
+    const n = 400, x = new Float64Array(n); x[0] = 1;
+    const y = C.filter({ b, a }, x), ns = Array.from({ length: n }, (_, i) => i / fsr * 1000);
+    const pk = Math.max(...y.map(Math.abs));
+    C.plot(document.getElementById("resIr"), [{ x: ns, y: Array.from(y, v => v / pk), color: C.col.yellow, width: 1.5 }], { xmin: 0, xmax: 100, ymin: -1.1, ymax: 1.1, xlabel: "time (ms)", ylabel: "impulse response", h: 170, legend: false, yticks: [-1, 0, 1] });
+    const f = C.logspace(10, 2000, 400), H = f.map(v => C.db(C.cx.abs(C.freqz(b, a, v, fsr))));
+    const top = Math.max(...H);
+    C.plot(document.getElementById("resMag"), [{ x: f, y: H.map(v => v - top), color: C.col.teal }], { xmin: 10, xmax: 2000, xlog: true, ymin: -40, ymax: 3, xlabel: "frequency (Hz)", ylabel: "dB re peak", h: 170, legend: false });
+    const B = (1 - r) * fsr / Math.PI, tau = -1 / (fsr * Math.log(r));
+    document.getElementById("resRead").innerHTML = `<span><b>${C.fmt(B, 1)} Hz</b>bandwidth ≈ (1−r)·fs/π</span><span><b>${C.fmt(f0 / B, 1)}</b>Q</span><span><b>${C.fmt(tau * 1000, 1)} ms</b>decay time constant</span><span><b>${C.fmt(6.91 * tau * 1000, 0)} ms</b>to decay 60 dB</span>`;
+  });
+
+  // warping
+  C.lab("warp", () => {
+    const f0 = C.val("wf"), fsw = +document.getElementById("ws").value, A = 10 ** (9 / 40), Q = 1;
+    const f = C.logspace(200, fsw / 2 * 0.999, 400);
+    const analog = f.map(v => { const s = [0, v / f0]; const num = C.cx.add(C.cx.add(C.cx.mul(s, s), C.cx.scale(s, A / Q)), [1, 0]); const den = C.cx.add(C.cx.add(C.cx.mul(s, s), C.cx.scale(s, 1 / (A * Q))), [1, 0]); return C.db(C.cx.abs(C.cx.div(num, den))); });
+    const bq = C.rbj("peaking", Math.min(f0, fsw / 2 * 0.98), fsw, Q, 9);
+    const dig = f.map(v => C.db(C.cx.abs(C.freqz(bq.b, bq.a, v, fsw))));
+    C.plot(document.getElementById("warpSvg"), [{ x: f, y: analog, color: "rgba(233,237,249,.6)", dash: "5 4", label: "Analog prototype" }, { x: f, y: dig, color: C.col.yellow, label: `Digital at ${fsw / 1000} kHz` }],
+      { xmin: 200, xmax: 24000, xlog: true, ymin: -1, ymax: 10, xlabel: "frequency (Hz)", ylabel: "dB", h: 220, marks: [{ x: fsw / 2, label: "Nyquist", color: C.col.red }], xticks: [200, 500, 1000, 2000, 5000, 10000, 20000] });
+  });
+}
+</script>
