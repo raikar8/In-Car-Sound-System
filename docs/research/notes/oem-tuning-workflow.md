@@ -134,7 +134,7 @@ The best published data on preferred in-car response is **Patrick Dennis (Nissan
 - Bentley/Naim engineers favour accurate, natural bass over loud, one-note bass. — [The Drive, 2018](https://www.thedrive.com/tech/23076/automakers-and-audio-companies-are-pushing-in-car-music-technology-farther-than-ever)
 
 ### Inferences
-- In-car preferred bass (about +13 dB in Dennis 2015) is larger than the in-room loudspeaker preferences from Harman's studies (about +5 to +11 dB depending on training). Road noise masking, the static/parked test context and cabin expectations may all contribute. This is an inference; the paper's discussion was not read in full.
+- In-car preferred bass (about +13 dB in Dennis 2015) appears larger than in-room loudspeaker preferences, which vary with taste and training [Olive2013]; the "+5 to +11 dB" range once quoted here could not be confirmed from the abstract. Road noise masking, the static/parked test context and cabin expectations may all contribute. This is an inference; the paper's discussion was not read in full.
 - The "Harman in-car target" often quoted on forums is probably an extrapolation of Harman's in-room or headphone targets, or of Dennis's Nissan study, not a published Harman automotive curve. Treat claims otherwise as unverified.
 
 ### Gaps

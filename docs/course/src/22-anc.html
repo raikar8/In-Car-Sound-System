@@ -9,7 +9,7 @@
         <li>Why even a perfect controller is limited by coherence</li>
         <li>Why the quiet is greatest at the microphone and fades within a few decimetres</li>
       </ul>
-      <p class="dim">Relies on: Lectures 4, 7, 18, 21.</p>
+      <p class="dim">Relies on: Lectures 0, 4, 7, 18, 21.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Lab: feedforward cancellation of broadband road noise</h4>
@@ -21,7 +21,7 @@
         <label>Noise not seen by the sensor <output for="anu"></output><input id="anu" type="range" min="0" max="40" step="2" value="20" data-unit=" dB below"></label>
       </div>
       <div class="readout" id="ancRead"></div>
-      <p class="dim">One accelerometer, one speaker, one microphone, at a 2 kHz control rate; 64-tap controller adapted by normalized filtered-x LMS for 20 s with a perfect secondary-path model. The noise has a broad spectrum with the tyre cavity resonance at 215 Hz. Dashed: the coherence limit, what no controller can beat. With one noise process that the sensor sees well, the reduction is far larger than the 3.5 dB the project gets in the car, where four independent processes per wheel, crosstalk and several microphones lower the coherence; set the sliders to about 6 dB to see a similar limit.</p>
+      <p class="dim">One accelerometer, one speaker, one microphone, at a 2 kHz control rate; 64-tap controller adapted by normalized filtered-x LMS for 20 s with a perfect secondary-path model. The noise has a broad spectrum with the tyre cavity resonance at 215 Hz. Dashed: the coherence limit, what no controller can beat. With one noise process that the sensor sees well, the limit and the reduction are far larger than in the project's car. There, four independent processes per wheel and crosstalk lower the coherence, so the limit is 13.3 dB; set both noise sliders to 12 dB to see a similar limit. The car then loses most of the rest to causality and to learning with many channels at once, and gets 3.5 dB (see "Four levels of performance").</p>
     </div>
   </div>
 </section>
@@ -44,7 +44,7 @@
 headliner microphones (error e) ──► adapt W so that e becomes small</code></pre>
 
 <h2 id="coh">The coherence limit</h2>
-<p>A feedforward controller can only cancel the part of the noise that its references can predict. Consider one reference and one microphone, and a controller that is ideal (any filter, even non-causal). At each frequency the residual is \(E = D + H X\), with \(H\) the total filter from reference to microphone. Minimizing \(E|E|^2 = S_{dd} + 2\operatorname{Re}(H S_{xd}) + |H|^2 S_{xx}\) gives \(H_o = -S_{dx}/S_{xx}\) and the residual</p>
+<p>A feedforward controller can only cancel the part of the noise that its references can predict. Consider one reference and one microphone, and a controller that is ideal (any filter, even non-causal). At each frequency the residual is \(E = D + H X\), with \(H\) the total filter from reference to microphone. Minimizing the residual power \(S_{ee} = S_{dd} + 2\operatorname{Re}(H S_{xd}) + |H|^2 S_{xx}\) gives \(H_o = -S_{dx}/S_{xx}\) and the residual</p>
 \[ S_{ee,\min} = S_{dd}\left(1 - \gamma^2\right), \qquad \gamma^2 = \frac{|S_{xd}|^2}{S_{xx}S_{dd}} \]
 <p>where \(\gamma^2\) is the <strong>coherence</strong> between the reference and the disturbance (Lecture 18 used the same quantity between two points). The best possible noise reduction is therefore</p>
 \[ \boxed{\ \mathrm{NR}_{\max} = -10\log_{10}\left(1 - \gamma^2\right)\ } \]
@@ -60,25 +60,25 @@ headliner microphones (error e) ──► adapt W so that e becomes small</code>
 <p>The Wiener controller above may be non-causal: it may need to react before the reference has even moved. A real controller cannot. For broadband random noise (which cannot be predicted from its own past), feedforward control works only if the anti-noise can arrive at the microphone no later than the noise:</p>
 \[ \tau_{\text{secondary}} = \tau_{\text{converters}} + \tau_{\text{processing}} + \tau_{\text{speaker}\to\text{mic}} \;\le\; \tau_{\text{primary}} = \tau_{\text{structure}} + \tau_{\text{panel}\to\text{mic}} \]
 <p>Road noise is favourable: bending waves take a few milliseconds to cross the body from the suspension mounts, and the sound then crosses the cabin. In the project's model the noise reaches the headliner microphones 9.0 ms after the accelerometers see it; the anti-noise takes 7.2 ms (1.5 ms of converters and processing, the controller's 2 kHz decimation filters, the woofer's own response and its trip across the cabin). The margin is 1.8 ms.</p>
-<p>In the lab, make the anti-noise delay longer than the lead and watch the broadband reduction collapse. Only the tyre cavity peak keeps some reduction: a lightly damped resonance rings for many periods, so its future is partly predictable from its past. That is why narrowband noise (engine orders, the cavity mode) can be cancelled even without a causal margin, and broadband noise cannot.</p>
+<p>In the lab, make the anti-noise delay longer than the lead and watch the broadband reduction collapse. Only the resonant bands keep some reduction, a few dB each: the tyre cavity peak and, for small deficits, the 90 Hz body resonance. A lightly damped resonance rings for many periods, so its future is partly predictable from its past. The other bands get no reduction, and some even get louder: the controller minimizes the total error, and accepts more noise in weak bands in exchange for less in strong ones. That is why narrowband noise (engine orders, the cavity mode) can be cancelled even without a causal margin, and broadband noise cannot.</p>
 <p>The <code>road-anc</code> check tests this directly: adding 10 ms of latency drops the reduction at the front microphones from 3.5 dB to 0.9 dB.</p>
 
 <h2 id="hier">Four levels of performance</h2>
 <p>To judge an adaptive system honestly, the project computes four numbers from the same model, which must come in this order:</p>
 <table>
-<thead><tr><th>Level</th><th>What limits it</th><th>Driver, 40–200 Hz at the mic</th></tr></thead>
+<thead><tr><th>Level</th><th>What limits it</th><th>Driver, 40–200 Hz at the mic (structure-borne noise)</th></tr></thead>
 <tbody>
-<tr><td>Coherence limit</td><td>what the references can see</td><td>highest (by definition)</td></tr>
+<tr><td>Coherence limit</td><td>what the references can see</td><td>13.3 dB (no linear controller can beat it)</td></tr>
 <tr><td>Non-causal Wiener filter</td><td>the speakers' ability to reproduce the needed field at all microphones</td><td>13.3 dB</td></tr>
 <tr><td>Best causal filter (128 taps)</td><td>causality and filter length; found by conjugate gradients on recorded signals</td><td>6.3 dB</td></tr>
 <tr><td>Adaptive FxLMS</td><td>finite adaptation time, gradient noise, model errors</td><td>3.5 dB</td></tr>
 </tbody></table>
-<p>The gap from 13.3 to 6.3 dB is the price of causality with a 1.8 ms margin and a 64 ms filter; the gap from 6.3 to 3.5 dB is the price of learning online in 30 s. Each level is an honest upper bound for the next, which keeps the design from claiming more than physics allows.</p>
+<p>The gap from 13.3 to 6.3 dB is the price of causality with a 1.8 ms margin and a 64 ms filter; the gap from 6.3 to 3.5 dB is the price of learning online in 30 s. Here the first two levels coincide: the car's speakers can produce almost exactly the field the references allow, so nothing is lost between them. Each level is an honest upper bound for the next, which keeps the design from claiming more than physics allows.</p>
 
 <h2 id="zone">The zone of quiet</h2>
 <p>The controller minimizes the noise at the error microphones, which in a car sit in the headliner, about 40 cm above the ears. How much of the cancellation reaches the ears? Suppose the noise is perfectly cancelled at one point in a diffuse field. At distance \(r\), the primary and secondary fields are correlated only by \(\rho = \sin kr/kr\) (Lecture 18), and the residual relative to the original noise is</p>
 \[ \frac{\overline{|p_p + p_s|^2}}{\overline{|p_p|^2}} = 2\left(1 - \frac{\sin kr}{kr}\right) \approx \frac{(kr)^2}{3} \quad (kr \ll 1) \]
-<p>[Elliott1988]. A 10 dB reduction requires \((kr)^2/3 < 0.1\), so \(r < 0.087\lambda\), about a tenth of a wavelength: 30 cm at 100 Hz, 6 cm at 500 Hz. Beyond \(kr \approx 2\), the "cancellation" adds noise. In the cabin at low frequencies the field is modal rather than diffuse, so the zone is larger than this estimate, which is why the project's ears get 3.4 dB against 3.5 dB at the microphones. Use the lab below to see how frequency and distance interact.</p>
+<p>[Elliott1988]. A 10 dB reduction requires \((kr)^2/3 < 0.1\), so \(r < 0.087\lambda\) in this idealized model, in which the anti-noise is uniform near the point: 30 cm at 100 Hz, 6 cm at 500 Hz. If the anti-noise is itself a diffuse field (a distant secondary source), the zone is smaller: the classic result is a 10 dB zone about a tenth of a wavelength in diameter [Elliott1988]. Beyond \(kr \approx 2\), the "cancellation" adds noise. In the cabin at low frequencies the field is modal rather than diffuse, so the zone is larger than this estimate, which is why the project's ears get 3.4 dB against 3.5 dB at the microphones. Use the lab below to see how frequency and distance interact.</p>
 <div class="lab" id="zq">
   <h4>Lab: how far does the quiet reach?</h4>
   <svg id="zqSvg" role="img" aria-label="Attenuation versus distance from the cancellation point at several frequencies"></svg>
@@ -87,7 +87,7 @@ headliner microphones (error e) ──► adapt W so that e becomes small</code>
     <label>Distance mic to ear <output for="zqd"></output><input id="zqd" type="range" min="0.05" max="0.6" step="0.01" value="0.4" data-unit=" m"></label>
   </div>
   <div class="readout" id="zqRead"></div>
-  <p>Diffuse-field model: the secondary field equals the primary at the microphone up to the residual set on the slider. Below 0 dB the control makes the noise louder.</p>
+  <p>Idealized diffuse-field model: the anti-noise is uniform near the microphone and equals the primary there, up to the residual set on the slider. Below 0 dB the control makes the noise louder.</p>
 </div>
 
 <h2 id="car">The system in the car</h2>
@@ -98,20 +98,20 @@ headliner microphones (error e) ──► adapt W so that e becomes small</code>
 <li><strong>Primary path.</strong> Each wheel drives two radiating panels through a 4–5 ms structural delay and three body resonances; the panels radiate into the modal cabin model of Lecture 7. The level at the ears is calibrated to the road part of Lecture 18's spectrum at 100 km/h.</li>
 <li><strong>Secondary path.</strong> The speakers that reach 60 Hz (door woofers, rear decks, subwoofer), with their driver models, protective high-passes, 1.5 ms latency and the 700 Hz anti-alias filters of a 2 kHz controller.</li>
 <li><strong>Error microphones.</strong> One in the headliner above each seat; the ears are evaluated separately.</li>
-<li><strong>Controller.</strong> Block multichannel FxLMS: 128-tap filters (64 ms) from each reference to each speaker, updated every 16 samples (8 ms). The references are pre-whitened and decorrelated, and each speaker gets a fixed minimum-phase equalizer that flattens its response; both make every frequency learn at a similar rate without changing the optimum (Lecture 21). The step settles to a quarter once converged; a tiny leakage keeps unobservable directions from drifting.</li>
-<li><strong>Model.</strong> The secondary-path model is measured with only the driver in the car; the true car has all seats occupied. The stability margin (Lecture 21) stays positive: +0.375 with a 60° error, but −0.224 at 95° and −0.615 at 120°, where the simulation duly diverges.</li>
+<li><strong>Controller.</strong> Block multichannel FxLMS: 128-tap filters (64 ms) from each reference to each speaker, updated every 16 samples (8 ms). The references are pre-whitened and decorrelated, and each speaker gets a fixed minimum-phase equalizer that flattens its response; both make every frequency learn at a similar rate without changing the optimum, for long enough filters (Lecture 21). The step ramps down to a quarter after the first 40% of the run; a tiny leakage keeps unobservable directions from drifting.</li>
+<li><strong>Model.</strong> The secondary-path model is the response of the cabin with only the driver in it (what a measurement on the assembly line would give, but without measurement noise); the true car has all seats occupied. The stability margin (Lecture 21) stays positive: +0.375 with a 60° error, but −0.224 at 95° and −0.615 at 120°, where the simulation duly diverges.</li>
 <li><strong>Unseen noise.</strong> Airborne tyre and wind noise are added at every microphone and ear; they are in the error signal and never cancelled.</li>
 </ul>
 
 <h2 id="results">What the project achieves</h2>
 <p>From the <code>road-anc</code> check (sedan-full, 100 km/h, front seats, 40–200 Hz):</p>
 <ul>
-<li><strong>3.5 dB</strong> at the headliner microphones and <strong>3.4 dB</strong> at the ears.</li>
+<li><strong>3.5 dB</strong> less structure-borne road noise at the headliner microphones and <strong>3.4 dB</strong> at the ears. These are the noise the accelerometers can see. In this band the airborne tyre and wind noise, which they cannot see, is more than 30 dB weaker in the model, so the drop in total noise rounds to the same figures.</li>
 <li>Within 2.8 dB of the best causal filter (6.3 dB) and well below the non-causal ideal (13.3 dB).</li>
 <li>Lead 9.0 ms against an anti-noise delay of 7.2 ms; 10 ms of extra latency drops the result to 0.9 dB.</li>
 <li>Converges with 60° of model phase error, diverges with 120°.</li>
 </ul>
-<p>A few dB of broadband reduction is realistic: it is what published production systems report, and it is clearly audible as a less tiring rumble, especially around the cavity resonance. Promises of 10 dB or more across the band ignore coherence and causality.</p>
+<p>A few dB of broadband reduction is a realistic target once coherence and causality are accounted for, and it is clearly audible as a less tiring rumble, especially around the cavity resonance. Promises of 10 dB or more across the band ignore coherence and causality.</p>
 
 <h2 id="project">Where this lives in the project</h2>
 <div class="code"><b>Code map.</b>
@@ -126,7 +126,7 @@ headliner microphones (error e) ──► adapt W so that e becomes small</code>
 <h3>Multiple coherence</h3>
 <p>With a vector of references \(\mathbf x\), the best linear estimate of \(d\) from \(\mathbf x\) at one frequency is \(\hat d = \mathbf S_{dx}\mathbf S_{xx}^{-1}\mathbf x\), and the fraction of \(d\)'s power it explains is \(\gamma^2_{d:\mathbf x} = \mathbf S_{dx}\mathbf S_{xx}^{-1}\mathbf S_{xd}/S_{dd}\). Adding a reference can never reduce it; adding one that sees a new independent process raises it. That is why production systems use 6 to 12 accelerometer channels and choose their positions by measuring the multiple coherence on the road.</p>
 <h3>Why the 2 kHz control rate</h3>
-<p>The band of interest is below 400 Hz, so a 2 kHz rate is enough (Nyquist 1 kHz). It makes each filter tap cover 0.5 ms, so a 64 ms filter needs only 128 taps, and the update cost drops by 24 compared with 48 kHz. The price is the decimation and interpolation filters, whose delay (here part of the 7.2 ms) eats into the causal margin, so they are designed for low delay rather than a sharp cut-off.</p>
+<p>The band of interest is below 400 Hz, so a 2 kHz rate is enough (Nyquist 1 kHz). It makes each filter tap cover 0.5 ms, so a 64 ms filter needs only 128 taps, and the computation drops by a factor of 24² = 576 compared with 48 kHz (24 times fewer taps, updated 24 times less often). The price is the decimation and interpolation filters, whose delay (here part of the 7.2 ms) eats into the causal margin, so they are designed for low delay rather than a sharp cut-off.</p>
 <h3>Engine-order cancellation</h3>
 <p>Engine noise is tonal: harmonics of the crankshaft speed. A controller can synthesize references from the engine speed signal itself (a sine and a cosine per order), so causality is not an issue, and a two-weight LMS per order (exactly the FxLMS lab in Lecture 21) converges quickly. Many cars run both systems on the same woofers and microphones.</p>
 
@@ -138,11 +138,11 @@ headliner microphones (error e) ──► adapt W so that e becomes small</code>
 <details><summary>Answer</summary>Wavelength = circumference = π × 0.55 = 1.73 m; f = 343/1.73 = 199 Hz. (Real tyres shift slightly with load, speed and temperature, which the controller must follow.)</details></li>
 <li>The converters and processing take 1.5 ms, the woofer-to-mic trip 3 ms, and the decimation filters add 2.5 ms. The structural delay is 4.5 ms and the panel-to-mic trip 3.5 ms. Is broadband control causal?
 <details><summary>Answer</summary>Secondary 1.5 + 3 + 2.5 = 7.0 ms; primary 4.5 + 3.5 = 8.0 ms. Yes, with a 1.0 ms margin.</details></li>
-<li>How far from a point of perfect cancellation is the attenuation still 10 dB at 150 Hz, in a diffuse field?
-<details><summary>Answer</summary>r = 0.087λ = 0.087 × 343/150 = 0.20 m.</details></li>
+<li>How far from a point of perfect cancellation is the attenuation still 10 dB at 150 Hz, in the idealized diffuse-field model of the text?
+<details><summary>Answer</summary>r = 0.087λ = 0.087 × 343/150 = 0.20 m. (With a diffuse anti-noise field the classic zone is smaller, about a tenth of a wavelength across.)</details></li>
 <li><em>(Harder.)</em> Derive the coherence-limited residual \(S_{dd}(1 - \gamma^2)\) and show it does not depend on the secondary path, if the secondary path is invertible.
 <details><summary>Answer</summary>With E = D + S W X, the total filter is H = S W; any H can be realized with W = H/S if S ≠ 0. Minimizing over H gives H = −S_dx/S_xx and residual S_dd − |S_xd|²/S_xx = S_dd(1 − γ²). The secondary path affects only whether the optimum is causal and realizable (and with several microphones, whether the speakers can produce the needed field at all), not the coherence limit.</details></li>
-<li><em>(Harder.)</em> Why does the project measure the secondary-path model with only the driver in the car, and test it with all seats occupied?
+<li><em>(Harder.)</em> Why does the project take its secondary-path model from the car with only the driver in it, and test it with all seats occupied?
 <details><summary>Answer</summary>A production system cannot re-measure for every occupancy. Passengers absorb sound and shift the cabin modes, changing the true secondary path. Designing with one occupancy and testing with another checks that the phase error stays within the 90° stability limit in realistic use; the check's stability margins quantify how much headroom remains.</details></li>
 </ol>
 
@@ -152,8 +152,8 @@ headliner microphones (error e) ──► adapt W so that e becomes small</code>
 <li>Feedforward control: accelerometers as references, woofers for anti-noise, headliner microphones as error sensors, FxLMS to adapt.</li>
 <li>The coherence limit NR_max = −10 log₁₀(1 − γ²) bounds every controller; sensor noise, unseen sources and too few references reduce γ².</li>
 <li>Broadband control needs the anti-noise to arrive no later than the noise: here 7.2 ms against a 9.0 ms lead.</li>
-<li>Performance ladder: coherence limit ≥ non-causal ideal (13.3 dB) ≥ best causal (6.3 dB) ≥ adaptive (3.5 dB).</li>
-<li>The quiet zone around a microphone is about a tenth of a wavelength for 10 dB.</li>
+<li>Performance ladder: coherence limit (13.3 dB) ≥ non-causal ideal (13.3 dB) ≥ best causal (6.3 dB) ≥ adaptive (3.5 dB).</li>
+<li>The quiet zone around a microphone is a fraction of a wavelength: for 10 dB, about a tenth of a wavelength across in a diffuse field.</li>
 </ul>
 <h2 id="read">Reading</h2>
 <ul>

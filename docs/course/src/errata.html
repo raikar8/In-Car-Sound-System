@@ -1,0 +1,267 @@
+<!--{"title": "Errata", "search": "Corrections made to the course after review, with dates, so readers of earlier versions know what changed.", "toc": [["how", "How to report"], ["list", "Corrections"]]}-->
+<section class="band"><div class="wrap">
+<h1>Errata</h1>
+<p class="lede">Every correction to the course is listed here, newest first, so that anyone who read an earlier version knows what changed.</p>
+<h2 id="how">How to report an error</h2>
+<p>Open an issue at <a href="https://github.com/raikar8/In-Car-Sound-System/issues">github.com/raikar8/In-Car-Sound-System/issues</a> with the lecture, the sentence, what is wrong and, if you can, a source or a calculation. Corrections are credited.</p>
+<h2 id="list">Corrections</h2>
+<h3 id="v2">Version 2.0 · December 2026</h3>
+<p>An independent line-by-line review of every lecture: each claim, number, equation, exercise answer and lab was recomputed, checked against the project's code and against the cited sources. The corrections are listed below, by lecture. Added in this version: <a href="00-toolkit.html">Lecture 0, the maths toolkit</a>; the <a href="glossary.html">glossary</a>; Lectures 23–25 (installation, critical listening, tuning by hand), so the capstone is now Lecture 26; self-hosted fonts and maths typesetting; licences.</p>
+<p>Also in this version: the numbers in Lectures 16, 17, 19 and the capstone were updated after the project's output limiter gained a 6 ms look-ahead, which stops woofer excursion overshooting at sudden bass onsets (excursion now at most 93% of Xmax).</p>
+<h4>Lecture 1 · Sound and decibels</h4>
+<ul>
+<li>"Add three sources" lab: its sliders did nothing, because the lab shared its id with a section heading → fixed (the same fault was caught in two new lectures before publication).</li>
+<li>Exercise 8: a typesetting fault had turned <code>\rho_0</code> into a line break plus "ho_0" in Newton's law → it now shows \(\rho_0\,\partial u/\partial t = -\partial p/\partial r\).</li>
+<li>"What sound is": the threshold of hearing was said to be "five billionths" of atmospheric pressure → it is about two ten-billionths (one part in five billion).</li>
+<li>"Frequency and wavelength": ray-like behaviour and head shadowing were said to start "above about 1 kHz" (wavelength 34 cm, twice a head) → now "above about 2 kHz", where the wavelength is no larger than a head.</li>
+<li>"Pressure, particle velocity and intensity": ρc ≈ 1.2 × 343 ≈ 413 did not multiply out → 1.204 × 343 ≈ 413.</li>
+<li>Exercise 5: the speed-of-sound rise at 50 °C was given as 5.4%, the mistuning as 0.09 ms and the phase error as 115° at "a 3.7 kHz crossover" → about 5%, 0.08 ms (the delay should now be 1.52 ms), 107° at 3.7 kHz between the two tweeters, which shifts the stereo image.</li>
+<li>"Everyday levels": the pain-threshold bar showed 125 dB while the text says 20 Pa = 120 dB SPL → bar now 120 dB. The caption now says the car value is A-weighted.</li>
+<li>"Going deeper": Newton was said to have "got 290 m/s" → the isothermal assumption gives 290 m/s at 20 °C, about 15% too low.</li>
+<li>"Spherical waves and the near field": pressure and velocity were said to be "out of phase" in the near field → nearly 90° out of phase.</li>
+<li>"Octaves and bands": third-octave centres were defined as 1000·2^(k/3) Hz, citing IEC 61260 → exact centres 1000·10^(k/10) ≈ 1000·2^(k/3) Hz, band edges about f_k·2^(±1/6).</li>
+<li>Reading: Kinsler et al. chapters 5–7 were described as covering the wave equation, waves, intensity and levels → chapter 5 covers those; chapters 6–7 cover reflection and radiation.</li>
+</ul>
+<h4>Lecture 2 · Sampling and the spectrum</h4>
+<ul>
+<li>Fourier lab: the Gibbs overshoot was said to be "about 9% above the edge" → about 9% of the jump, a peak of about 1.18 for the ±1 square wave.</li>
+<li>Exercise 6: the answer began "Aliasing only requires that the shifted copies ... do not overlap" → "Avoiding aliasing only requires ...".</li>
+<li>Exercise 3: the block needed to resolve 50 Hz from 55 Hz was given as 0.4 s, or 0.8 s with Hann, with no criterion → about 0.25–0.3 s without a window and about 0.4 s with Hann. Tones are resolved once they are further apart than the −6 dB peak width.</li>
+<li>"Measuring noise in bins": "forgetting this makes noise floors wrong by up to 3 dB" → forgetting the ENBW makes noise read too high by 10 log10(ENBW): 1.8 dB for Hann, 3 dB for Blackman–Harris.</li>
+<li>"The DFT and FFT": the ANC model was said to use "1024 bins" → it uses a 1024-point FFT grid, with bins 1.95 Hz apart.</li>
+<li>"Dither" and the quantization lab: the text did not say that dither raises the noise floor, so the lab's dithered SNR seemed wrong → triangular dither triples the noise power (−4.8 dB SNR), and the lab's measured SNR falls below the formula by about that much.</li>
+</ul>
+<h4>Lecture 3 · Linear systems and the impulse response</h4>
+<ul>
+<li>"Minimum phase": comb-filter dips from a reflection "nearly as strong as the direct sound" were called non-minimum-phase, which contradicted Exercise 7 → a single weaker reflection gives a deep, narrow, position-bound but minimum-phase dip. A stronger later path, or many paths, can make it non-minimum-phase.</li>
+<li>"Fast convolution": partitioned convolution was said to cost "near log M per sample" → about log N + M/N per sample for partition length N.</li>
+<li>"Fast convolution": the project's renderer was implied to use overlap-add → it uses the overlap-save variant.</li>
+<li>"Why rooms are rarely invertible": Neely and Allen (1979) were credited with showing that single-point inverses degrade nearby points → they showed one room response was non-minimum-phase and inverted its minimum-phase part. The spatial result is credited to Radlović, Williamson and Kennedy (2000), now in the Reading list.</li>
+<li>"The frequency response": "sinusoids are the eigenfunctions" of LTI systems → complex exponentials are.</li>
+<li>Exercise 2: "56 partitions" and "roughly 30 times the work" → 57 partitions (14 400/256 = 56.25) and roughly 50 times the transform work.</li>
+<li>"Minimum phase": every minimum-phase system was said to have a stable causal inverse → only if its zeros lie strictly inside the unit circle.</li>
+<li>"The impulse response": the 50–100 ms cabin decay is now qualified as holding at mid and high frequencies (bass modes ring longer; see Lecture 4).</li>
+</ul>
+<h4>Lecture 4 · Digital filters: the biquad</h4>
+<ul>
+<li>Exercise 1: poles at 0.98 e^(±j0.0131) were said to give B ≈ 306 Hz and Q ≈ 0.33 → the bandwidth formula does not apply (1 − r &gt; θ). The filter is a low-pass with no peak (−3 dB near 150 Hz) and does not ring. "Bandwidth of a pole pair" now states the condition 1 − r ≪ θ.</li>
+<li>"The cookbook": "all of them share the same denominator" → only LP, HP, BP, notch and allpass do. The peaking filter and the shelves move their poles with the gain.</li>
+<li>"The second-order resonance and Q": a Q = 8 mode at 60 Hz was said to "ring for about 40 ms" → its time constant is about 40 ms and its 60 dB decay takes about 0.3 s.</li>
+<li>"Cascades": the Butterworth Q formula was given "for order N" → for even order N (odd orders add a first-order section).</li>
+<li>Pole-zero lab: the zoom label understated the magnification by a factor of 1.45 → the label now shows the true zoom.</li>
+<li>"Filters in the project": bass management was placed in crossover.py → it is in topology.py (<code>BASS_XO_HZ</code>).</li>
+<li>"Filters in the project": the allpass was described as matching paths "of different crossover order" → it gives paths that bypass a crossover the same phase as the crossed-over paths they are summed with.</li>
+<li>Exercise 6: the dynamic bass EQ release was said to use "exactly such a smoother" → it is the same 0.3 s smoother, but updated once per block (coefficient c^block).</li>
+</ul>
+<h4>Lecture 5 · Loudspeakers</h4>
+<ul>
+<li>Sensitivity: said 1 W at 1% efficiency gives 89 dB at 1 m in half-space → now 0.5% gives 89 dB in half-space and 1% gives 92 dB.</li>
+<li>Sensitivity: did not warn that "2.83 V" ratings are 2 W into 4 Ω and 4 W into 2 Ω → now says such ratings read 3 or 6 dB higher than per watt, and that descriptors use per watt.</li>
+<li>Electro-mechanical model: said back-EMF energy is dumped into the amplifier, so speakers sound tighter on a good amplifier → now the back-EMF current flows through the coil's own resistance, and series resistance (cables, crossover coils) reduces damping.</li>
+<li>Heat: equations implied the project simulates cascaded coil and magnet temperatures → now explains that the project keeps two independent power averages, each under its own budget; time constants corrected to 2–8 s and 40–150 s.</li>
+<li>Closed box: Q_tc = 0.5 called overdamped → now critically damped.</li>
+<li>Closed box: the descriptor key fsHz was not explained → now noted that it holds the in-box f_c, not the free-air f_s.</li>
+<li>Anatomy: "patented by Rice and Kellogg in 1925" → described in 1925, patent granted 1929.</li>
+<li>Thiele–Small: "early 1970s" → Thiele 1961 (reprinted 1971), Small 1972–73.</li>
+<li>Going deeper: "Hoffman's iron law" → Hofmann's.</li>
+<li>Reading: Beranek &amp; Mellow cited "chapters 3–7" → now 2nd ed., Academic Press, 2019, no chapter numbers.</li>
+<li>Exercise 5: said cabin SPL rises 12 dB/octave for constant excursion → now constant SPL (+12 dB/octave relative to free field).</li>
+<li>Summary: "efficiency about 1%" → about 0.5–1%.</li>
+<li>Excursion lab: readout said "over xmax below X Hz" even when a high-pass made the over-limit region a band → now shows the band "f1–f2 Hz".</li>
+</ul>
+<h4>Lecture 6 · Crossovers and bass management</h4>
+<ul>
+<li>Matching phase (text and lab): said an unmatched path dips by up to 3 dB → now a complete null at f_c, more than 3 dB down from 0.52 f_c to 1.9 f_c. Lab axis extended to −40 dB.</li>
+<li>Bass management: said every group is high-passed at 80 Hz → now 80 Hz or the group's own lower limit if higher (centre 130 Hz, headrests 220 Hz).</li>
+<li>Bass management: implied all groups go to the subwoofer and get a warning above 150 Hz → now only groups at or below 150 Hz, plus the front mains, go to the sub; others go to a larger same-side driver. The warning is for front mains only.</li>
+<li>Bass management: called the −3 dB centre split power-preserving for uncorrelated content → now notes the copies are identical and can add up to +3 dB.</li>
+<li>Exercise 6: said linear phase costs "hundreds of µs" of latency → now 255 taps, 2.65 ms, crossovers at or above 1 kHz only.</li>
+<li>Lobing: said equidistant points lie on the line between the drivers → now the perpendicular bisecting plane.</li>
+<li>Lobing angle: 15 cm and 17.5° → the example sedan's 17 cm and 15°.</li>
+<li>Going deeper: H = (±s)^{2n}/B_n² → ±s^{2n}/B_n².</li>
+<li>Going deeper: called LR4 group delay "nearly constant up to f_c" → now rises about 21% to a peak at 0.64 f_c.</li>
+<li>What a crossover must do: said only first-order filters sum perfectly → now also names subtractive designs and their drawback.</li>
+<li>Linkwitz–Riley: credited Linkwitz alone; described the biquad structure ambiguously → now credits Linkwitz and Riley; two Q = 0.707 biquads for LR4.</li>
+<li>Group delay: the audibility threshold had no source → now cites Blauert &amp; Laws 1978 and Møller et al. 2007.</li>
+</ul>
+<h4>Lecture 7 · The cabin at low frequencies</h4>
+<ul>
+<li>Pressure chamber: said 1 mm gives about 94 dB → 0.97 Pa amplitude, about 91 dB.</li>
+<li>Pressure chamber: said free field at 20 Hz gives under 60 dB → about 65 dB; the cabin adds about 25 dB.</li>
+<li>Pressure chamber: the 12 dB/octave rise was stated without qualification → now relative to free field and above the driver's own f_c; flat below f_c.</li>
+<li>Key idea and Summary: "below the first mode … the same at every seat" → well below the first mode, nearly the same at every seat.</li>
+<li>Hero lab: called the 2.85 m tube the cabin from rear window to dash → now the simulation box including the trunk; lab label changed to "back of trunk".</li>
+<li>Modal-response lab caption: said seats agree within 1–2 dB below 30 Hz and differ by up to 10 dB at 60–200 Hz → within 1–2 dB below 20 Hz, 3–5 dB by 30 Hz, 20 dB or more at 60–200 Hz.</li>
+<li>Mode lab: the width slider could not reach the suggested 4 m living room → maximum raised to 5 m.</li>
+<li>Going deeper: a₀ = jωρQ/(k²V) → −jωρQ/(k²V).</li>
+<li>Exercise 1: said the pressure chamber extends below about 60–70 Hz → up to about half the first mode (~35 Hz).</li>
+<li>Exercise 5: 6.4 mm (from rms pressure) → 9.1 mm peak.</li>
+</ul>
+<h4>Lecture 8 · The cabin at high frequencies</h4>
+<ul>
+<li>Statistical tail: 1000/s within 2 ms and 10 000/s within 6 ms → 3 ms and 10 ms.</li>
+<li>Image sources: image count (4/3)πN³ → 4N² + 2 of order exactly N, about (4/3)N³ up to order N.</li>
+<li>Image sources: attributed the image method to Allen and Berkley 1979 → the method is old; they made it the standard small-room simulation.</li>
+<li>Critical distance: no caveat on the diffuse-field estimate → caveat added.</li>
+<li>Going deeper (EDC): integral from 0 to ∞ → from −∞ to 0.</li>
+<li>Exercise 2: 1.06 m and 1.60 m (did not match the example sedan) → 1.20 m and 1.90 m; answer 2.0 ms, −4.3 dB, notches every 490 Hz from 245 Hz.</li>
+<li>Exercise 3: 18% shorter → 17%.</li>
+</ul>
+<h4>Lecture 9 · Measuring sound in a car</h4>
+<ul>
+<li>"Why a sweep": the crest factor of a single impulse was given as 45 dB for 1 s at 48 kHz → √48000 is 47 dB.</li>
+<li>"Deconvolution": the inverse sweep was said to carry a +3 dB/octave amplitude correction, contradicting Exercise 5 → its amplitude envelope rises 6 dB per octave of the frequency it plays, so its spectrum rises 3 dB/octave.</li>
+<li>"Noise": the explanation of the 3 dB-per-doubling SNR gain described the matched-filter normalization → after division by the sweep spectrum the response keeps its height and the noise floor falls 3 dB per doubling.</li>
+<li>Hero lab: the "noise floor" readout did not show 3 dB per doubling (noise amplified in the sweep's fade bands, a deterministic floor, and harmonics inside the readout window for short sweeps) → the fade bands are treated as out of band and the floor is read where neither the response nor any harmonic reaches; the caption on harmonic levels is corrected.</li>
+<li>"Smoothing": critical bands were said to be 1/4 to 1/3 octave → roughly 1/6 to 1/3 octave above about 500 Hz, and wider in the bass.</li>
+<li>"Installation checks": polarity was said to use the sum across the seat's microphones → the majority sign over all 24 microphones.</li>
+<li>"Spatial averaging": a claim rested on an unconfirmed document [AES-TCAA] → now cited to a verifiable source.</li>
+<li>Exercise 8: the 2.4 mm localization accuracy assumed microphones surrounding the module → the project's microphones lie almost in one horizontal plane, so the vertical error is much larger.</li>
+<li>"Deconvolution": added that the band where ε is small should exclude the sweep's fades; that car noise falls faster than pink, so the bass still has the worst SNR.</li>
+</ul>
+<h4>Lecture 10 · How we hear loudness and pitch</h4>
+<ul>
+<li>"Masking": "low-frequency noise hides higher sounds, never the reverse" → downward masking exists, but it is weaker and falls off faster.</li>
+<li>Exercise 4: the answer said the 1 kHz detail was more exposed to masking than the 100 Hz note → with the lecture's own model the 100 Hz note is masked (threshold about 57 dB) and the 1 kHz detail is 40 dB clear.</li>
+<li>"Loudness compensation": the reason given for capping the boost at −v was wrong → because louder contours lie above quieter ones, the formula can never exceed −v; the cap is a safety net.</li>
+<li>"Loudness compensation": the curve was said to be 0 dB at 1 kHz and positive elsewhere → it is slightly negative (to about −1 dB) between 1 and 5 kHz, and the equation is defined only from 20 to 90 phon; the lab now stops at 20 phon and at 80 phon.</li>
+<li>Worked example: the 0.1 dB difference at 50 Hz was put down to interpolation → it is rounding; 50 Hz is a table point.</li>
+<li>: streaming normalization "about −14 LUFS" → −14 to −16 LUFS; "+10 phon doubles loudness" → only above about 40 phon; threshold "slightly below 0 dB at 3–4 kHz" → about −5 dB.</li>
+<li>Code map: music was said to be ducked by 20 dB for alerts → per alert (−30 dB for a collision warning, −10 to −12 dB for chimes and navigation); 20 dB is the duck for lower-priority alerts.</li>
+<li>"Critical bands": 1/3-octave analysis was called the ear's resolution limit → auditory filters are roughly 1/6 to 1/3 octave; it is a convention.</li>
+<li>: ISO 226 compensation was called "proper" → it is an approximation (pure tones, free field); the 2023 revisions of ISO 226 and BS.1770 are noted; missing references added.</li>
+</ul>
+<h4>Lecture 11 · How we hear direction</h4>
+<ul>
+<li>"Time differences": the half-period rule was said to give 1.5 kHz for a 0.66 ms ITD → it gives about 750 Hz; 1.5 kHz is where the maximum ITD equals a full period and phase locking fades.</li>
+<li>"Panning laws": the sine and tangent laws were assigned to the wrong head orientations → the sine law models a fixed head; the tangent law holds when the listener turns to face the image.</li>
+<li>: Kuhn's low-frequency ITD was said to be 1.5 times Woodworth's at all angles → 1.5 near straight ahead, 1.17 at 90°; echo thresholds "5–30 ms" → 5–50 ms; a centre speaker "fixes all" seat problems → it gives every seat a real centre source with smaller residual errors.</li>
+<li>: the phantom-shift values are now attributed to the Wittek–Theile curves as tabulated by Sengpiel; the precision of localization is now qualified (about 1° ahead, 5–10° at the side); the ITD readout shows which ear leads; missing references added.</li>
+</ul>
+<h4>Lecture 12 · A plug-and-play sound system</h4>
+<ul>
+<li>"Why the allpasses": the phase error without allpasses was placed around the upper crossover → around the lower crossover, where woofer and mid overlap.</li>
+<li>: a redirecting group's tweeter was said to carry an allpass → it carries the LR4 bass-management high-pass, as every tier of a redirecting group does.</li>
+<li>Channel bed: added the LFE convention (+10 dB in-band playback gain), which the project does not yet apply, and that coherent bass makes a −3 dB split play up to 3 dB loud.</li>
+<li>: the hash was said to be of the serialized graph → it is a hash of the vehicle and the module model in each slot; A2B "up to 16 nodes" → 10 with AD242x, 16 with AD243x; the 1/r level estimate is now called a rough guide; the latency budget (2.7 + 6 + 5.3 ms) is spelled out.</li>
+</ul>
+<h4>Lecture 13 · Calibration I: the target and the EQ</h4>
+<ul>
+<li>"What EQ can fix": said cancellation dips are non-minimum-phase with zeros outside the unit circle → a dip from a reflection weaker than the direct sound is minimum phase; it should not be filled because it moves with position and the boost wastes power and headroom; only a reflection stronger than the direct sound (or several paths) gives zeros outside the unit circle.</li>
+<li>Key idea and Summary: "cancellations are non-minimum-phase … cannot be filled" → "cancellations depend on position … should not be filled".</li>
+<li>Dip lab: said microphone B has a peak at 1 kHz → B is about 1.5 dB above the direct sound there, on the slope down towards its 1.9 kHz notch.</li>
+<li>"The target curve": called Dennis2015 a blind study and credited Olive2013 with "+5 to +11 dB of bass" → preference study (listeners set +13 dB bass, −2 dB treble, large individual differences); Olive2013 reports wide variation with taste and training, no absolute bass figure.</li>
+<li>"The target curve": "about 0 by 300 Hz … −3.3 dB at 20 kHz" → +0.7 dB at 300 Hz, under 0.1 dB above 800 Hz, −3.2 dB at 20 kHz; Summary "+8 dB below 90 Hz" → "up to +8 dB (+4 dB at 90 Hz)".</li>
+<li>"The fit band": subwoofer band ended at the highest redirect frequency → that frequency divided by 1.2.</li>
+<li>"The fitting algorithm", step 6: "sum of boosts exceeds 3 dB anywhere" → the combined EQ curve rises above +3 dB in the fit band; boosts scaled by one factor, repeated.</li>
+</ul>
+<h4>Lecture 14 · Calibration II: time, level and bass</h4>
+<ul>
+<li>"Integrating the subwoofer": arrival differences 3–5 ms → about 2–4.5 ms.</li>
+<li>"Delays and levels per preset": added what a multi-seat compromise costs (1.2–1.6 ms between near and far side: harmless for the bass, pulls the image).</li>
+<li>"Polarity": added how the sign is read for band-limited drivers and that the crossover search does not test polarity.</li>
+<li>Exercise 2: −5.6 dB → −5.4 dB.</li>
+<li>Exercise 6: cross term cos(θ + φ_U − φ_M) → cos(φ_U − θ − φ_M); maximum condition includes the polarity.</li>
+<li>Linear-phase lab: LR4 sum "overshoots and dips" → jumps up, dips below zero, small overshoot; the linear-phase step responses are centred on (not symmetric about) 2.65 ms; noted that the project's branches sum to a delay only within a small ripple.</li>
+</ul>
+<h4>Lecture 15 · The real-time engine</h4>
+<ul>
+<li>"Numbers in a DSP chip": "146 dB for 24 bits" (as 8.24) → 146 dB is a 24-bit converter; 8.24 gives 152 dB.</li>
+<li>"Round-off noise": "146 dB … shrinks to about 44 dB" → 152 dB shrinks to roughly 50 dB.</li>
+<li>"Error feedback": e[n] = acc[n] − y[n] → e[n] = acc′[n] − y[n].</li>
+<li>CPU lab, Summary, Exercise 4: single timings 88.2/121.1 µs, 55 µs fixed cost, 13 % load → measured ranges (35–90 / 65–120 µs, varying between runs), fixed cost of at most a few tens of µs, roughly 5–13 % load; Exercise 4 is now a hypothetical chip.</li>
+<li>"Click-free changes": ramp roll-off "above 20 Hz for 50 ms" → above 3–6 Hz.</li>
+<li>Exercise 2: SNR of 5.23 140.2 dB → 146.2 dB.</li>
+<li>Exercise 6: "about −34 dB" at 1 kHz → up to about −44 dB (envelope 1/(πfT)).</li>
+<li>"Going deeper", pole grid: a 16-bit coefficient gives "20 Hz" → with Δ = 2⁻¹⁴ the nearest pole angle to zero is about 60 Hz.</li>
+</ul>
+<h4>Lecture 16 · Gain staging and protecting the speakers</h4>
+<ul>
+<li>"Heat": power compression 1.4 dB less sound → about 2.9 dB less sound (1.4 dB is the electrical power).</li>
+<li>"The cone lags the gain": impulse peak 4.5 ms, drive 2–8 ms earlier → 3.4 ms (Qtc 0.9), positive for about 11 ms, drive roughly 1.5–8 ms earlier.</li>
+<li>"The cone lags the gain", lab: "the first cycle no longer overshoots the steady level" → the first cycle stays near the 90 % target (about 91 %) instead of overshooting Xmax, though still a little above the settled level.</li>
+<li>"Predicting excursion": "16 times further at 50 Hz than 200 Hz" → about 17 times further at 100 Hz than 400 Hz.</li>
+<li>"Heat" and Summary: thermal state "never overshoots" → overshoots only by what the attack limit allows (2.01× in the check, which uses a 4 s coil).</li>
+<li>"The last backstop": true peak "up to about 3 dB near half the sample rate" → 3 dB for a sine at a quarter of the sample rate sampled at ±45°, more for some high-frequency or clipped signals; soft-clipper "activations" → inputs above the limit are counted.</li>
+<li>Exercise 1: now states that the boost is before bass management and that the low-pass is ignored; answer notes about 7.6 dB with the 80 Hz LR4.</li>
+<li>"The dynamic bass EQ": smart-amp sentence no longer cites [Klippel2006], [LarsenAarts2004] as sources for excursion-control amplifiers.</li>
+<li>"Gain staging": added that digital full scale is tied to the amplifier's output and that amplifier gains must be set to match (Lecture 23).</li>
+</ul>
+<h4>Lecture 17 · Spatial rendering in the car</h4>
+<ul>
+<li>"The image at each seat": 0.28/0.48 read as absolute distances, and the image was said to "no longer depend" on the nearer speaker → they are ratios of the plain-stereo angular distance, and the image depends much less on the nearer speaker.</li>
+<li>"The image at each seat": the driver's centring offset was given as "right +1.0 dB" → the right group is 1.0 dB louder than the left (+0.5/−0.5 dB), and the left group is delayed 0.125 ms.</li>
+<li>"The direct-ambience model": the direct power was called a least-squares estimate → it is the exact solution of three moment equations (Faller's model); g_A is now defined per channel.</li>
+<li>"The direct-ambience model": the cross-power bias formula was stated as exact → it is approximate; frame overlap makes the true bias about 10–20% larger.</li>
+<li>"Upmixing": the height shares and delays were incomplete → front heights 6% each, rear heights 4% each with the 15 ms rear delay; headrests at a fixed gain outside the power budget.</li>
+<li>"The channel bed": the LFE fold was presented without comment → the text now notes it omits the +10 dB LFE in-band gain.</li>
+<li>"Chimes and warnings": alerts were said to need speakers covering the whole band, and ducking omitted the hold → at least 30% log coverage; a 0.15 s hold before the 0.5 s recovery.</li>
+<li>"Chimes and warnings": a 3 kHz localization component was attributed to ISO 15006 → it is the project's own choice; the standard is cited only for 200 Hz–8 kHz and 400 Hz–2 kHz.</li>
+<li>"Objects": VBAP was not mentioned → VBAP is introduced as the standard egocentric panner, with BS.2127's two paths.</li>
+</ul>
+<h4>Lecture 18 · Hearing the car on headphones</h4>
+<ul>
+<li>"Driving noise": "wind takes over above about 100 km/h" → wind takes over the treble first (above about 3 kHz at 100 km/h) and passes tyre noise in dB(A) only near 145 km/h.</li>
+<li>"Driving noise": road noise was described as a 30–200 Hz rumble, and wind as stronger at high frequencies → road noise in the model is the loudest source up to about 600 Hz; wind falls more slowly than the other sources.</li>
+<li>"Driving noise": the 0.18 m spacing was presented as the head's enlarged effective spacing → it is about the ear spacing itself; Lindevald &amp; Benade's fit is about 0.38 m, with first zero near 450 Hz.</li>
+<li>"Measured heads": the nearest-neighbour error was "about 1° ahead" → 2.4° on average, at most 7.5°, comparable to a blur of about ±3.6° ahead.</li>
+<li>"Diffuse-field equalization": the ear-canal resonance was given as 10–15 dB → the outer-ear resonances add 15–20 dB near 3 kHz at the eardrum. The equalization is also described as both ears, minimum phase.</li>
+<li>"Convolution in real time": 29% mean / 46% p99 → 31% / 63%.</li>
+<li>Exercise 6: leak and occlusion were given as reasons → physiological-noise masking (the "missing 6 dB"); a leak counts only when level was set on an ear simulator.</li>
+</ul>
+<h4>Lecture 19 · Judging sound fairly</h4>
+<ul>
+<li>"Ears can be fooled": "seven out of ten happens 17% of the time" → seven or more.</li>
+<li>"Power and planning": wrong reason for analysing listeners separately → listeners differ, so a pooled score misleads.</li>
+<li>ABX lab: "+1 dB louder" played identical A and B with level matching on → this option is never level matched.</li>
+<li>"Going deeper": d′ 1.5–2 → 1.8–2.0; optional stopping "about 14%" → 14.5% exactly. A confidence-interval method was added.</li>
+<li>Scorecard table: native-realtime 9.1% → 5.0%.</li>
+</ul>
+<h4>Lecture 20 · Personal sound zones</h4>
+<ul>
+<li>"Where zones work": the cabin was said to be smaller than half a wavelength below 80 Hz, with every seat hearing the same bass → below about 60 Hz; a near speaker still favours its seat (10 dB at 40–63 Hz).</li>
+<li>"Pressure matching" and "Regularization": the target and the effort reference were "the seat's own speakers" → both are the tune's seat preset; β is in units of tr(A)/L.</li>
+<li>"Regularization" (lab instruction): "move the heads 5 cm and watch low β collapse" (it does not) → 400 Hz with a 10 cm move, where low β falls to about 9 dB and log β = −2 keeps about 13 dB.</li>
+<li>Hero lab caption: the colour scale was misdescribed → yellow +5 dB, teal −6, blue −20, near-black −40.</li>
+<li>Hero: band "100 Hz to about 1.5 kHz" → 80 Hz to 1.6 kHz.</li>
+<li>"What the project achieves": "published systems report similar figures" → Cheer et al. report about 15 dB in a real car. The two-programme target-to-interferer ratio was added.</li>
+<li>Exercises 4 and 6: "up to 25 values of β until the limit holds" → all 25 are solved (51 225 solves); exercise 6 rewritten.</li>
+</ul>
+<h4>Lecture 21 · Active noise control I: adaptive filters</h4>
+<ul>
+<li>Exercise 3: said a 4 ms model error is acceptable "only below 62 Hz" → now says it is within 90° from 0 to 62.5 Hz for broadband control. Single tones in wrap-round bands (for example 187.5–312.5 Hz) would also converge.</li>
+<li>"Convergence and misadjustment" and hero lab: said the filter blows up "near 2" and called the trace bound safe; the dashed line was labelled "theory" → now says the trace bound guarantees convergence in the mean only. The mean-square limit for white Gaussian input is μNσ² &lt; 2N/(N+2) (1.78 for 16 taps). In the lab the small-step theory holds up to about 1, LMS diverges from about 1.6 with white input, and earlier with coloured input (about 0.7 for a = 0.5). The dashed line and readout are labelled "small-step theory".</li>
+<li>Error-surface lab: said both paths diverge only above 2/(1+ρ), and labelled 2/(1+ρ) "largest stable μ" → that limit is now stated for steepest descent only. LMS diverges at far smaller steps (some runs at μ = 0.6 for ρ = 0, at 0.3 for ρ = 0.7). The readout now shows whether the LMS run diverged.</li>
+<li>Hero lab (NLMS): the theory value was undefined for steps above 2 → now shown as unbounded.</li>
+<li>"Going deeper", 90° rule: the decay rate μ|Ŝ||S|cos Δ was missing a factor 1/2 for the lab's two real weights → now (μ/2)|Ŝ||S|cos Δ. Exercise 6 updated.</li>
+<li>"Going deeper", misadjustment: the dropped term was called μ²RKR → it is the fourth-order term μ²E[xxᵀKxxᵀ].</li>
+<li>"Many channels": the eigenvalue condition on ŜᴴS was stated as necessary ("must") → now a sufficient condition for slow adaptation at frequencies where the references have power. Summary updated.</li>
+<li>"Filtered-x LMS": plain LMS was said simply to "fail" → it diverges wherever the path shifts the phase by more than 90° (from about 40 Hz for a 6 ms path).</li>
+<li>"Filtered-x LMS": added that the secondary-path delay limits the FxLMS step, μmax ≈ 2/(mean square of r̂ · (N+δ)).</li>
+<li>Code map: called the project's step "relative to the trace bound" → now states it is three times the trace bound, and why that is safe here.</li>
+<li>Lectures 21 and 22, step schedule: said the step drops to a quarter "once converged" → it is a fixed schedule (full step to 40% of the run, ramp to 0.25 by 70%).</li>
+<li>Whitening and Exercise 4 (and Lecture 22, controller): said whitening never changes what the controller can do → true inside the control band for long enough filters.</li>
+<li>Reading: [WidrowHoff1960] and [Burgess1981] were cited but missing → added (plus [Feuer1985]).</li>
+</ul>
+<h4>Lecture 22 · Active noise control II: road noise</h4>
+<ul>
+<li>"What the project achieves": the 3.5/3.4 dB figures did not say what noise they cover → now stated as structure-borne road noise. The airborne tyre and wind noise is more than 30 dB weaker in this band, so the total-noise drop rounds to the same figures.</li>
+<li>"Four levels of performance": the coherence limit was given as "highest (by definition)" → now 13.3 dB, equal to the non-causal Wiener result here; column marked structure-borne.</li>
+<li>"The zone of quiet" and Exercise 4: called r &lt; 0.087λ "about a tenth of a wavelength", as if it were [Elliott1988]'s result → now identified as an idealized uniform-anti-noise model. The classic diffuse-field result is a 10 dB zone about λ/10 in diameter. Summary updated.</li>
+<li>"Causality" (lab): said only the tyre cavity peak keeps some reduction without a causal margin → the 90 Hz body resonance keeps a similar reduction, and some bands get louder.</li>
+<li>Hero lab caption: said "about 6 dB" sliders give a limit similar to the project's → both sliders at 12 dB give the project's 13.3 dB coherence limit. The caption also no longer says several microphones lower the coherence.</li>
+<li>"Why the 2 kHz control rate": said the update cost drops by 24 → by 24² = 576.</li>
+<li>"Model" bullet and Exercise 6: said the secondary-path model is measured → it is the exact response of the driver-only cabin (no measurement noise).</li>
+<li>"What the project achieves": an unsourced claim about published production systems was removed.</li>
+</ul>
+<h4>Lecture 26 · The whole system, end to end</h4>
+<ul>
+<li>"Open problems" (noise control): said more references or virtual sensing would close the 3.5 → 6.3 dB gap → that gap is the cost of adaptation. Those measures raise the limits or move the quiet zone.</li>
+<li>"The latency budget": said ANC needs a path "of about a millisecond" → 1.5 ms of converter and processing delay, causal margin under 2 ms.</li>
+<li>Stage 10 and "Open problems": numbers disagreed with the scorecard (29% CPU, 48 dB, 5–9%, 95%) → 31%, 47 dB, about 5% (fixed point with error feedback), and 95% over Lecture 16's matrix (93% in the scorecard).</li>
+<li>Stage 4: said the live model "matches measurement" → the live analyzer agrees with the model's predicted seat response.</li>
+<li>Design decisions and stage 10: said "Float32 engine" with "no limit cycles" → 64-bit float reference with 32-bit float and fixed point checked; limit cycles negligible in practice.</li>
+<li>Latency lab, Exam 3 and summary: omitted the 5.33 ms upmixer, and the readout flagged anything over 45 ms → upmixer option added, threshold 125 ms, 44 ms with the upmixer.</li>
+<li>Stage list and pipeline lab: "Model the cabin" cited Lecture 5 alone, and stage 12 linked only Lecture 20 → now "(7, 8; speaker models from 5)" and Lectures 20, 21, 22.</li>
+</ul>
+</div></section>

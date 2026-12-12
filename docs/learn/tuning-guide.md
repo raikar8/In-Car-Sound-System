@@ -55,8 +55,9 @@ up, where hearing integrates [Hatziantoniou2000].
 response · every seat** (1/12 octave, A/B/C overlaid on the target).
 
 ### 2.2 The target curve
-The line the response should follow. In cars, listeners prefer a **bass lift** (studies found
-about +8 to +13 dB below ~100 Hz) and a gently **falling treble** [Dennis2015], [Olive2013]. The
+The line the response should follow. In cars, listeners prefer a **bass lift** (in one in-car study,
+about +13 dB of bass on average, with large differences between people) and a gently **falling treble**
+[Dennis2015]; preferred bass and treble vary with taste and training [Olive2013]. The
 target is a taste choice; brands differ, and it is the first thing a "golden ears" listener
 adjusts. *In ICS Studio:* Tuning bench → **Target curve**.
 

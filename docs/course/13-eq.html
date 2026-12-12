@@ -4,27 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Calibration I: the target and the EQ</title>
-<meta name="claude:search" content="Lecture on in-car calibration and equalization: what EQ can and cannot fix, minimum-phase and non-minimum-phase responses, target curves for cars and listener preference, seat weighting and spatial averaging, the fit band of each output, a cut-biased greedy parametric EQ fitter with shelves, Q from bandwidth, coordinate refinement and boost limits, level matching, IIR versus FIR and minimum versus linear phase EQ, and verification at every seat. Labs run the project&#x27;s EQ fitting algorithm and show why a cancellation dip cannot be filled.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<meta name="claude:search" content="Lecture on in-car calibration and equalization: what EQ can and cannot fix, minimum-phase and non-minimum-phase responses, target curves for cars and listener preference, seat weighting and spatial averaging, the fit band of each output, a cut-biased greedy parametric EQ fitter with shelves, Q from bandwidth, coordinate refinement and boost limits, level matching, IIR versus FIR and minimum versus linear phase EQ, and verification at every seat. Labs run the project&#x27;s EQ fitting algorithm and show why a cancellation dip should not be filled.">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="course.css">
 <script src="course.js"></script>
 </head>
 <body>
-<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 13 of 23</span></header>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 13 of 26</span></header>
 <section class="band">
   <div class="wrap hero">
     <div>
       <h1>Calibration I: the target and the EQ</h1>
       <p class="lede">The measurements are in: every module, 24 microphones. Now the hub must decide what the car should sound like, and then find a handful of filters per speaker that bring it there without making any seat worse. The secret is knowing which problems an equalizer can fix, and leaving the rest alone.</p>
       <ul>
-        <li>Minimum phase: why peaks can be cut but cancellation dips cannot be filled</li>
+        <li>Why peaks can be cut but cancellation dips should not be filled</li>
         <li>Target curves: why a good car is not flat</li>
         <li>The project's EQ fitter, step by step, running live below</li>
       </ul>
-      <p class="dim">Relies on: Lectures 3, 4, 7–10.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, logarithms), Lectures 3, 4, 7–10.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Lab: the project's EQ fitter on one speaker</h4>
@@ -54,9 +52,9 @@
 <p>An equalizer is a filter \(G(f)\) placed before the speaker. The listener hears \(G(f)H(f)\). To correct a response we would like \(G = 1/H\). Two facts limit this:</p>
 <ol>
 <li><strong>There is no single \(H\).</strong> Every seat, and every point around every head, has its own response. One \(G\) must serve all of them.</li>
-<li><strong>Not every \(H\) has a usable inverse.</strong> A <strong>minimum-phase</strong> response (all its zeros inside the unit circle, Lecture 3) has a stable, causal inverse, and inverting its magnitude also inverts its phase and its ringing in time. A resonance (a cabin mode, a panel) is minimum phase: cut it with a peaking filter of the opposite gain and both the peak and its ringing disappear. A <strong>cancellation dip</strong>, where a reflection arrives half a period after the direct sound and cancels it, is not: its zeros lie outside the unit circle, and its frequency moves with every centimetre of head movement. Boosting it pours energy into a frequency that the room cancels at this point and reinforces at the next.</li>
+<li><strong>Not every \(H\) has a usable inverse.</strong> A <strong>minimum-phase</strong> response (all its zeros inside the unit circle, Lecture 3) has a stable, causal inverse, and inverting its magnitude also inverts its phase and its ringing in time. An isolated resonance (a low cabin mode, a panel) behaves as minimum phase around its frequency: cut it with a peaking filter of the opposite gain and both the peak and its ringing largely disappear. A <strong>cancellation dip</strong>, where a reflection arrives half a period after the direct sound and cancels it, is a different matter. When the reflection is weaker than the direct sound, the dip is still minimum phase (Exercise 5), so at one point it could in principle be inverted. But its frequency moves with every centimetre of head movement, and filling it takes a large boost: a 14 dB notch needs +14 dB, 25 times the power, which the amplifier and the driver must deliver and every other seat also receives. Boosting it pours energy into a frequency that the room cancels at this point and reinforces at the next. Only when the reflection is stronger than the direct sound (a seat shadowed from the speaker), or several paths combine, can the zeros move outside the unit circle; then no causal EQ can invert the dip even at one point (Lecture 3).</li>
 </ol>
-<p>Hence the rule of every good room-correction system: <strong>cut peaks, be very cautious with dips</strong> [Toole2018], [REW-MinPhase]. A dip worth boosting must be broad (at least 1/3 octave) and the same at all microphones (spatial standard deviation at most 3 dB): signs that it is a real, minimum-phase property of the speaker or its mounting rather than a local cancellation.</p>
+<p>Hence the rule of every good room-correction system: <strong>cut peaks, be very cautious with dips</strong> [Toole2018], [REW-MinPhase]. A dip worth boosting must be broad (at least 1/3 octave) and the same at all microphones (spatial standard deviation at most 3 dB): signs that it is a real, position-stable property of the speaker or its mounting rather than a local cancellation.</p>
 <div class="lab" id="dip">
   <h4>Lab: try to fill a cancellation dip</h4>
   <svg id="dipSvg" role="img" aria-label="Responses at two microphones with and without a boost at the dip frequency"></svg>
@@ -64,14 +62,14 @@
     <label>Boost at 1 kHz <output for="dg"></output><input id="dg" type="range" min="0" max="12" step="0.5" value="0" data-unit=" dB"></label>
   </div>
   <div class="readout" id="dipRead"></div>
-  <p>Microphone A hears a reflection 0.5 ms after the direct sound, at 80% of its level: a deep notch at 1 kHz. Microphone B, 8 cm away, hears the same reflection 0.27 ms late: its notch is at 1.9 kHz and at 1 kHz it has a peak. Boost 1 kHz to "fix" A, and watch B.</p>
+  <p>Microphone A hears a reflection 0.5 ms after the direct sound, at 80% of its level: a deep notch at 1 kHz. Microphone B, 8 cm away, hears the same reflection 0.27 ms late: its notch is at 1.9 kHz, and at 1 kHz it is about 1.5 dB above the direct sound, on the slope down towards that notch. Boost 1 kHz to "fix" A, and watch B: a 12 dB boost lifts A only to about −2 dB, and pushes B to about +13.5 dB.</p>
 </div>
-<div class="idea"><b>Key idea.</b> Resonances are minimum phase and position-stable: cut them, and their time-domain ringing goes too. Cancellations are non-minimum-phase and position-dependent: no EQ can fill them for more than one point.</div>
+<div class="idea"><b>Key idea.</b> Isolated resonances behave as minimum phase and are position-stable: cut them, and their time-domain ringing goes too. Cancellations depend on position: an EQ that fills one at one point wastes amplifier power and driver headroom, and makes the neighbouring points worse. (When the reflection is stronger than the direct sound, the dip is also non-minimum-phase and cannot be inverted even at one point.)</div>
 
 <h2 id="target">The target curve</h2>
-<p>Flat is not the goal. Listeners in cars, like listeners in rooms, prefer a response that rises in the bass and falls gently in the treble: in a blind study in a car, listeners chose on average about +13 dB of bass and −2 dB of treble relative to flat [Dennis2015]; in-room loudspeaker targets carry roughly +5 to +11 dB of bass [Olive2013]. Part of this is the cabin itself (we are used to hearing bass gain in small rooms), part masking by road noise (Lecture 10), part preference. The project's default target is a starting point between those results (<code>TargetCurve</code>):</p>
+<p>Flat is not the goal. Listeners in cars, like listeners in rooms, prefer a response that rises in the bass and falls gently in the treble: in a preference study in a car, listeners set on average about +13 dB of bass and −2 dB of treble relative to flat, with large differences between individuals [Dennis2015]; in a similar study with loudspeakers in a room, the preferred bass and treble levels also varied widely with taste and with listener training [Olive2013]. Part of this is the cabin itself (we are used to hearing bass gain in small rooms), part masking by road noise (Lecture 10), part preference. The project's default target is a more moderate starting point, with less bass than the car study's average, meant to be adjusted by listening (<code>TargetCurve</code>):</p>
 \[ T(f) = \frac{8\ \text{dB}}{1 + (f/90\ \text{Hz})^2} \;-\; 0.75\ \frac{\text{dB}}{\text{oct}}\cdot\log_2\frac{\max(f,\,1\ \text{kHz})}{1\ \text{kHz}} \]
-<p>+8 dB at the bottom, +4 dB at 90 Hz, about 0 by 300 Hz; flat through the midrange; −3.3 dB at 20 kHz. The user's tone controls sit on top of it. Change it in the lab: the fitter simply chases a different curve.</p>
+<p>+8 dB at the bottom, +4 dB at 90 Hz, +0.7 dB at 300 Hz and under 0.1 dB above 800 Hz; flat through the midrange; −3.2 dB at 20 kHz. The user's tone controls sit on top of it. Change it in the lab: the fitter simply chases a different curve.</p>
 
 <h2 id="avg">Averaging over seats and microphones</h2>
 <p>For each output the fitter needs one curve to correct. It is built from the 24 microphone responses (Lecture 9):</p>
@@ -83,7 +81,7 @@
 </ol>
 
 <h2 id="band">The fit band</h2>
-<p>EQ is fitted only where the output actually plays: from its highest high-pass (crossover or bass management) up to its lowest low-pass, with a 1.2× margin inside each edge (<code>_fit_band()</code>). A tweeter crossed at 3795 Hz is fitted from 4.55 to 15 kHz (the 18 kHz ceiling over 1.2), a woofer between its 80 Hz bass high-pass and its 949 Hz crossover from 96 to 791 Hz. Correcting outside the band would fight the crossover, and the slopes there are someone else's job. A subwoofer's band ends at the highest frequency redirected to it.</p>
+<p>EQ is fitted only where the output actually plays: from its highest high-pass (crossover or bass management) up to its lowest low-pass, with a 1.2× margin inside each edge (<code>_fit_band()</code>). A tweeter crossed at 3795 Hz is fitted from 4.55 to 15 kHz (the 18 kHz ceiling over 1.2), a woofer between its 80 Hz bass high-pass and its 949 Hz crossover from 96 to 791 Hz. Correcting outside the band would fight the crossover, and the slopes there are someone else's job. A subwoofer's band ends at the highest frequency redirected to it, divided by the same 1.2.</p>
 
 <h2 id="fit">The fitting algorithm</h2>
 <p>The error to correct is \(E(f) = \text{measured}(f) - T(f)\) in dB, inside the band, with its mean removed (level is set separately). The quality of a set of filters is the RMS of the remaining error over a log-spaced frequency grid (48 points per octave, so every octave counts equally). The fitter (<code>fit_peq()</code>) works the way an experienced tuner does, broad strokes first:</p>
@@ -93,7 +91,7 @@
 <li><strong>Start a filter.</strong> Centre at the feature, gain = −residual (clamped to +3 / −12 dB), Q from the width: for a bandwidth of \(N\) octaves, \(Q = \sqrt{2^N}/(2^N - 1)\), clamped to 0.5–8 below 400 Hz and 0.5–3 above (narrow EQ is not position-robust at high frequencies).</li>
 <li><strong>Refine it</strong> by coordinate search: try the centre ×2<sup>±1/24</sup>, Q ×1.25 or ×0.8, gain ×1.15 or ×0.85, keep what lowers the error, up to three passes.</li>
 <li><strong>Stop</strong> when the residual is within ±1 dB, when a new filter improves the RMS by less than 0.05 dB, or at 8 filters.</li>
-<li><strong>Limit the total boost.</strong> Overlapping boosts can add up; if their sum exceeds 3 dB anywhere, all boosts are scaled down.</li>
+<li><strong>Limit the total boost.</strong> Overlapping boosts can add up; if the combined EQ curve (cuts included) rises above +3 dB anywhere in the fit band, all boosts are scaled down by the same factor, repeated until it no longer does.</li>
 </ol>
 <p>The lab runs this algorithm, in the browser, on a synthetic measurement: cabin gain, two modes, a mounting resonance, a broad consistent dip, a bright tweeter, and comb-filter dips that differ between six microphones. Watch which features it corrects and which it leaves. Set "maximum boost" to 0 for a cut-only EQ.</p>
 
@@ -105,7 +103,7 @@
 <ul>
 <li><strong>Robustness.</strong> A detailed inverse is right for the microphone positions and wrong a few centimetres away. Eight smooth filters cannot over-fit.</li>
 <li><strong>Minimum phase is enough.</strong> The corrected features (modes, resonances) are minimum phase; a minimum-phase EQ fixes their magnitude and their ringing together. Linear-phase EQ would add latency and pre-ringing for no benefit on these features.</li>
-<li><strong>Latency and cost.</strong> A biquad costs 5 multiply-adds and no delay; a 4096-tap FIR costs hundreds of times more and, if linear-phase, 43 ms of latency, far over the 15 ms budget.</li>
+<li><strong>Latency and cost.</strong> A biquad costs 5 multiply-adds and adds no latency (only a small, frequency-dependent group delay); a 4096-tap FIR costs hundreds of times more and, if linear-phase, 43 ms of latency, far over the 15 ms budget.</li>
 <li><strong>Explainability.</strong> "−6 dB at 62 Hz, Q 4" is something a tuner can read, adjust and trust.</li>
 </ul>
 <p>Linear phase does have one good use in the project: high crossovers (Lecture 14, <code>linphase.py</code>), where the latency is small and the phase rotation is fast.</p>
@@ -128,7 +126,7 @@
 <h3>Q from bandwidth</h3>
 <p>A band-pass of centre \(f_0\) and edges \(f_1 f_2 = f_0^2\), \(f_2/f_1 = 2^N\), has \(Q = f_0/(f_2 - f_1)\). With \(f_1 = f_0 2^{-N/2}\) and \(f_2 = f_0 2^{N/2}\): \(Q = 1/(2^{N/2} - 2^{-N/2}) = \sqrt{2^N}/(2^N - 1)\). One octave gives \(Q = 1.41\), 1/3 octave 4.32.</p>
 <h3>Why average power, and fit in dB</h3>
-<p>Averaging power over positions estimates what a listener moving around the area receives, and fills position-dependent notches (Lecture 9). Fitting in dB with an RMS cost treats a 3 dB peak at 60 Hz and at 6 kHz as equally important, matching the ear's roughly logarithmic sensitivity; and the log-spaced grid gives each octave equal say, roughly like the ear's critical bands. The greedy fitter is not globally optimal (a joint non-linear optimization of all parameters could do slightly better), but it is fast, deterministic and stable, and its filters correspond to visible features.</p>
+<p>Averaging power over positions estimates what a listener moving around the area receives, and fills position-dependent notches (Lecture 9). Fitting in dB with an RMS cost treats a 3 dB peak at 60 Hz and at 6 kHz as equally important, matching the ear's roughly logarithmic sensitivity; and the log-spaced grid gives each octave equal say. That is not quite the ear's critical bands, which are roughly 100 Hz wide in the bass: per critical band, the grid gives the bass more weight, which suits EQ, because that is where most correctable errors are. The greedy fitter is not globally optimal (a joint non-linear optimization of all parameters could do slightly better), but it is fast, deterministic and stable, and its filters correspond to visible features.</p>
 
 <h2 id="ex">Exercises</h2>
 <ol class="ex">
@@ -149,8 +147,8 @@
 <h2 id="summary">Summary</h2>
 <ul>
 <li>Calibration corrects the cabin layer: modes, mounting, reflections, real arrival times and levels.</li>
-<li>Minimum-phase resonances can be cut away, ringing and all; cancellation dips cannot be filled. Boost only broad dips that all microphones agree on.</li>
-<li>Targets rise in the bass and fall gently in the treble: default +8 dB below 90 Hz, −0.75 dB/octave above 1 kHz.</li>
+<li>Minimum-phase resonances can be cut away, ringing and all; cancellation dips move with position and should not be filled. Boost only broad dips that all microphones agree on.</li>
+<li>Targets rise in the bass and fall gently in the treble: default bass rise of up to +8 dB (+4 dB at 90 Hz), −0.75 dB/octave above 1 kHz.</li>
 <li>Seat-weighted, smoothed power averages; headrests use their own seat, subwoofers are fitted per preset; EQ only inside each output's band.</li>
 <li>Greedy cut-biased fit: shelves, then peaks by height × width, Q from width, coordinate refinement, ≤ 8 filters, boosts ≤ 3 dB total.</li>
 <li>Short minimum-phase IIR EQ: robust, cheap, zero latency, readable.</li>
@@ -160,7 +158,7 @@
 <li>F. E. Toole, <em>Sound Reproduction</em>, 3rd ed. [Toole2018]: chapters on room EQ and what it can and cannot do.</li>
 <li>S. J. Elliott, P. A. Nelson, "Multiple-point equalization in a room using adaptive digital filters," <em>J. Audio Eng. Soc.</em> 37(11):899–907, 1989 [Elliott1989].</li>
 <li>P. D. Hatziantoniou, J. N. Mourjopoulos, "Generalized fractional-octave smoothing of audio and acoustic responses," <em>J. Audio Eng. Soc.</em> 48(4):259–280, 2000 [Hatziantoniou2000].</li>
-<li>S. E. Olive et al., "Listener preferences for in-room loudspeaker and headphone target responses," 135th AES Convention, 2013 [Olive2013]; and in-car preference studies [Dennis2015].</li>
+<li>S. E. Olive et al., "Listener preferences for in-room loudspeaker and headphone target responses," 135th AES Convention, 2013, paper 8994 [Olive2013]; P. Dennis, "In-vehicle audio system sound quality preference study," 139th AES Convention, 2015, paper 9393 [Dennis2015].</li>
 <li>R. Bristow-Johnson, "Cookbook formulae for audio EQ biquad filter coefficients" [RBJ].</li>
 </ul>
 </div></main>
@@ -259,7 +257,8 @@
 }
 </script>
 <footer class="band"><div class="wrap pn"><a href="12-architecture.html"><small>Previous · Lecture 12</small>A plug-and-play sound system</a><a href="14-alignment.html"><small>Next · Lecture 14</small>Calibration II: time, level and bass</a></div></footer>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
 </body>
 </html>

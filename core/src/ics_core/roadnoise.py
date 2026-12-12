@@ -9,13 +9,16 @@ Three sources, each with its own spectrum and speed law (levels are illustrative
 measurement of a particular car):
 
 - Structure-borne road noise: tyre vibration carried through the suspension into the body.
-  It makes the low-frequency rumble (30-200 Hz).
+  The low-frequency rumble: flat from 25 to 80 Hz, then only -6 dB per octave, so in this model
+  it is also the loudest source up to about 600 Hz (real structure-borne noise falls faster).
 - Airborne tyre/road noise: tread impact and air pumping, a hump around 600-1200 Hz. Both
   tyre/road parts rise with speed as ~ B log10(v), B typically 30-40 dB per decade for car
   tyres [SandbergEjsmont2002]. 35 is used.
-- Wind noise: turbulence around the mirrors, pillars and seals, broadband and stronger at
-  high frequencies. Aeroacoustic dipole sources radiate power ~ U^6 [Curle1955], so ~ 60 log10(v).
-  This is why wind noise takes over above ~100 km/h.
+- Wind noise: turbulence around the mirrors, pillars and seals: broadband, flat from 400 Hz to
+  1 kHz and falling only 3 dB per octave above, more slowly than the other sources. Aeroacoustic
+  dipole sources radiate power ~ U^6 [Curle1955], so ~ 60 log10(v). Wind takes over the treble
+  first (above ~3 kHz at 100 km/h, ~2.5 kHz at 130 km/h); in dB(A) overall it passes the airborne
+  tyre noise only near 145 km/h.
 
 The overall level at 100 km/h is set by a cabin class: quiet (63 dB(A)), typical (67) and loud
 (71), the range found in mid-size and compact cars.
@@ -23,7 +26,8 @@ The overall level at 100 km/h is set by a cabin class: quiet (63 dB(A)), typical
 At the ears the noise is a diffuse field: it arrives from every direction at once. Two points
 a distance d apart in a diffuse field are correlated by sin(kd)/(kd) [Cook1955]. With a head
 between them the ears decorrelate like two points further apart than the ears, because of the
-path around the head [Lindevald1986]; an effective spacing of 0.18 m is used here. The left and
+path around the head [Lindevald1986] (their fit: about 2.2 x the ear spacing); a simpler
+spacing of 0.18 m, about the ear spacing itself, is used here. The left and
 right noise are synthesised with exactly that coherence. Because the renderer's head is
 diffuse-field equalized, a diffuse noise with the band levels below plays back with those
 levels at the eardrum of a listener with diffuse-field-flat headphones.

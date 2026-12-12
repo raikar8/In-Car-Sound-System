@@ -9,7 +9,7 @@
         <li>Phantom images: how two speakers put a singer between them</li>
         <li>Why, in a car, that singer drifts into the nearer door, and what to do about it</li>
       </ul>
-      <p class="dim">Relies on: Lectures 1, 3, 10.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, logarithms), Lectures 1, 3, 10.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Lab: move a sound around your head (headphones)</h4>
@@ -34,13 +34,13 @@
 <li>Up–down and front–back: the spectral filtering of the outer ear, plus small head movements.</li>
 <li>Distance: level, the ratio of direct to reverberant sound, high-frequency loss, and for very close sources an exaggerated ILD.</li>
 </ul>
-<p>Lord Rayleigh's <strong>duplex theory</strong> (1907) observed that the two left–right cues work in different frequency ranges: time differences at low frequencies, level differences at high ones [Blauert1997].</p>
+<p>Lord Rayleigh's <strong>duplex theory</strong> (1907) observed that the two left–right cues work in different frequency ranges: time differences at low frequencies, level differences at high ones [Blauert1997]. The "degree or two" of precision holds only straight ahead: towards the side the smallest detectable change grows to several degrees (often 5–10°), and up–down judgements are blurred by about 10° or more.</p>
 
 <h2 id="itd">Interaural time difference</h2>
 <p>A sound from the side reaches the near ear first. For a spherical head of radius \(a\) and a distant source at azimuth \(\theta\) (0 straight ahead), the extra path to the far ear is a straight segment plus an arc around the head, giving Woodworth's formula [Woodworth1938]:</p>
 \[ \text{ITD}(\theta) = \frac{a}{c}\left(\theta + \sin\theta\right), \qquad 0 \le \theta \le \frac{\pi}{2} \]
 <p>With the average adult \(a = 8.75\) cm, the maximum (source at 90°) is \(\frac{0.0875}{343}(1.571 + 1) = 0.66\) ms. The brain detects ITD changes of about 10 µs for sounds straight ahead, about 1° of azimuth: a remarkable feat of timing by neurons.</p>
-<p>The ITD is read from the phase of the waveform, which works only while the phase difference stays unambiguous, under half a period. With a maximum ITD of 0.66 ms that holds up to about 1.5 kHz; above that the ear cannot tell which cycle matches which. At high frequencies the ear uses the ITD of the <em>envelope</em> (onsets, amplitude fluctuations) instead, more coarsely. That is why the project's imaging model reads ITD in the 200 Hz–1.4 kHz band.</p>
+<p>The ITD is read from the phase of the waveform, which is unambiguous only while the ITD stays under half a period. For the largest ITD, 0.66 ms, that holds up to only about 750 Hz. Between about 750 Hz and 1.5 kHz a source far to the side becomes ambiguous (the brain resolves it with the other frequencies and the level cue). Above about 1.5 kHz even a full period is shorter than the largest ITD, and the auditory nerve's ability to follow each cycle (phase locking) fades, so the ear can no longer tell which cycle matches which. At high frequencies the ear uses the ITD of the <em>envelope</em> (onsets, amplitude fluctuations) instead, more coarsely. That is why the project's imaging model reads ITD in the 200 Hz–1.4 kHz band.</p>
 
 <h2 id="ild">Interaural level difference</h2>
 <p>The head casts an acoustic shadow, but only on waves smaller than itself. Below about 500 Hz (\(\lambda\) over 70 cm) sound bends around the head and the ILD is a dB or two; at 4 kHz and above it reaches 10–20 dB for sources at the side. The structural model used in the project (Brown and Duda [BrownDuda1998]) captures this with a one-pole, one-zero filter per ear, whose zero moves with the angle \(\theta_e\) between the source and the ear's axis:</p>
@@ -71,7 +71,7 @@
 <p>In a room, every sound arrives once directly and then dozens of times as reflections from other directions within a few tens of milliseconds. We do not hear a confusion of directions: we hear one source, at the direction of the <strong>first</strong> arrival. That is the <strong>precedence effect</strong> (law of the first wavefront) [Litovsky1999], [Haas1951]:</p>
 <ul>
 <li><strong>Delays under about 1 ms</strong>: the two arrivals fuse and the image lies between them (summing localization; the basis of time panning).</li>
-<li><strong>About 1 ms to 5–30 ms</strong> (depending on the sound: shorter for clicks, longer for speech and music): one fused image at the first arrival; the later sound adds loudness and colour but not direction, even when it is up to about 10 dB louder (Haas).</li>
+<li><strong>About 1 ms to 5–50 ms</strong> (depending on the sound: about 5 ms for clicks, several tens of milliseconds for speech and music): one fused image at the first arrival; the later sound adds loudness and colour but not direction, even when it is up to about 10 dB louder (Haas).</li>
 <li><strong>Beyond the echo threshold</strong>: the later sound is heard as a separate echo.</li>
 </ul>
 <p>In a car every speaker's reflections arrive within a few milliseconds, so the precedence effect works hard: the nearest speaker of a pair wins the image unless corrected.</p>
@@ -82,7 +82,7 @@
 <li><strong>Amplitude panning.</strong> For a listener on the centre line of a pair at ±\(\theta_0\), the classical <strong>tangent law</strong> (derived in "Going deeper") predicts the image angle \(\theta\) from the gains \(g_L, g_R\):
 \[ \frac{\tan\theta}{\tan\theta_0} = \frac{g_L - g_R}{g_L + g_R} \]</li>
 <li><strong>Time panning.</strong> Delaying one speaker by a fraction of a millisecond moves the image towards the other; about 1–1.5 ms moves it fully (summing localization giving way to precedence).</li>
-<li><strong>Trading.</strong> Time and level differences can be traded against each other. The project uses the published listening data of Wittek and Theile for a ±30° pair [WittekTheile2002]: the image moves 25 / 50 / 75 / 100% of the way to one speaker for 3 / 6.5 / 11 / 18 dB of level difference or 0.23 / 0.48 / 0.81 / 1.5 ms of time difference (<code>PHANTOM_SHIFT</code>).</li>
+<li><strong>Trading.</strong> Time and level differences can be traded against each other. The project uses the published listening data of Wittek and Theile for a ±30° pair [WittekTheile2002]: the image moves 25 / 50 / 75 / 100% of the way to one speaker for 3 / 6.5 / 11 / 18 dB of level difference or 0.23 / 0.48 / 0.81 / 1.5 ms of time difference (<code>PHANTOM_SHIFT</code>; Sengpiel's online calculator also tabulates these localisation curves [Sengpiel-Localisation]).</li>
 </ul>
 <div class="lab" id="pl">
   <h4>Lab: panning law against listening data</h4>
@@ -130,9 +130,9 @@
 
 <h2 id="deep">Going deeper</h2>
 <h3>Woodworth's formula</h3>
-<p>For a distant source at azimuth \(\theta\), the wavefront is plane. To the near ear the path is shorter than to the head centre by \(a\sin\theta\). To the far ear the wave travels to the tangent point (as far as the centre's projection) and then along the arc of angle \(\theta\): \(a\theta\) longer. The difference is \(a(\theta + \sin\theta)\). (The project's code measures each ear's delay from the head centre separately, \(-\frac{a}{c}\cos\theta_e\) on the lit side and \(\frac{a}{c}(\theta_e - \pi/2)\) in the shadow, which gives the same total.) At low frequencies the true ITD of a sphere is about 1.5 times larger than Woodworth's high-frequency value, \(\approx 3\frac{a}{c}\sin\theta\) (Kuhn).</p>
+<p>For a distant source at azimuth \(\theta\), the wavefront is plane. To the near ear the path is shorter than to the head centre by \(a\sin\theta\). To the far ear the wave travels to the tangent point (as far as the centre's projection) and then along the arc of angle \(\theta\): \(a\theta\) longer. The difference is \(a(\theta + \sin\theta)\). (The project's code measures each ear's delay from the head centre separately, \(-\frac{a}{c}\cos\theta_e\) on the lit side and \(\frac{a}{c}(\theta_e - \pi/2)\) in the shadow, which gives the same total.) At low frequencies the true ITD of a sphere is larger than Woodworth's high-frequency value, \(\approx 3\frac{a}{c}\sin\theta\) [Kuhn1977]: about 1.5 times larger near straight ahead, about 1.17 times at 90°.</p>
 <h3>The tangent law</h3>
-<p>At low frequencies, with the head small compared with the wavelength, two speakers at ±\(\theta_0\) with gains \(g_L, g_R\) create at the head a pressure and a particle velocity. The direction of the velocity vector (Makita's theory) is the perceived direction. Each speaker contributes velocity \(g\,\hat{\mathbf u}\), so \(\tan\theta = \frac{(g_L - g_R)\sin\theta_0}{(g_L + g_R)\cos\theta_0}\), the tangent law. It assumes a listener on the centre line facing forward; the "sine law" is the version for a head that is free to rotate. Neither accounts for the high-frequency ILD that real listeners also use, which is why measured curves shift faster.</p>
+<p>At low frequencies, with the head small compared with the wavelength, two speakers at ±\(\theta_0\) with gains \(g_L, g_R\) create at the head a pressure and a particle velocity. The direction of the velocity vector (Makita's theory) is the perceived direction. Each speaker contributes velocity \(g\,\hat{\mathbf u}\), so \(\tan\theta = \frac{(g_L - g_R)\sin\theta_0}{(g_L + g_R)\cos\theta_0}\), the tangent law. It assumes a listener on the centre line. The older "sine law" (Blumlein, Bauer) models a head fixed facing forward; Bernfeld showed that the tangent law applies when the listener turns to face the image. Neither accounts for the high-frequency ILD that real listeners also use, which is why measured curves shift faster.</p>
 <h3>Interaural cross-correlation</h3>
 <p>\(\text{IACC} = \max_{|\tau| \le 1\,\text{ms}} \frac{\left|\int p_L(t)\,p_R(t+\tau)\,dt\right|}{\sqrt{\int p_L^2\,dt\int p_R^2\,dt}}\). A single source in free field gives IACC near 1 (the ear signals are copies with a delay); a diffuse field gives values near 0 above a few hundred hertz. Concert-hall acoustics links low early IACC to apparent source width and late lateral energy to envelopment [ISO3382].</p>
 
@@ -158,14 +158,22 @@
 <li>HRTFs collect all cues per direction; SOFA stores them; diffuse-field EQ removes their average colour.</li>
 <li>The precedence effect: the first arrival wins the direction; under ~1 ms arrivals fuse.</li>
 <li>Phantom images follow level and time differences; trading curves (Wittek–Theile) predict them better than the tangent law.</li>
-<li>In a car every seat is off-centre: per-seat presets centre one seat, a centre speaker fixes all of them.</li>
+<li>In a car every seat is off-centre: per-seat presets centre one seat; a centre speaker gives every seat a real centre source, with smaller residual errors.</li>
 </ul>
 <h2 id="read">Reading</h2>
 <ul>
 <li>J. Blauert, <em>Spatial Hearing</em>, rev. ed., MIT Press, 1997 [Blauert1997]: the reference work.</li>
 <li>C. P. Brown, R. O. Duda, "A structural model for binaural sound synthesis," <em>IEEE Trans. Speech Audio Process.</em> 6(5):476–488, 1998 [BrownDuda1998].</li>
+<li>R. S. Woodworth, <em>Experimental Psychology</em>, Holt, 1938 [Woodworth1938].</li>
+<li>G. F. Kuhn, "Model for the interaural time differences in the azimuthal plane," <em>J. Acoust. Soc. Am.</em> 62(1):157–167, 1977 [Kuhn1977].</li>
+<li>H. Møller, "Fundamentals of binaural technology," <em>Applied Acoustics</em> 36(3–4):171–218, 1992 [Moller1992].</li>
+<li>AES69-2022, <em>AES standard for file exchange: spatial acoustic data file format</em> (SOFA) [AES69].</li>
 <li>R. Y. Litovsky et al., "The precedence effect," <em>J. Acoust. Soc. Am.</em> 106(4):1633–1654, 1999 [Litovsky1999].</li>
+<li>H. Haas, "Über den Einfluss eines Einfachechos auf die Hörsamkeit von Sprache," <em>Acustica</em> 1:49–58, 1951 [Haas1951].</li>
+<li>F. L. Wightman, D. J. Kistler, "The dominant role of low-frequency interaural time differences in sound localization," <em>J. Acoust. Soc. Am.</em> 91(3):1648–1661, 1992 [WightmanKistler1992].</li>
 <li>H. Wittek, G. Theile, "The recording angle based on localisation curves," 112th AES Convention, 2002 [WittekTheile2002].</li>
+<li>E. Sengpiel, "Calculation of the direction of phantom sources," sengpielaudio.com [Sengpiel-Localisation].</li>
+<li>ISO 3382-1:2009, <em>Acoustics: measurement of room acoustic parameters, part 1: performance spaces</em> [ISO3382].</li>
 <li>V. Pulkki, M. Karjalainen, <em>Communication Acoustics</em>, Wiley, 2015: spatial hearing and panning.</li>
 </ul>
 </div></main>
@@ -191,7 +199,7 @@
     C.el("text", { x: cx + R + 10, y: cy + 26, fill: C.col.blue, "font-size": 12, text: "right" }, svg);
     const f = C.logspace(100, 16000, 200);
     C.plot(document.getElementById("ildSvg"), [{ x: f, y: f.map(x => shadowDb(x, thR) - shadowDb(x, thL)), color: C.col.yellow, label: "ILD, right minus left" }], { xmin: 100, xmax: 16000, xlog: true, ymin: -25, ymax: 25, xlabel: "frequency (Hz)", ylabel: "dB", h: 190 });
-    document.getElementById("hdRead").innerHTML = `<span><b>${C.fmt(itd * 1e6, 0)} µs</b>ITD (positive: left ear leads)</span><span><b>${C.fmt(shadowDb(8000, thR) - shadowDb(8000, thL), 1)} dB</b>ILD at 8 kHz</span>`;
+    document.getElementById("hdRead").innerHTML = `<span><b>${C.fmt(Math.abs(itd) * 1e6, 0)} µs</b>ITD (${itd < 0 ? "right" : "left"} ear leads)</span><span><b>${C.fmt(shadowDb(8000, thR) - shadowDb(8000, thL), 1)} dB</b>ILD at 8 kHz</span>`;
   }
   C.lab("hero", hero);
   document.getElementById("hplay").addEventListener("click", () => {

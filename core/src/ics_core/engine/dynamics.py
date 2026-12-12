@@ -27,8 +27,8 @@ over 2 ms without a step (no click), then holds the full reduction for the rest 
 before the peak arrives, and releases with a one-pole filter.
 
 Why 6 ms and not 2: a cone lags behind its drive. Its excursion at any moment comes mostly from the
-drive of the previous few milliseconds (the impulse response of a 55 Hz closed box peaks after
-~4.5 ms). If the gain is still falling while a bass note builds up, that earlier, louder drive has
+drive of the previous few milliseconds (the impulse response of a 55 Hz closed box with Qtc 0.9
+peaks after ~3.4 ms and stays positive for ~11 ms). If the gain is still falling while a bass note builds up, that earlier, louder drive has
 already set the cone moving, and the excursion overshoots the limit at the note's onset: with a 2 ms
 ramp ending at the peak, hard-gated full-scale bass reached 113-114% of xmax. Stopping the cone
 within 2 ms would need a large opposing drive (a click), so the reduction must instead be in place

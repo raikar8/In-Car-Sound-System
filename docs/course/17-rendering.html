@@ -4,16 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Spatial rendering in the car</title>
-<meta name="claude:search" content="Lecture on spatial rendering in the car: the stereo image at each seat and how presets, a centre speaker and calibration move it, upmixing stereo to a channel bed with primary-ambient decomposition in the STFT domain, the least-squares direct-ambience model, centre extraction, ambience to surrounds with precedence delays, the 7.1.4 channel bed and fold-down rules, object-based audio with allocentric constant-power panning, and the priority mixer for chimes and warnings with ducking. Labs play the upmixer&#x27;s outputs, show where each kind of content goes, and pan an object over different layouts.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<meta name="claude:search" content="Lecture on spatial rendering in the car: the stereo image at each seat and how presets, a centre speaker and calibration move it, upmixing stereo to a channel bed with primary-ambient decomposition in the STFT domain, the primary-ambient (direct-ambience) signal model, centre extraction, ambience to surrounds with precedence delays, the 7.1.4 channel bed and fold-down rules, object-based audio with allocentric constant-power panning, and the priority mixer for chimes and warnings with ducking. Labs play the upmixer&#x27;s outputs, show where each kind of content goes, and pan an object over different layouts.">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="course.css">
 <script src="course.js"></script>
 </head>
 <body>
-<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 17 of 23</span></header>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 17 of 26</span></header>
 <section class="band">
   <div class="wrap hero">
     <div>
@@ -24,7 +22,7 @@
         <li>How to pull the centre and the ambience out of a stereo recording</li>
         <li>How one object-based mix plays on any set of speakers</li>
       </ul>
-      <p class="dim">Relies on: Lectures 3, 11, 12, 14.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, averages and expectations), Lectures 3, 11, 12, 14.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Lab: listen inside the upmixer</h4>
@@ -52,9 +50,9 @@
 <p>The project predicts the image at each seat with a simplified binaural model (<code>imaging.py</code>): it takes the ear signals of a listener in the seat, keeps only the first 1.5 ms after the first arrival (the precedence window), estimates the interaural time difference from 200 Hz to 1.4 kHz and the level difference from 1.6 to 8 kHz, converts each into an azimuth with the same head's free-field cues, and combines them with 60% weight on the time cue, which dominates when cues conflict [WightmanKistler1992]. Arrival-time differences between speakers are handled with the published time-intensity trading curve: an image moves 25/50/75/100% of the way to one speaker for 3/6.5/11/18 dB or 0.23/0.48/0.81/1.5 ms [WittekTheile2002], which the model reproduces (check <code>image-model</code>). With it, the project measures (check <code>image-centre</code>):</p>
 <ul>
 <li>Plain stereo, preset "all seats": the voice appears at <strong>−25.0°</strong> for the driver and <strong>+25.3°</strong> for the passenger, each pulled toward their own door.</li>
-<li><strong>Remedy 1, per-seat presets:</strong> delays and levels aligned for one seat (Lecture 14), then a small offset found by search: for the driver, left +0.125 ms and right +1.0 dB move the image from −5.8° to −1.8°. Lecture 11's lab shows the same trade by hand. Its cost: the passenger's image moves further right.</li>
-<li><strong>Remedy 2, a real centre:</strong> an upmixer sends the centred part of the music to the centre speaker, a real source in the middle of the dashboard. The image no longer depends on which speaker is nearer: with the spatial upmixer, the distance of the image from the stage centre falls to 0.28 for both front seats and 0.48 for the rear.</li>
-<li><strong>Remedy 3, listening:</strong> the app's "where is the voice?" test lets a person check the prediction with their own ears on headphones (Lecture 18).</li>
+<li><strong>Remedy 1, per-seat presets:</strong> delays and levels aligned for one seat (Lecture 14), then a small offset found by search: for the driver, delaying the left group by 0.125 ms and making the right group 1.0 dB louder than the left (+0.5 dB right, −0.5 dB left) moves the image from −5.8° to −1.8°. Lecture 11's lab shows the same trade by hand. Its cost: the passenger's image moves further right.</li>
+<li><strong>Remedy 2, a real centre:</strong> an upmixer sends the centred part of the music to the centre speaker, a real source in the middle of the dashboard. The image depends much less on which speaker is nearer: with the spatial upmixer, the angular distance of the image from the stage centre falls to 0.28 of its plain-stereo value at both front seats and to about 0.48 at the rear (it does not reach zero, because FL and FR still carry the off-centre direct sound and the ambience).</li>
+<li><strong>Remedy 3, listening:</strong> the app's "where is the voice?" test lets a person check the prediction with their own ears on headphones (Lectures 18 and 19).</li>
 </ul>
 
 <h2 id="upmix">Upmixing</h2>
@@ -66,17 +64,18 @@
 <p>The project's upmixer (<code>engine/upmix.py</code>) works in the short-time Fourier transform: 512-sample frames with a square-root Hann window, a hop of 256, weighted overlap-add (perfect reconstruction when nothing is changed), and a latency of 256 samples, 5.3 ms (Lecture 15). For each bin it estimates, from smoothed powers, how much is direct and how much ambient, and where the direct part is panned. Then:</p>
 <ul>
 <li>The direct part is re-panned over three speakers: a source near the middle and in phase goes mostly to the centre, one panned hard left stays in FL. The centre's share follows a constant-power law of the pan position \(p \in [-1, 1]\): \(g_C^2 = \sin^2\!\big((1 - |p|)\tfrac{\pi}{2}\big)\), scaled by the "Centre" control and by how in-phase the two channels are.</li>
-<li>The ambient part goes to the surrounds (24% of its power to each of SL and SR at Surround = 1), rears (14% each), heights (6% and 4%) and headrests, delayed by 10 ms (rears 15 ms) so that the precedence effect keeps the image in front [Litovsky1999].</li>
-<li>Every redistribution keeps the energy: with Centre = 0 and Surround = 0, the output is exactly L and R, delayed.</li>
+<li>The ambient part goes to the surrounds (24% of its power to each of SL and SR at Surround = 1), rears (14% each), front heights (6% each) and rear heights (4% each), delayed by 10 ms (rears and rear heights 15 ms) so that the precedence effect keeps the image in front [Litovsky1999].</li>
+<li>The headrests also receive the ambience, at a fixed gain of 0.5 × Surround with the 10 ms delay; they are seat-local and are not counted in the shares above.</li>
+<li>Every redistribution among the bed channels keeps the energy: with Centre = 0 and Surround = 0, the output is exactly L and R, delayed.</li>
 </ul>
 <p>In the project's <code>upmix</code> check: a mono source sends 97.7% of its power to the centre; a hard-left source stays 100% in FL; a half-left source splits 44% FL, 48% C, 7% FR; uncorrelated noise puts the centre 15.5 dB down and the surrounds and heights 4.8 dB down.</p>
 
 <h2 id="model">The direct-ambience model</h2>
 <p>Write the smoothed auto- and cross-powers of a bin as \(P_{LL} = E|L|^2\), \(P_{RR} = E|R|^2\), \(P_{LR} = E[LR^*]\) (recursive averages with a 40 ms time constant). Under the model, with direct power \(P_D\) in L (so \(a^2P_D\) in R) and ambient power \(P_A\) in each:</p>
 \[ P_{LL} = P_D + P_A, \qquad P_{RR} = a^2P_D + P_A, \qquad |P_{LR}| = aP_D \]
-<p>Eliminating \(a\) and \(P_A\) gives a quadratic for \(P_D\), whose positive root is the least-squares estimate [Faller2006]:</p>
+<p>Eliminating \(a\) and \(P_A\) gives a quadratic for \(P_D\). Three equations fix the three unknowns, so its positive root solves them exactly; this is the primary-ambient model of [Faller2006], who then estimates the signals themselves by least squares (the project does not take that second step):</p>
 \[ P_D^2 + (P_{RR} - P_{LL})\,P_D - |P_{LR}|^2 = 0, \qquad a = \frac{|P_{LR}|}{P_D}, \qquad P_A = P_{LL} - P_D \]
-<p>The ambient gain of each channel is \(g_A = \sqrt{P_A/P}\), and the pan angle of the direct part is \(\theta = \arctan a\) (0 = left, 90° = right). One practical detail matters: a recursive average over a finite time leaves a bias, so two <em>uncorrelated</em> channels still show \(E|P_{LR}|^2 = \frac{1-\lambda}{1+\lambda}P_{LL}P_{RR}\). The project subtracts this bias, otherwise ambience would be mistaken for a weak centred source. The lab below evaluates the model exactly for one bin.</p>
+<p>The ambient gain of each channel is its ambient share of that channel's power, \(g_{A,L} = \sqrt{P_A/P_{LL}}\) and \(g_{A,R} = \sqrt{P_A/P_{RR}}\), and the pan angle of the direct part is \(\theta = \arctan a\) (0 = left, 90° = right). One practical detail matters: a recursive average over a finite time leaves a bias, so two <em>uncorrelated</em> channels still show approximately \(E|P_{LR}|^2 = \frac{1-\lambda}{1+\lambda}P_{LL}P_{RR}\) (exact if successive frames were independent, Exercise 5; the 50% overlap between frames makes the true bias about 10–20% larger). The project subtracts this bias, otherwise ambience would be mistaken for a weak centred source. The lab below evaluates the model exactly for one bin.</p>
 <div class="lab" id="bin">
   <h4>Lab: where one source goes, by pan position</h4>
   <svg id="binSvg" role="img" aria-label="Share of a source's power sent to front left, centre, front right and ambience versus its pan position"></svg>
@@ -100,12 +99,12 @@
 <tr><td>TFL</td><td>SL −3 dB</td><td>BL −3 dB, then FL −3 dB</td></tr>
 <tr><td>TBL</td><td>BL −3 dB</td><td>SL −3 dB, then FL −6 dB</td></tr>
 </tbody></table>
-<p>The −3 dB for a pair keeps the power of a signal split over two speakers; the −6 dB for a far fold makes the fold-down quieter where it would otherwise dominate the front. Losing FL, FR or C entirely is an error; losing others is a warning.</p>
+<p>The −3 dB for a pair keeps the power of a signal split over two speakers; the −6 dB for a far fold makes the fold-down quieter where it would otherwise dominate the front. Losing FL, FR or C entirely is an error; losing others is a warning. The LFE row is a simplification: 5.1 and 7.1.4 programme expects the LFE channel to be played 10 dB louder in its band than the main channels, and this table does not add that gain. Many standard downmixes, such as those of ITU-R BS.775, simply drop the LFE instead.</p>
 
 <h2 id="objects">Objects</h2>
 <p>Modern immersive formats (Dolby Atmos, DTS:X, MPEG-H, the ITU Audio Definition Model) do not deliver speaker feeds. They deliver a bed plus <strong>objects</strong>: mono sounds with metadata, at least a position that changes over time and a size [BS2076], [BS2127]. A renderer in the playback device turns them into feeds for the speakers that are there. The project's renderer (<code>objects.py</code>) uses <strong>allocentric</strong> (room-centric) coordinates, as cinema mixing does: the listening space is a cube, \(x\) from left (−1) to right (+1), \(y\) from back (−1) to front (+1), \(z\) from ear height (0) to the ceiling (1), with speakers on its faces. An object's gain on each speaker is the product of three constant-power pairwise pans: between layers in \(z\), between rows in \(y\), between speakers in \(x\), each</p>
 \[ g_a = \cos\!\left(\tfrac{\pi}{2}t\right), \qquad g_b = \sin\!\left(\tfrac{\pi}{2}t\right), \qquad t = \frac{v - v_a}{v_b - v_a} \]
-<p>so that \(\sum g^2 = 1\) at every position. A position means the same place in the car for every seat, which suits a car, where no one sits in the middle and an "egocentric" (listener-centred) pan would be right for only one person. Size blends the gains toward equal power on all speakers. In the project's <code>object-renderer</code> check, \(\sum g^2\) is 1 within \(4\times10^{-16}\) over 1600 positions and four layouts, and an object moving while it sounds never changes a gain by more than 0.004 per block.</p>
+<p>so that \(\sum g^2 = 1\) at every position. A position means the same place in the car for every seat, which suits a car, where no one sits in the middle and an "egocentric" (listener-centred) pan would be right for only one person. The standard egocentric panner is <strong>vector-base amplitude panning</strong> (VBAP) [Pulkki1997], which extends the tangent law of Lecture 11: the object's direction, seen from the listener, is written as a positive combination of the unit vectors towards the two (or three) speakers around it, and those weights, normalized to constant power, are the gains. ITU-R BS.2127 uses a VBAP-based panner for objects given in polar coordinates and a separate allocentric panner, like this one, for objects given in Cartesian coordinates. Size blends the gains toward equal power on all speakers. In the project's <code>object-renderer</code> check, \(\sum g^2\) is 1 within \(4\times10^{-16}\) over 1600 positions and four layouts, and an object moving while it sounds never changes a gain by more than 0.004 per block.</p>
 <div class="lab" id="obj">
   <h4>Lab: pan an object</h4>
   <svg id="objSvg" role="img" aria-label="Top view of the speakers with the object's gain on each"></svg>
@@ -123,12 +122,12 @@
 <h2 id="alerts">Chimes and warnings</h2>
 <p>A seat-belt warning is not music. It has its own path that does not depend on the topology, the upmixer or the tune (<code>engine/alerts.py</code>):</p>
 <ul>
-<li><strong>A guaranteed output.</strong> Each alert goes to the speakers nearest its target (the driver, or front left or right for a directional warning) that can play its band (400 Hz–4 kHz), chosen from the speakers present and healthy. Remove a module and the alert moves to the next best one; if none covers the band, the one reaching highest is used: some sound beats none. The <code>alert-path</code> check tries 128 configurations.</li>
+<li><strong>A guaranteed output.</strong> Each alert goes to the speakers nearest its target (the driver, or front left or right for a directional warning) that cover a good part of its band, 400 Hz–4 kHz: at least 30% of it on a log-frequency scale, with wider coverage worth up to 0.6 m of extra distance. They are chosen from the speakers present and healthy. Remove a module and the alert moves to the next best one; if none covers 30% of the band, the one reaching highest is used: some sound beats none. The <code>alert-path</code> check tries 128 configurations.</li>
 <li><strong>Injected late.</strong> After routing, crossovers, EQ, volume and mute, but before the speaker limiters: it plays with the music muted or at zero volume, and it cannot damage a driver. With the music muted at −60 dB, the chime still peaks at −31 dBFS.</li>
 <li><strong>Priorities</strong> [ISO15006]: time-critical warnings come first. A navigation prompt that collides with one is held and replayed from the start afterwards (dropped as stale after 10 s); other lower-priority sounds continue 20 dB down.</li>
-<li><strong>Ducking:</strong> the music dips by the alert's depth within 30 ms and recovers over 0.5 s. The check measures the warning at 90% level 9.6 ms after its trigger (including the output limiter's 6 ms look-ahead), and the music back within 0.6 s.</li>
+<li><strong>Ducking:</strong> the music dips by the alert's depth within 30 ms, holds for 0.15 s after the alert ends, then recovers over about 0.5 s. The check measures the warning at 90% level 9.6 ms after its trigger (including the output limiter's 6 ms look-ahead), and the music back within 0.5 dB of its level 0.6 s after the last alert.</li>
 </ul>
-<p>The sounds follow ISO 15006: energy between 200 Hz and 8 kHz, the main tone between 400 Hz and 2 kHz (where age-related hearing loss matters least), and a component near 3 kHz to help locate the source. Urgency is coded by pitch, repetition rate and loudness [Edworthy1991].</p>
+<p>The sounds follow ISO 15006: energy between 200 Hz and 8 kHz and the main tone between 400 Hz and 2 kHz (where age-related hearing loss matters least). A sound with several components spread over the band is easier to locate than a pure tone, so the collision warning adds a component at 3 kHz to its 1 kHz tone, and the seat-belt chime has partials up to 2.6 kHz. Urgency is coded by pitch, repetition rate and loudness [Edworthy1991].</p>
 
 <h2 id="project">Where this lives in the project</h2>
 <div class="code"><b>Code map.</b>
@@ -159,7 +158,7 @@
 <li>An object at \(x = 0\), \(y = 1\), \(z = 0\) is rendered on 2.0 and on 5.1. What are the gains?
 <details><summary>Answer</summary>2.0: the front row has FL at −1 and FR at +1; t = 0.5 → both cos 45° = 0.707. 5.1: the front row has FL, C, FR; x = 0 is exactly at C: gain 1 on C, 0 elsewhere.</details></li>
 <li>The car has no centre speaker. Where does the C channel go, and how loud?
-<details><summary>Answer</summary>To FL and FR at −3 dB each: equal power total, a phantom centre (with all its seat problems).</details></li>
+<details><summary>Answer</summary>To FL and FR at −3 dB each: equal power at mid and high frequencies, where the two copies add in power over the cabin (in the bass they add in pressure, so the centre's bass plays up to 3 dB louder), and a phantom centre with all its seat problems.</details></li>
 <li><em>(Harder.)</em> Show that the bias of the recursive cross-power estimate for two independent white signals of unit power is \(E|P_{LR}|^2 = \frac{1-\lambda}{1+\lambda}\).
 <details><summary>Answer</summary>P_LR[n] = (1 − λ)Σ_k λ^k L[n−k]R*[n−k]. The terms are independent with zero mean and E|L R*|² = 1, so E|P_LR|² = (1 − λ)² Σ λ^{2k} = (1 − λ)²/(1 − λ²) = (1 − λ)/(1 + λ).</details></li>
 <li><em>(Harder.)</em> Why is allocentric panning preferred in a car, while headphone rendering is egocentric?
@@ -170,7 +169,7 @@
 <ul>
 <li>Off-centre seats pull the phantom centre toward the nearer door: ±25° in the example car.</li>
 <li>Per-seat presets centre one seat; a real centre speaker fed by an upmixer helps every seat.</li>
-<li>The upmixer splits each STFT bin into direct and ambient parts by a least-squares model, re-pans the direct part over L, C, R, and sends the ambience, delayed, to surrounds and heights.</li>
+<li>The upmixer splits each STFT bin into direct and ambient parts with the primary-ambient signal model, re-pans the direct part over L, C, R, and sends the ambience, delayed, to surrounds and heights.</li>
 <li>The 7.1.4 bed decouples sources from speakers; missing channels fold down by fixed rules.</li>
 <li>Objects are panned allocentrically with constant power; the same mix plays on any layout.</li>
 <li>Alerts have their own guaranteed, prioritized path, after the music processing and before the limiters.</li>
@@ -181,7 +180,8 @@
 <li>C. Avendano, J.-M. Jot, "A frequency-domain approach to multichannel upmix," <em>J. Audio Eng. Soc.</em> 52(7/8):740–749, 2004 [AvendanoJot2004].</li>
 <li>F. E. Toole, <em>Sound Reproduction: The Acoustics and Psychoacoustics of Loudspeakers and Rooms</em>, 3rd ed., Routledge, 2018: chapters on stereo and cars [Toole2018].</li>
 <li>H. Wittek, G. Theile, "The recording angle based on localisation curves," AES 112th Convention, 2002 [WittekTheile2002].</li>
-<li>ITU-R BS.2051 (layouts), BS.2076 (Audio Definition Model), BS.2127 (renderer).</li>
+<li>V. Pulkki, "Virtual sound source positioning using vector base amplitude panning," <em>J. Audio Eng. Soc.</em> 45(6):456–466, 1997 [Pulkki1997].</li>
+<li>ITU-R BS.2051 (layouts), BS.2076 (Audio Definition Model), BS.2127 (renderer), BS.775 (multichannel downmixes).</li>
 <li>ISO 15006: road vehicles, auditory information presentation [ISO15006].</li>
 </ul>
 </div></main>
@@ -312,7 +312,8 @@
 }
 </script>
 <footer class="band"><div class="wrap pn"><a href="16-protection.html"><small>Previous · Lecture 16</small>Gain staging and protecting the speakers</a><a href="18-auralization.html"><small>Next · Lecture 18</small>Hearing the car on headphones</a></div></footer>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
         <li>How many right answers out of how many it takes before you can say "I hear it"</li>
         <li>How 50 automatic checks guard everything the earlier lectures built</li>
       </ul>
-      <p class="dim">Relies on: Lectures 10, 13, 18.</p>
+      <p class="dim">Relies on: Lecture 0 (probability and the binomial distribution), Lectures 10, 13, 18.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Lab: how strong is an ABX test?</h4>
@@ -31,7 +31,7 @@
 <ul>
 <li><strong>Loudness.</strong> Of two otherwise identical versions, the louder one is preferred, reliably, from differences of 0.5–1 dB, and is often described as clearer or having more bass rather than as louder [Toole2018].</li>
 <li><strong>Knowledge.</strong> Listeners who can see the brand, the price or the label hear what they expect. In blind and sighted tests of the same loudspeakers, sighted preferences followed the look and the reputation and changed the ranking [TooleOlive1994].</li>
-<li><strong>Chance.</strong> With two choices, a listener who hears nothing is right half the time. Seven out of ten happens by guessing 17% of the time.</li>
+<li><strong>Chance.</strong> With two choices, a listener who hears nothing is right half the time. Seven or more out of ten happens by guessing 17% of the time.</li>
 </ul>
 <p>A test that does not control all three measures something, but not the sound.</p>
 
@@ -56,7 +56,7 @@
 <div class="lab" id="abxlab">
   <h4>Lab: take an ABX test</h4>
   <div class="controls">
-    <label>Difference <select id="axd"><option value="3">Peak +3 dB at 3 kHz</option><option value="1.5" selected>Peak +1.5 dB at 3 kHz</option><option value="0.75">Peak +0.75 dB at 3 kHz</option><option value="L">Same sound, +1 dB louder</option></select></label>
+    <label>Difference <select id="axd"><option value="3">Peak +3 dB at 3 kHz</option><option value="1.5" selected>Peak +1.5 dB at 3 kHz</option><option value="0.75">Peak +0.75 dB at 3 kHz</option><option value="L">Same sound, +1 dB louder (never level matched)</option></select></label>
     <label>Level matched (K-weighted) <input id="axm" type="checkbox" checked></label>
     <label>Trials <select id="axn"><option>10</option><option selected>16</option><option>20</option></select></label>
     <button id="axs" type="button">Start a new test</button>
@@ -69,13 +69,13 @@
     <button id="axIsB" type="button">X is B</button>
   </div>
   <div class="readout" id="axRead"><span><b>–</b>press start</span></div>
-  <p>Pink noise, 2.7 s, on headphones. A is the original, B the changed version; X is one of them, reshuffled every trial. With level matching off, the 3 kHz peak also makes B louder: notice how much easier that makes it, and how "louder" alone is easy to hear.</p>
+  <p>Pink noise, 2.7 s, on headphones. A is the original, B the changed version; X is one of them, reshuffled every trial. With level matching off, the 3 kHz peak also makes B louder: notice how much easier that makes it. The "+1 dB louder" option is never level matched (matching would make A and B identical), so it shows how easy "louder" alone is to hear.</p>
 </div>
 
 <h2 id="power">Power and planning</h2>
 <p>The other kind of error is missing a difference that is there. Suppose a listener truly hears the difference on a fraction \(d\) of trials and guesses on the rest; then each trial is correct with probability \(q = d + (1 - d)/2\). The <strong>power</strong> of the test is the probability that such a listener reaches the criterion score \(k^*\):</p>
 \[ \text{power} = \sum_{j=k^*}^{n}\binom{n}{j}q^j(1 - q)^{n-j} \]
-<p>The hero lab plots both distributions. With 16 trials and a listener who hears it half the time (\(q = 0.75\)), the power is only 63%: more than a third of such listeners would "fail" a test of something they can hear. With 40 trials (26 needed) it rises to 95%. Small differences need many trials, and conclusions about "people in general" need many listeners, each analysed on their own first, because one listener's trials are not independent of each other in the way a binomial assumes across different people.</p>
+<p>The hero lab plots both distributions. With 16 trials and a listener who hears it half the time (\(q = 0.75\)), the power is only 63%: more than a third of such listeners would "fail" a test of something they can hear. With 40 trials (26 needed) it rises to 95%. Small differences need many trials, and conclusions about "people in general" need many listeners, each analysed on their own first. Listeners differ: pooling everyone's trials into one binomial assumes they all have the same probability of being right, so one keen listener can make a group look as if everyone hears the difference, or many who do not can hide one who does. Test each listener, then count how many pass: if nobody hears anything, each passes with probability at most \(\alpha\), so that count is itself a binomial test.</p>
 
 <h2 id="pref">Preference tests</h2>
 <p>Hearing a difference is not the same as preferring one version. In the project's preference test, the listener hears two or three tunes behind shuffled labels (X, Y, Z) and picks a favourite each trial. Is the most-picked tune really preferred? With \(k\) tunes, each wins a trial by chance with probability \(1/k\), and the favourite is chosen <em>after</em> looking at the results, which makes some tune look good by luck alone. The project therefore uses the exact binomial tail for the favourite's wins and multiplies it by \(k\), a <strong>Bonferroni</strong> correction for having looked at \(k\) candidates:</p>
@@ -85,7 +85,7 @@
 <h2 id="standards">Standard methods</h2>
 <ul>
 <li><strong>ITU-R BS.1116</strong>, for small impairments: double-blind, "triple stimulus with hidden reference": the listener hears the reference and two versions, one of which is the hidden reference, and grades both on a 1–5 impairment scale. Trained listeners, controlled rooms, post-screening of listeners who cannot find the hidden reference [BS1116].</li>
-<li><strong>MUSHRA</strong> (ITU-R BS.1534), for intermediate quality: several versions at once, including a hidden reference and low-quality anchors, each rated on a 0–100 scale.</li>
+<li><strong>MUSHRA</strong> (ITU-R BS.1534), for intermediate quality: several versions at once, including a hidden reference and low-quality anchors, each rated on a 0–100 scale [BS1534].</li>
 <li><strong>Trained listeners.</strong> Training makes listeners more discriminating and more consistent, without changing <em>what</em> they prefer: trained and untrained listeners ranked loudspeakers in the same order, but the trained ones did so with far fewer trials [Olive2003]. A car tuning team's "golden ears" are trained listeners in this sense.</li>
 </ul>
 
@@ -96,7 +96,7 @@
 <tbody>
 <tr><td><code>native-equals-reference</code></td><td>bit-exact IIR</td><td>0 error</td><td>15</td></tr>
 <tr><td><code>dsp-precision</code></td><td>Q8.24 + EF ≤ −100 dBFS</td><td>−114.5 dBFS</td><td>15</td></tr>
-<tr><td><code>native-realtime</code></td><td>64 samples ≤ 25%</td><td>9.1%</td><td>15</td></tr>
+<tr><td><code>native-realtime</code></td><td>64 samples ≤ 25%</td><td>5.0%</td><td>15</td></tr>
 <tr><td><code>excursion</code></td><td>≤ Xmax</td><td>93.0% of Xmax, including hard bass onsets</td><td>16</td></tr>
 <tr><td><code>thermal</code></td><td>≤ 1.05 × rating</td><td>0.994 ×</td><td>16</td></tr>
 <tr><td><code>dynamic-bass</code></td><td>no pumping</td><td>0.86 dB voice swing</td><td>16</td></tr>
@@ -121,11 +121,13 @@
 
 <h2 id="deep">Going deeper</h2>
 <h3>Why optional stopping cheats</h3>
-<p>Suppose a guesser checks the p-value after every trial from 5 to 40 and stops at the first \(p < 0.05\). Each look has a small chance of a lucky streak, and the chances add up: the probability of ever crossing the line is much larger than 5%: about 14% for this schedule, by simulation. Fixing \(n\) in advance, or using a sequential design with adjusted thresholds, restores the stated error rate.</p>
+<p>Suppose a guesser checks the p-value after every trial from 5 to 40 and stops at the first \(p < 0.05\). Each look has a small chance of a lucky streak, and the chances add up: the probability of ever crossing the line is much larger than 5%: about 15% for this schedule (14.5%, computed exactly by following the probability of every score trial by trial). Fixing \(n\) in advance, or using a sequential design with adjusted thresholds, restores the stated error rate.</p>
 <h3>The discreteness of exact tests</h3>
 <p>With \(n = 16\), \(P(K \ge 12) = 0.038\) and \(P(K \ge 11) = 0.105\). No criterion gives exactly 5%, so the test with \(k^* = 12\) is conservative: its true false-pass rate is 3.8%. The project's simulation (3.87%) agrees.</p>
 <h3>Effect sizes and d′</h3>
-<p>Signal detection theory separates sensitivity from bias. In ABX the proportion correct relates to the sensitivity index \(d'\) through a model of how the listener compares the three sounds; a proportion of 0.75 corresponds to a \(d'\) of about 1.5–2 for typical models [MacmillanCreelman2005]. Reporting \(d'\) or a proportion with its confidence interval says more than "significant or not".</p>
+<p>Signal detection theory separates sensitivity from bias. In ABX the proportion correct relates to the sensitivity index \(d'\) through a model of how the listener compares the three sounds; a proportion of 0.75 corresponds to a \(d'\) of about 1.8–2.0 for the usual models [MacmillanCreelman2005]. Reporting \(d'\) or a proportion with its confidence interval says more than "significant or not".</p>
+<h3>Confidence intervals</h3>
+<p>For \(k\) correct out of \(n\), the exact (Clopper–Pearson) 95% interval for the true proportion correct runs from \(B^{-1}(0.025;\,k,\,n-k+1)\) to \(B^{-1}(0.975;\,k+1,\,n-k)\), where \(B^{-1}\) is the inverse of the beta distribution (in Python, <code>scipy.stats.beta.ppf</code>). For 12 of 16 it is 0.48 to 0.93: significant, yet compatible with anything from a listener who barely hears the difference to one who almost always does. MUSHRA and BS.1116 grades are reported as the mean score of each condition with its 95% confidence interval, after post-screening; BS.1534 excludes a listener who rates the hidden reference below 90 on more than 15% of the items [BS1534].</p>
 
 <h2 id="ex">Exercises</h2>
 <ol class="ex">
@@ -157,7 +159,8 @@
 <li>F. E. Toole, S. E. Olive, "Hearing is believing vs. believing is hearing: blind vs. sighted listening tests, and other interesting things," AES 97th Convention, 1994 [TooleOlive1994].</li>
 <li>S. E. Olive, "Differences in performance and preference of trained versus untrained listeners in loudspeaker tests," <em>J. Audio Eng. Soc.</em> 51(9):806–825, 2003 [Olive2003].</li>
 <li>D. Clark, "High-resolution subjective testing using a double-blind comparator," <em>J. Audio Eng. Soc.</em> 30(5):330–338, 1982 [Clark1982].</li>
-<li>ITU-R BS.1116-3 and BS.1534-3 (MUSHRA) [BS1116].</li>
+<li>ITU-R BS.1116-3, <em>Methods for the subjective assessment of small impairments in audio systems</em>, 2015 [BS1116].</li>
+<li>ITU-R BS.1534-3, <em>Method for the subjective assessment of intermediate quality level of audio systems</em> (MUSHRA), 2015 [BS1534].</li>
 <li>S. Bech, N. Zacharov, <em>Perceptual Audio Evaluation: Theory, Method and Application</em>, Wiley, 2006.</li>
 <li>N. A. Macmillan, C. D. Creelman, <em>Detection Theory: A User's Guide</em>, 2nd ed., Erlbaum, 2005 [MacmillanCreelman2005].</li>
 </ul>
@@ -189,7 +192,7 @@
   let T = null;
   function variant(kind, matched) {
     let b = kind === "L" ? base.map(v => v * 10 ** (1 / 20)) : bqRun(C.rbj("peaking", 3000, fs, 1.4, +kind), base);
-    if (matched) { const g = 10 ** ((lk(base) - lk(b)) / 20); b = b.map(v => v * g); }
+    if (matched && kind !== "L") { const g = 10 ** ((lk(base) - lk(b)) / 20); b = b.map(v => v * g); }
     return b;
   }
   const fadeOut = x => { const n = x.length, y = Array.from(x); for (let i = 0; i < 1200; i++) { const w = i / 1200; y[i] *= w; y[n - 1 - i] *= w; } return y; };

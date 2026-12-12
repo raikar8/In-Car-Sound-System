@@ -5,20 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The whole system, end to end</title>
 <meta name="claude:search" content="Capstone lecture: the whole plug-and-play in-car sound system from plugging in a module to the road. The twelve stages of the pipeline with their lectures, files and results; the latency budget; the 50-check verification scorecard; design decisions and trade-offs; what is real and what is simulated; known limits and open problems; how to extend the system; and a final integrative exam.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="course.css">
 <script src="course.js"></script>
 </head>
 <body>
-<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 23 of 23</span></header>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 26 of 26</span></header>
 <section class="band">
   <div class="wrap hero">
     <div>
       <h1>Capstone: the whole system, end to end</h1>
-      <p class="lede">Twenty-two lectures took the system apart. This one puts it back together: follow one module from the moment it is plugged in to the moment its sound reaches a passenger on the motorway, and see how every idea in the course does its part along the way.</p>
+      <p class="lede">Twenty-five lectures took the system apart. This one puts it back together: follow one module from the moment it is plugged in to the moment its sound reaches a passenger on the motorway, and see how every idea in the course does its part along the way.</p>
       <ul>
         <li>The twelve stages, with the lecture, the code and the result for each</li>
         <li>Where the milliseconds go, and the 50 checks that keep the system honest</li>
@@ -44,7 +42,7 @@
 <li><strong>Topology</strong> (12). From the occupied slots the system works out the layout (from 2.0 up to 7.1.4), which seats exist, and which speakers can play which channels of the bed.</li>
 <li><strong>Graph</strong> (4, 6, 12). For every speaker it builds a chain of processing: protective high-pass, crossover (Linkwitz–Riley), EQ, delay, gain, limiter. Bass that a small speaker cannot play is redirected to one that can. A protection check refuses any graph that would send a speaker frequencies below its safe limit.</li>
 <li><strong>Measure</strong> (9). Exponential sweeps from each speaker, recorded by six microphones around each head; deconvolution gives impulse responses, harmonic distortion and noise. The chain is tested against a simulated sound card with unknown latency and automatic gain control before it is trusted.</li>
-<li><strong>Model the cabin</strong> (5, 7, 8). The modes below about 300 Hz, image-source reflections and reverberation above, occupants and materials: the model predicts what a measurement would show, so the system can reason about seats and positions it never measured.</li>
+<li><strong>Model the cabin</strong> (7, 8; speaker models from 5). The modes below about 300 Hz, image-source reflections and reverberation above, occupants and materials: the model predicts what a measurement would show, so the system can reason about seats and positions it never measured.</li>
 <li><strong>Calibrate</strong> (13, 14). Fit a target curve with cut-biased, minimum-phase EQ on the spatial average; align delays, levels and polarity; align subwoofers; find where each module actually is; check robustness to moved heads and passengers.</li>
 <li><strong>Presets and imaging</strong> (11, 17). A preset per listening position (driver, front, all seats), with the stereo image centred for that seat by small delays and level offsets.</li>
 <li><strong>Render</strong> (17). Stereo is upmixed to the speakers present (centre extraction, ambience to the surrounds); multichannel and objects are panned to the layout; alerts take priority over music within milliseconds.</li>
@@ -56,7 +54,7 @@
 <p>The podcast's dialogue therefore reaches the driver through the upmixer's centre channel, the driver's seat preset, the door woofer's crossover and EQ, the delays that put the image in front of the driver, the protection that keeps the woofer within its excursion limit, a speed-dependent gain that keeps speech above the road noise, and possibly a road-noise canceller that removes some of that rumble in the first place.</p>
 
 <h2 id="latency">The latency budget</h2>
-<p>Every stage that looks ahead or buffers adds delay. For music alone, tens of milliseconds are harmless; for a video on the rear screens, lip sync matters (viewers notice sound that leads the picture by about 45 ms or lags it by about 125 ms [ITU-R BT.1359]); for alerts and a driver's own voice in a phone call, smaller is better; and active noise control needs its own path of about a millisecond (Lecture 22). Build a chain and see where the time goes.</p>
+<p>Every stage that looks ahead or buffers adds delay. For music alone, tens of milliseconds are harmless; for a video on the rear screens, lip sync matters (viewers notice sound that leads the picture by about 45 ms or lags it by about 125 ms [ITU-R BT.1359]); for alerts and a driver's own voice in a phone call, smaller is better; and active noise control needs its own path, with only 1.5 ms of converter and processing delay, because its causal margin is under 2 ms (Lecture 22). Build a chain and see where the time goes.</p>
 <div class="lab" id="lat">
   <h4>Lab: where the milliseconds go</h4>
   <div class="controls">
@@ -64,6 +62,7 @@
     <label>Crossovers <select id="lx"><option value="0" selected>Linkwitz–Riley (minimum phase)</option><option value="2.65">Linear phase (255 taps)</option></select></label>
     <label>Peak limiter look-ahead <select id="ll"><option value="6" selected>6 ms (288 samples)</option><option value="0">off</option></select></label>
     <label>Personal sound zone <select id="lz"><option value="0" selected>off</option><option value="8">on (8 ms modelling delay)</option></select></label>
+    <label>Upmixer <select id="lu"><option value="0" selected>off</option><option value="5.33">spatial upmix of stereo (5.33 ms)</option></select></label>
   </div>
   <div id="latBar" style="display:flex;height:34px;border-radius:6px;overflow:hidden;margin:10px 0"></div>
   <div class="readout" id="latRead"></div>
@@ -91,7 +90,7 @@
 <tr><td>Linkwitz–Riley crossovers by default</td><td>Flat sum, no latency, proven</td><td>Phase rotation through each crossover (linear phase is an option at 2.65 ms)</td></tr>
 <tr><td>Presets per seat</td><td>No single tuning images well for every seat in a car</td><td>The best result is for the chosen seat; others get a compromise</td></tr>
 <tr><td>Calibrated simulation alongside measurement</td><td>Seats and positions that were not measured can still be reasoned about; every algorithm can be tested repeatably</td><td>The model must be checked against reality (reverb time, live vs predicted, field measure)</td></tr>
-<tr><td>Float32 engine, fixed-point checked</td><td>Float has no limit cycles and ample precision; the fixed-point study shows what a DSP port needs</td><td>A fixed-point target needs error feedback at low frequencies</td></tr>
+<tr><td>Floating-point engine (64-bit reference; 32-bit float and fixed point checked)</td><td>Float has ample precision and, in practice, negligible limit cycles; the fixed-point study shows what a DSP port needs</td><td>A fixed-point target needs error feedback at low frequencies</td></tr>
 <tr><td>Protection before loudness</td><td>A burnt voice coil is a failure; a quieter peak is not</td><td>Some loudness at the extremes</td></tr>
 <tr><td>Honest bounds for zones and noise control</td><td>Coherence, causality and head movement set real limits; claims stay within them</td><td>Modest headline numbers (15.8 dB contrast, 3.5 dB noise reduction)</td></tr>
 </tbody></table>
@@ -106,10 +105,10 @@
 
 <h2 id="open">Open problems</h2>
 <ul>
-<li><strong>Latency against protection.</strong> A speaker cone lags its drive, so a limiter that is still turning down while a bass note builds up lets the excursion overshoot at the note's onset. With the original 2 ms look-ahead, hard-gated bass bursts reached 113–114% of Xmax. The fix holds the full reduction for 4 ms before each peak, a 6 ms look-ahead in all, which keeps the same test within 95% (Lecture 16), at the cost of raising the main-path budget from 10 to 15 ms. A model that predicts the excursion of the limited signal and shapes the gain on the cone's own time scale might recover some of those milliseconds.</li>
+<li><strong>Latency against protection.</strong> A speaker cone lags its drive, so a limiter that is still turning down while a bass note builds up lets the excursion overshoot at the note's onset. With the original 2 ms look-ahead, hard-gated bass bursts reached 113–114% of Xmax. The fix holds the full reduction for 4 ms before each peak, a 6 ms look-ahead in all, which keeps the same test within 95% of Xmax over Lecture 16's full test matrix (93% in the scorecard's own test), at the cost of raising the main-path budget from 10 to 15 ms. A model that predicts the excursion of the limited signal and shapes the gain on the cone's own time scale might recover some of those milliseconds.</li>
 <li><strong>Fixed-point export.</strong> The precision study (Lecture 15) shows what a DSP port needs; writing the tune as parameters for a specific DSP chip is a separate step.</li>
 <li><strong>Zones at high frequencies.</strong> Above about 1.6 kHz zones rely on the natural contrast of nearby speakers (Lecture 20). Head tracking could extend the controlled band.</li>
-<li><strong>Noise control coherence.</strong> More reference sensors, or virtual sensing that estimates the noise at the ears instead of the headliner, would raise the 3.5 dB result toward the 6.3 dB causal optimum (Lecture 22).</li>
+<li><strong>Noise control.</strong> The adaptive result (3.5 dB) is 2.8 dB below the best causal filter (6.3 dB): faster-converging algorithms and online secondary-path modelling could close part of that gap. More reference sensors (higher multiple coherence), more causal margin and longer filters would raise the limits themselves, and virtual sensing would move the quiet from the headliner to the ears (Lecture 22).</li>
 <li><strong>Listening validation.</strong> The statistics of Lecture 19 are in place; the listening panels are not.</li>
 </ul>
 
@@ -131,7 +130,7 @@
 <li>Why does the system use the spatial average of six microphones for EQ, but individual seat positions for delays?
 <details><summary>Answer</summary>EQ should correct what is common to the listening area (the speaker's response and broad cabin effects), not the fine interference pattern that changes within centimetres (Lectures 9, 13). Delays are set by distances from speakers to the listener's head, which are well defined for a seat; averaging arrival times over the head is close to the arrival time at its centre (Lecture 14).</details></li>
 <li>A video plays on the rear screen with the zone for the rear seat on, linear-phase crossovers, and 512-sample blocks. Is lip sync acceptable?
-<details><summary>Answer</summary>Buffering 2 × 512/48000 = 21.3 ms, converters 1 ms, crossovers 2.65 ms, limiter 6 ms, zone 8 ms: about 39 ms of audio delay. That is well inside the 125 ms tolerance for sound lagging the picture, and the video player can delay the picture to match.</details></li>
+<details><summary>Answer</summary>Buffering 2 × 512/48000 = 21.3 ms, converters 1 ms, crossovers 2.65 ms, limiter 6 ms, zone 8 ms: about 39 ms of audio delay (44 ms if stereo content also goes through the 5.33 ms upmixer). That is well inside the 125 ms tolerance for sound lagging the picture, and the video player can delay the picture to match.</details></li>
 <li>Why can the road-noise canceller not simply use the music system's 512-sample blocks?
 <details><summary>Answer</summary>A 512-sample block adds over 21 ms of buffering, far more than the 1.8 ms causal margin between the accelerometers and the microphones (Lecture 22). The canceller runs on its own low-latency path at 2 kHz with 1.5 ms total converter and processing delay, and adds its anti-noise to the woofer outputs after the music processing.</details></li>
 <li>An ABX test of two tunes gives 13 correct out of 20. The tunes differ by 1.5 dB in loudness. What do you conclude?
@@ -147,7 +146,7 @@
 <h2 id="summary">Summary</h2>
 <ul>
 <li>Twelve stages: plug in, topology, graph, measure, model, calibrate, presets, render, protect, real time, listen and judge, beyond playback.</li>
-<li>Latency: from under 10 ms to about 39 ms depending on the block size and options; noise control runs on its own fast path.</li>
+<li>Latency: from under 10 ms to about 44 ms depending on the block size and options; noise control runs on its own fast path.</li>
 <li>50 checks keep every claim tied to a pass rule and the literature.</li>
 <li>Main trade-offs: robustness over a perfect single point, protection over loudness, honest physical limits over headline numbers.</li>
 <li>Next steps: a real car, a DSP port, listening panels, and the open problems listed above.</li>
@@ -170,34 +169,34 @@
     ["Plug in", 12, "descriptor.py · registry.py · hub.py", "A module announces its kind, slot, Thiele–Small parameters, safe frequency range and excursion limit. The hub registers it; the car's speaker list is data, not code.", "Fault detection: a reversed mid and swapped tweeters caught in 5 of 5 runs, no false alarms."],
     ["Topology", 12, "topology.py · channels.py · vehicle.py", "From the occupied slots: the layout (2.0 to 7.1.4), the seats, and which speakers may play which bed channels.", "Dolby Digital Plus 5.1 decoded with −98.6 dB crosstalk between bed channels."],
     ["Graph", 6, "graph.py · crossover.py · engine/processor.py", "Per speaker: protective high-pass, Linkwitz–Riley crossover, EQ, delay, gain, limiter; bass redirected from speakers that cannot play it.", "Crossover sums flat to 5×10⁻¹¹ dB; a graph sending 300 Hz to a pillar tweeter is refused."],
-    ["Measure", 9, "measure.py · fieldmeasure.py", "Exponential sweeps, six microphones per head, deconvolution, harmonics, noise; validated on a simulated sound card with random latency and AGC.", "Response error 0.17 dB; the live model matches measurement to 0.32 dB."],
+    ["Measure", 9, "measure.py · fieldmeasure.py", "Exponential sweeps, six microphones per head, deconvolution, harmonics, noise; validated on a simulated sound card with random latency and AGC.", "Response error 0.17 dB; the live analyzer agrees with the model's predicted seat response to 0.32 dB."],
     ["Model the cabin", 7, "cabin.py · materials.py · sim.py", "Modes below about 300 Hz, image sources and reverberation above, occupants and materials.", "Reverberation time within 13% of the reference in every octave."],
     ["Calibrate", 13, "calibrate.py · eqfit.py · tune.py · locate.py · robustness.py", "Target curve, cut-biased minimum-phase EQ on the spatial average, delays, levels, polarity, subwoofer alignment, module location.", "Better at all 14 preset/seat pairs, mean 1.11 dB; boosts ≤ +3 dB; modules located within 1.2 cm."],
     ["Presets & image", 17, "imaging.py · tune.py", "One preset per listening position; the stereo image centred for that seat with small delay and level offsets.", "Driver image moved from −5.8° to −1.8° by +0.125 ms and +1.0 dB."],
     ["Render", 17, "engine/upmix.py · objects.py · engine/alerts.py", "Upmix stereo to the speakers present, pan multichannel and objects, give alerts priority.", "Mono content 97.7% in the centre; alerts reach every one of 128 configurations, at 90% level within 9.6 ms."],
     ["Protect", 16, "engine/dynamics.py · engine/bassext.py", "Gain staging, look-ahead limiting at −1.5 dBFS, excursion and thermal models, dynamic bass EQ, virtual bass.", "Excursion within 93% of Xmax even at hard bass onsets; voice swing 0.86 dB with dynamic bass EQ against 5.83 dB with the limiter alone."],
-    ["Real time", 15, "engine/runtime.py · engine/native.py · engine/cascade.py", "Block processing, a fixed CPU budget, float32 with fixed-point checked, click-free crossfades.", "29% mean CPU at 512 samples with everything on; native 20-output engine at 5–9% at 64 samples; switches 48 dB below a hard cut."],
+    ["Real time", 15, "engine/runtime.py · engine/native.py · engine/cascade.py", "Block processing, a fixed CPU budget, 64-bit float with 32-bit float and fixed point checked, click-free crossfades.", "31% mean CPU at 512 samples with everything on (machine dependent); native 20-output engine (fixed point with error feedback) at about 5% of real time at 64 samples; switches 47 dB below a hard cut."],
     ["Listen & judge", 19, "binaural.py · headphones.py · loudness.py · roadnoise.py · listening.py · evals/", "Loudness compensation, speed-dependent volume, binaural auralization, level-matched ABX tests.", "Headphone EQ 6.1 → 1.34 dB RMS; level match 0.17 dB; ABX false passes 3.87%."],
-    ["Beyond playback", 20, "zones.py · anc.py", "Personal sound zones and road-noise cancellation with the same speakers.", "Zone contrast 15.8 dB with heads moved; road noise −3.5 dB at the front microphones, −3.4 dB at the ears."],
+    ["Beyond playback", [20, 21, 22], "zones.py · anc.py", "Personal sound zones and road-noise cancellation with the same speakers.", "Zone contrast 15.8 dB with heads moved; road noise −3.5 dB at the front microphones, −3.4 dB at the ears."],
   ];
   const pipe = document.getElementById("pipe"), info = document.getElementById("pipeInfo");
-  const SLUGS = { 6: "06-crossovers", 7: "07-modes", 9: "09-measuring", 12: "12-architecture", 13: "13-eq", 15: "15-realtime", 16: "16-protection", 17: "17-rendering", 19: "19-evaluation", 20: "20-zones" };
+  const SLUGS = { 6: "06-crossovers", 7: "07-modes", 9: "09-measuring", 12: "12-architecture", 13: "13-eq", 15: "15-realtime", 16: "16-protection", 17: "17-rendering", 19: "19-evaluation", 20: "20-zones", 21: "21-lms", 22: "22-anc" };
   let cur = 0;
   function show(i) {
     cur = i;
     [...pipe.children].forEach((b, j) => { b.style.background = j === i ? "#f7e463" : (j < 7 ? "rgba(79,193,198,.16)" : "rgba(233,237,249,.08)"); b.style.color = j === i ? "#0a1128" : "inherit"; });
     const [t, lec, files, what, num] = STAGES[i];
-    info.innerHTML = `<h4 style="margin:0 0 6px">${i + 1}. ${t}</h4><p style="margin:0 0 8px">${what}</p><p style="margin:0 0 8px"><b>Result:</b> ${num}</p><p class="dim" style="margin:0">Lecture <a href="${SLUGS[lec]}.html">${lec}</a> · <code>${files}</code></p>`;
+    info.innerHTML = `<h4 style="margin:0 0 6px">${i + 1}. ${t}</h4><p style="margin:0 0 8px">${what}</p><p style="margin:0 0 8px"><b>Result:</b> ${num}</p><p class="dim" style="margin:0">${Array.isArray(lec) ? "Lectures" : "Lecture"} ${[].concat(lec).map(l => `<a href="${SLUGS[l]}.html">${l}</a>`).join(", ")} · <code>${files}</code></p>`;
   }
   STAGES.forEach(([t], i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = `${i + 1}. ${t}`; b.style.cssText = "padding:10px 6px;border-radius:8px;border:1px solid rgba(233,237,249,.18);font:inherit;font-size:.86em;cursor:pointer;text-align:left"; b.addEventListener("click", () => show(i)); pipe.appendChild(b); });
   show(0);
 
   // ---------- latency ----------
   C.lab("lat", () => {
-    const N = +document.getElementById("lb").value, parts = [["block buffering", 2 * N / 48, "#4fc1c6"], ["converters", 1.0, "#a3aed3"], ["crossovers", +document.getElementById("lx").value, "#5b8def"], ["limiter look-ahead", +document.getElementById("ll").value, "#e8452c"], ["zone filters", +document.getElementById("lz").value, "#f7e463"]].filter(p => p[1] > 0);
+    const N = +document.getElementById("lb").value, parts = [["block buffering", 2 * N / 48, "#4fc1c6"], ["converters", 1.0, "#a3aed3"], ["crossovers", +document.getElementById("lx").value, "#5b8def"], ["limiter look-ahead", +document.getElementById("ll").value, "#e8452c"], ["zone filters", +document.getElementById("lz").value, "#f7e463"], ["upmixer", +document.getElementById("lu").value, "#7f8cff"]].filter(p => p[1] > 0);
     const tot = parts.reduce((a, p) => a + p[1], 0), bar = document.getElementById("latBar"); bar.innerHTML = "";
     for (const [n, v, c] of parts) { const d = document.createElement("div"); d.style.cssText = `flex:${v};background:${c};color:#0a1128;font-size:.75em;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap`; d.title = `${n}: ${v.toFixed(2)} ms`; d.textContent = v / tot > 0.12 ? n : ""; bar.appendChild(d); }
-    document.getElementById("latRead").innerHTML = `<span><b>${C.fmt(tot, 1)} ms</b>total, input to speaker</span>` + parts.map(([n, v]) => `<span><b>${C.fmt(v, 2)} ms</b>${n}</span>`).join("") + `<span><b>${tot < 45 ? "fine" : "check"}</b>lip sync (sound may lag up to ~125 ms)</span>`;
+    document.getElementById("latRead").innerHTML = `<span><b>${C.fmt(tot, 1)} ms</b>total, input to speaker</span>` + parts.map(([n, v]) => `<span><b>${C.fmt(v, 2)} ms</b>${n}</span>`).join("") + `<span><b>${tot < 125 ? "fine" : "check"}</b>lip sync (sound may lag up to ~125 ms)</span>`;
   });
 
   // ---------- scorecard ----------
@@ -215,8 +214,9 @@
   run();
 }
 </script>
-<footer class="band"><div class="wrap pn"><a href="22-anc.html"><small>Previous · Lecture 22</small>Active noise control II: road noise</a><a href="index.html"><small>Finished?</small>Course overview</a></div></footer>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<footer class="band"><div class="wrap pn"><a href="25-tuning.html"><small>Previous · Lecture 25</small>Tuning a car by hand</a><a href="index.html"><small>Finished?</small>Course overview</a></div></footer>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
 </body>
 </html>

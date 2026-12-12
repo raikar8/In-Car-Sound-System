@@ -4,21 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Car audio from first principles</title>
-<meta name="claude:search" content="A 23-lecture course on car audio, acoustics and digital signal processing, from what sound is to sound zones and active road-noise cancellation, built around an open plug-and-play in-car sound system. Each lecture has theory, equations, interactive labs and exercises with answers. Like a university course or textbook on audio DSP and room acoustics.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<meta name="claude:search" content="A 26-lecture course on car audio, acoustics and digital signal processing, from what sound is to sound zones, active road-noise cancellation and tuning a car by hand, built around an open plug-and-play in-car sound system. Each lecture has theory, equations, interactive labs and exercises with answers. Like a university course or textbook on audio DSP and room acoustics.">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="course.css">
 <script src="course.js"></script>
 </head>
 <body>
-<header class="top"><a href="index.html">Car audio from first principles</a><span>23 lectures</span></header>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>26 lectures</span></header>
 <section class="band">
   <div class="wrap hero">
     <div>
       <h1>Car audio from first principles</h1>
-      <p class="lede">A complete course on how a modern car sound system works, from the physics of a pressure wave to adaptive filters that cancel road noise. It follows one real project, a plug-and-play in-car sound system, from start to end.</p>
+      <p class="lede">A complete course on how a modern car sound system works, from the physics of a pressure wave to adaptive filters that cancel road noise, and on to installing, listening to and tuning a real car by hand. It follows one real project, a plug-and-play in-car sound system, from start to end.</p>
       <p>Every lecture explains the idea in plain words first, then the mathematics, then shows you where it lives in the code. Labs let you move sliders and watch the physics respond. Exercises come with worked answers.</p>
     </div>
     <figure style="margin:0">
@@ -52,8 +50,10 @@
 <div class="text" style="margin:0">
 <h2 style="margin-top:0">How to use this course</h2>
 <ul>
-<li><strong>Who it is for.</strong> Anyone new to acoustics and audio DSP. You need school algebra and trigonometry. Complex numbers, logarithms, sums and a little calculus are introduced when they are first needed, with the intuition first.</li>
-<li><strong>Order.</strong> Parts I to III build the foundations; Part IV is the system itself; Parts V and VI build on everything before. Each lecture says what it relies on.</li>
+<li><strong>Who it is for.</strong> Anyone new to acoustics and audio DSP. You need school algebra and trigonometry. Everything else (logarithms and decibels, complex numbers, a little calculus, vectors and matrices, eigenvalues, probability) is taught in <a href="00-toolkit.html">Lecture 0, the maths toolkit</a>, with the intuition first; start there if any of it is new.</li>
+<li><strong>Two tracks.</strong> The <strong>core track</strong>, for anyone who wants to understand and tune a car sound system, is Lectures 1, 4–11, 13, 14, 16, 23–25 and the capstone. The <strong>advanced track</strong> adds the full signal processing and research material: Lectures 2, 3, 12, 15, 17–22.</li>
+<li><strong>Order.</strong> Parts I to III build the foundations; Part IV is the system itself; Parts V and VI build on everything before; Part VII takes it into a real car, by hand. Each lecture says what it relies on.</li>
+<li><strong>Reference pages.</strong> The <a href="glossary.html">glossary and notation</a> defines every term and symbol; the <a href="errata.html">errata</a> list every correction made since publication.</li>
 <li><strong>Labs.</strong> Every lab runs in the page. Move a slider, then try to predict what will happen before you look. Some labs play sound: use headphones at a low volume.</li>
 <li><strong>The project.</strong> The code is in <code>core/src/ics_core/</code> of the In-Car-Sound-System repository. Each lecture ends with a code map, and many exercises ask you to run something. Install it with <code>cd core</code>, <code>uv sync --all-extras</code>, then try <code>uv run ics-core app ../examples/installs/sedan-full.yaml --open</code>.</li>
 <li><strong>Time.</strong> Plan for about two hours per lecture, including the labs and exercises.</li>
@@ -71,10 +71,13 @@
 <div class="grid-cards"><a href="17-rendering.html"><small>Lecture 17</small><b>Spatial rendering in the car</b><span>Stereo imaging per seat, upmixing, the channel bed, objects and alerts.</span></a><a href="18-auralization.html"><small>Lecture 18</small><b>Hearing the car on headphones</b><span>Binaural rendering, HRTFs, headphone correction, loudness compensation, road noise.</span></a><a href="19-evaluation.html"><small>Lecture 19</small><b>Judging sound fairly</b><span>Loudness matching, blind tests, ABX statistics, the verification scorecard.</span></a></div>
 <h2>Part VI · Beyond playback</h2>
 <div class="grid-cards"><a href="20-zones.html"><small>Lecture 20</small><b>Personal sound zones</b><span>Superposition, pressure matching, regularization, contrast and robustness.</span></a><a href="21-lms.html"><small>Lecture 21</small><b>Active noise control I: adaptive filters</b><span>The Wiener filter, LMS, filtered-x LMS, step size and the 90° rule.</span></a><a href="22-anc.html"><small>Lecture 22</small><b>Active noise control II: road noise</b><span>Reference sensors, coherence, causality, multichannel control, the zone of quiet.</span></a></div>
+<h2>Part VII · In the car, by hand</h2>
+<div class="grid-cards"><a href="23-installation.html"><small>Lecture 23</small><b>Installing speakers in a car</b><span>Doors as enclosures, panels and rattles, aiming tweeters, amplifier gains, wiring and noise.</span></a><a href="24-listening.html"><small>Lecture 24</small><b>Critical listening</b><span>Just-noticeable differences, a vocabulary for sound, ear training, reference tracks, avoiding bias.</span></a><a href="25-tuning.html"><small>Lecture 25</small><b>Tuning a car by hand</b><span>Microphones and sweeps, crossovers, polarity, time alignment, subwoofer phase, levels, EQ, a sandbox.</span></a></div>
 <h2>Capstone</h2>
-<div class="grid-cards"><a href="23-capstone.html"><small>Lecture 23</small><b>The whole system, end to end</b><span>From plugging in a module to music at the ears, and where to go next.</span></a></div>
+<div class="grid-cards"><a href="26-capstone.html"><small>Lecture 26</small><b>The whole system, end to end</b><span>From plugging in a module to music at the ears, and where to go next.</span></a></div>
 </div></main>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
 </body>
 </html>

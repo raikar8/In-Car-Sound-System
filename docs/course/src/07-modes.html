@@ -9,7 +9,7 @@
         <li>Standing waves and the modes of a box, and where the seats sit in them</li>
         <li>The modal sum that the project's cabin simulator uses</li>
       </ul>
-      <p class="dim">Relies on: Lectures 1, 3–5.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, logarithms, differential equations), Lectures 1, 3–5.</p>
     </div>
     <div class="lab" id="hero">
       <h4>A standing wave along the cabin</h4>
@@ -18,7 +18,7 @@
         <label>Frequency <output for="swf"></output><input id="swf" type="range" min="20" max="260" value="60" data-unit=" Hz"></label>
       </div>
       <div class="readout" id="swRead"></div>
-      <p>Lengthwise standing waves of a 2.85 m closed tube, the cabin's length from rear window to dash. Yellow is the pressure envelope; the line swings inside it. Near 60, 120, 180 and 241 Hz the tube resonates.</p>
+      <p>Lengthwise standing waves of a 2.85 m closed tube: the length of the simulation box, which lumps the cabin and the trunk together (from the back of the trunk to the dash). Yellow is the pressure envelope; the line swings inside it. Near 60, 120, 180 and 241 Hz the tube resonates.</p>
     </div>
   </div>
 </section>
@@ -28,10 +28,10 @@
 <h2 id="chamber">The pressure chamber: cabin gain</h2>
 <p>Start below the lowest resonance. A speaker cone pushes forward and displaces a small volume of air \(\Delta V\). In a large room that air simply moves away as a wave. In a closed cabin whose largest dimension is less than half a wavelength, there is no time for a wave to form: the push compresses the whole cabin at once, and the pressure rises everywhere together. For fast (adiabatic) compression of a volume \(V\):</p>
 \[ p = \rho c^2\,\frac{\Delta V}{V} = \gamma P_0\, \frac{S_d\,x}{V} \]
-<p>Pressure is now proportional to the cone's <em>displacement</em>, not its acceleration. Lecture 5 showed that for a flat free-field response the cone's displacement grows as \(1/f^2\) when the frequency falls. In the cabin that displacement turns directly into pressure, so the level rises <strong>12 dB per octave</strong> as the frequency falls below the first resonance. This is <strong>cabin gain</strong> (the pressure-chamber or "pressure field" effect), and it is free bass: it is why a 250 mm subwoofer in a trunk can produce 30 Hz at levels that would need a much bigger speaker in a living room.</p>
+<p>Pressure is now proportional to the cone's <em>displacement</em>, not its acceleration. Lecture 5 showed that for a flat free-field response the cone's displacement grows as \(1/f^2\) when the frequency falls. In the cabin that displacement turns directly into pressure, so, relative to its free-field response, the level rises <strong>12 dB per octave</strong> as the frequency falls below the first resonance. This holds while the driver is above its own resonance \(f_c\). Below \(f_c\) a sealed driver's excursion for a given voltage is constant (Lecture 5), so its in-car response there is flat: the cabin gain exactly cancels its 12 dB/octave roll-off. The project's subwoofer has \(f_c = 38\) Hz, so in the car its response is roughly flat from 38 Hz down to the leak corner. This is <strong>cabin gain</strong> (the pressure-chamber or "pressure field" effect), and it is free bass: it is why a 250 mm subwoofer in a trunk can produce 30 Hz at levels that would need a much bigger speaker in a living room.</p>
 <p>A real car is not sealed: air leaks through vents, door seals and the body. At very low frequencies the leak lets the pressure escape, and the gain slope changes from 12 to 6 dB per octave below a <strong>leak corner</strong>; the example vehicle sets it at 16 Hz (<code>leakCornerHz</code>). Open a window and the cabin gain largely disappears: the leak is then huge.</p>
-<div class="idea"><b>Key idea.</b> Below the first mode, a cabin is a pressure chamber: pressure follows cone displacement, giving a +12 dB/octave bass rise, the same at every seat.</div>
-<p>How big is the effect? With \(V = 4.9\) m³, a 250 mm subwoofer (\(S_d \approx 0.034\) m²) moving 1 mm gives \(\Delta V = 34\) cm³ and \(p = 1.4\times10^5 \times 34\times10^{-6}/4.9 \approx 0.97\) Pa: about 94 dB, at any frequency below the first mode, from just 1 mm of travel. At 20 Hz in free space the same cone and travel would give under 60 dB at 1 m.</p>
+<div class="idea"><b>Key idea.</b> Well below the first mode, a cabin is a pressure chamber: pressure follows cone displacement, giving a +12 dB/octave bass rise relative to free field, nearly the same at every seat.</div>
+<p>How big is the effect? With \(V = 4.9\) m³, a 250 mm subwoofer (\(S_d \approx 0.034\) m²) moving 1 mm gives \(\Delta V = 34\) cm³ and \(p = 1.4\times10^5 \times 34\times10^{-6}/4.9 \approx 0.97\) Pa amplitude (0.69 Pa rms): about 91 dB, at any frequency well below the first mode, from just 1 mm of peak travel. At 20 Hz in free space the same cone and travel would give only about 65 dB at 1 m: the cabin adds some 25 dB (exercise 6).</p>
 
 <h2 id="standing">Standing waves</h2>
 <p>Higher up, the cabin is big enough to hold waves. A wave travelling forward reflects from the windscreen and comes back; the two waves interfere. In a tube closed at both ends, the pressure must be at a maximum at each closed end (the air cannot move through the wall, so its velocity is zero there and the pressure swings most). Waves that fit this condition reinforce themselves on every round trip: <strong>standing waves</strong>, or <strong>modes</strong>. For length \(L\):</p>
@@ -53,13 +53,13 @@
 <tr><td>(1, 1, 0)</td><td>127.9 Hz</td><td>diagonal (tangential)</td></tr>
 <tr><td>(0, 0, 1)</td><td>151.8 Hz</td><td>floor against roof</td></tr>
 </tbody></table></div>
-<p>A real cabin is not a box: seats, the dashboard and the sloping windscreen shift and split modes, and the trunk couples through the parcel shelf. The box is a first approximation, and the project's simulator uses it because it captures the essential behaviour: a handful of strong, seat-dependent resonances between 60 and 200 Hz.</p>
+<p>A real cabin is not a box: seats, the dashboard and the sloping windscreen shift and split modes; flexible panels (roof, doors, floor) and the large porous seats absorb bass and lower the modes; and the box lumps the trunk in with the cabin, although in reality they couple only through the parcel shelf and the rear seat. The box is a first approximation, and the project's simulator uses it because it captures the essential behaviour: a handful of strong, seat-dependent resonances between 60 and 200 Hz.</p>
 <div class="lab" id="ml">
   <h4>Lab: modes of a box</h4>
   <div class="bars" id="mlBars"></div>
   <div class="controls">
     <label>Length <output for="mx"></output><input id="mx" type="range" min="1.5" max="6" step="0.05" value="2.85" data-unit=" m"></label>
-    <label>Width <output for="my"></output><input id="my" type="range" min="1" max="3" step="0.02" value="1.52" data-unit=" m"></label>
+    <label>Width <output for="my"></output><input id="my" type="range" min="1" max="5" step="0.02" value="1.52" data-unit=" m"></label>
     <label>Height <output for="mz"></output><input id="mz" type="range" min="0.8" max="3" step="0.01" value="1.13" data-unit=" m"></label>
     <label>Reverberation time <output for="mt"></output><input id="mt" type="range" min="0.03" max="0.6" step="0.01" value="0.2" data-unit=" s"></label>
   </div>
@@ -94,7 +94,7 @@
     <label>Leak corner <output for="msl"></output><input id="msl" type="range" min="2" max="60" value="16" data-unit=" Hz"></label>
   </div>
   <div class="readout" id="msRead"></div>
-  <p>The same box and positions as the project's example sedan. Below about 30 Hz all seats agree within a dB or two (the pressure chamber). Between 60 and 200 Hz they differ by up to 10 dB or more. With the subwoofer on the centre line the driver and passenger are mirror images and their curves coincide; pick the door woofer to separate them. Raise the reverberation time and the peaks sharpen; raise the leak corner (open a window) and the bass gain shrinks.</p>
+  <p>The same box and positions as the project's example sedan. Below about 20 Hz all seats agree within a dB or two (the pressure chamber); by 30 Hz, half the first mode, they already differ by 3–5 dB. Between 60 and 200 Hz they differ by 20 dB or more at the notches. With the subwoofer on the centre line the driver and passenger are mirror images and their curves coincide; pick the door woofer to separate them. Raise the reverberation time and the peaks sharpen; raise the leak corner (open a window) and the bass gain shrinks.</p>
 </div>
 
 <h2 id="schroeder">Mode density and the Schroeder frequency</h2>
@@ -102,13 +102,13 @@
 \[ N(f) \approx \frac{4\pi V}{3c^3}f^3 + \frac{\pi S}{4c^2}f^2 + \frac{L}{8c}f \]
 <p>(\(S\) is the total surface, \(L\) the sum of all edge lengths). At low frequencies the modes are few and stand alone; higher up, they crowd together until many overlap within each mode's bandwidth and the response becomes a statistical jumble rather than a set of identifiable peaks. Manfred Schroeder defined the crossover between the two regimes as the frequency where about three modes overlap within one bandwidth:</p>
 \[ f_{\text{Schroeder}} \approx 2000\sqrt{\frac{T_{60}}{V}} \]
-<p>For the cabin, with \(T_{60} \approx 0.14\) s around 250 Hz, \(2000\sqrt{0.14/4.9} \approx 340\) Hz; the exact number depends on which reverberation time you take, and in a car it falls somewhere between 250 and 400 Hz. That is why the project's cabin simulator computes modes up to 420 Hz and cross-fades from the modal sum to the image-source method with a statistical tail between 120 and 250 Hz (Lecture 8), and why calibration allows narrow EQ (Q up to 8) below 400 Hz but only broad EQ (Q ≤ 3) above, where the response changes too fast with position for narrow corrections to make sense (<code>FitLimits</code> in <code>eqfit.py</code>).</p>
+<p>For the cabin, with \(T_{60} \approx 0.14\) s around 250 Hz, \(2000\sqrt{0.14/4.9} \approx 340\) Hz; the exact number depends on which reverberation time you take, and in a car it falls somewhere between 250 and 400 Hz. The project's cabin simulator computes modes up to 420 Hz and cross-fades from the modal sum to the image-source method with a statistical tail between 120 and 250 Hz (Lecture 8), somewhat below this estimate, where both models are still credible. The same transition is why calibration allows narrow EQ (Q up to 8) below 400 Hz but only broad EQ (Q ≤ 3) above, where the response changes too fast with position for narrow corrections to make sense (<code>FitLimits</code> in <code>eqfit.py</code>).</p>
 
 <h2 id="fix">What can be done about modes</h2>
 <ul>
 <li><strong>EQ the average, not a point.</strong> Measure at several microphone positions around each head and correct the spatial average with cuts (Lecture 13). A cut at a modal peak reduces that mode's level and its ringing (modes are minimum-phase resonances).</li>
 <li><strong>Use several sources.</strong> Two subwoofers, or a subwoofer and the door woofers, excite modes with different weights \(\psi_n(\mathbf r_s)\). Choosing their gains and delays can cancel a mode's excitation or balance it across seats; the project's multi-subwoofer optimizer does this (Lecture 14).</li>
-<li><strong>Place the source well.</strong> A source at a node of a mode does not excite it. A subwoofer on the centre line excites no (0, 1, 0) mode at all, which is one reason it sits in the middle of the trunk.</li>
+<li><strong>Place the source well.</strong> A source at a node of a mode does not excite it. A subwoofer on the centre line excites none of the modes with odd \(m\) ((0, 1, 0), (1, 1, 0), …), which is one reason it sits in the middle of the trunk.</li>
 <li><strong>Accept seat differences.</strong> The tune is calibrated per preset (driver, front, all): the "driver" preset can correct the driver's bass precisely, the "all" preset must compromise.</li>
 </ul>
 
@@ -125,14 +125,14 @@
 <h3>Modes from the wave equation</h3>
 <p>For a time-harmonic pressure \(p(\mathbf r)e^{j\omega t}\), the wave equation becomes the Helmholtz equation \(\nabla^2 p + k^2 p = 0\). Rigid walls mean zero normal velocity, and by Newton's law \(\partial p/\partial n = 0\) there. Separation of variables, \(p = X(x)Y(y)Z(z)\), gives \(X'' = -k_x^2 X\) and so on with \(k_x^2 + k_y^2 + k_z^2 = k^2\). The boundary conditions \(X'(0) = X'(L_x) = 0\) allow only \(X = \cos(l\pi x/L_x)\), \(k_x = l\pi/L_x\). Combining the three gives \(\psi_{lmn}\) and \(f_{lmn} = ck/2\pi\) as above.</p>
 <h3>The modal sum from orthogonality</h3>
-<p>Add a point source of strength \(Q\) to the Helmholtz equation: \(\nabla^2 p + k^2 p = -j\omega\rho Q\,\delta(\mathbf r - \mathbf r_s)\). Expand \(p = \sum a_n\psi_n\). Because the modes are orthogonal, \(\int_V \psi_n\psi_m\,dV = V\Lambda_n\delta_{nm}\), multiplying by \(\psi_m\) and integrating gives \(a_m(k^2 - k_m^2)V\Lambda_m = -j\omega\rho Q\,\psi_m(\mathbf r_s)\). Damping adds the small imaginary term. The pressure chamber falls out as the \(m = 0\) term: \(a_0 = j\omega\rho Q/(k^2 V)\), i.e. \(p = \rho c^2 Q/(j\omega V)\): the pressure from the displaced volume \(Q/j\omega\), as in the first section.</p>
+<p>Add a point source of strength \(Q\) to the Helmholtz equation: \(\nabla^2 p + k^2 p = -j\omega\rho Q\,\delta(\mathbf r - \mathbf r_s)\). Expand \(p = \sum a_n\psi_n\). Because the modes are orthogonal, \(\int_V \psi_n\psi_m\,dV = V\Lambda_n\delta_{nm}\), multiplying by \(\psi_m\) and integrating gives \(a_m(k^2 - k_m^2)V\Lambda_m = -j\omega\rho Q\,\psi_m(\mathbf r_s)\). Damping adds the small imaginary term. The pressure chamber falls out as the \(m = 0\) term: \(a_0 = -j\omega\rho Q/(k^2 V)\), i.e. \(p = \rho c^2 Q/(j\omega V)\): the pressure from the displaced volume \(Q/j\omega\), as in the first section.</p>
 <h3>Counting modes</h3>
 <p>Each mode is a point \((l\pi/L_x, m\pi/L_y, n\pi/L_z)\) on a lattice in "k-space", one point per volume \(\pi^3/V\). Modes below \(k\) fill one octant of a sphere of radius \(k\): \(N \approx \frac{1}{8}\cdot\frac{4}{3}\pi k^3 \big/ \frac{\pi^3}{V} = \frac{Vk^3}{6\pi^2}\), which with \(k = 2\pi f/c\) is \(\frac{4\pi V f^3}{3c^3}\). The surface and edge terms correct for lattice points on the coordinate planes and axes.</p>
 
 <h2 id="ex">Exercises</h2>
 <ol class="ex">
 <li>A hatchback is 2.4 m long inside. Where is its first lengthwise mode? Its pressure-chamber region?
-<details><summary>Answer</summary>343/(2 × 2.4) = 71 Hz. Below about 60–70 Hz it is a pressure chamber (from the leak corner up).</details></li>
+<details><summary>Answer</summary>343/(2 × 2.4) = 71 Hz. Well below that, from the leak corner up to roughly half of it (about 35 Hz), it behaves as a pressure chamber; between there and 71 Hz the first mode increasingly shapes the response.</details></li>
 <li>Which of the first six modes of the example cabin does a subwoofer on the centre line (y = 0) not excite at all?
 <details><summary>Answer</summary>Those with odd m: (0, 1, 0) at 112.8 Hz and (1, 1, 0) at 127.9 Hz, since cos(mπ/2) = 0 for odd m.</details></li>
 <li>A cabin mode at 90 Hz has T₆₀ = 0.1 s. What are its Q and bandwidth? How long does it ring?
@@ -140,14 +140,14 @@
 <li>Compute the Schroeder frequency of a 60 m³ living room with T₆₀ = 0.4 s. Compare with the car.
 <details><summary>Answer</summary>2000 √(0.4/60) = 163 Hz. Lower than the car's ~340 Hz despite the longer reverberation, because the volume is much larger; and the room's first mode is far lower.</details></li>
 <li><em>(Harder.)</em> Show that for constant cone excursion, the cabin SPL below the first mode does not depend on frequency, and estimate the excursion a 250 mm subwoofer needs for 110 dB at 25 Hz in the 4.9 m³ cabin.
-<details><summary>Answer</summary>p = γP₀ S_d x / V has no frequency in it. 110 dB is 6.3 Pa: x = 6.3 × 4.9 / (1.42×10⁵ × 0.034) = 6.4 mm. Within the sub's 13 mm xmax; in a living room it would need far more.</details></li>
+<details><summary>Answer</summary>p = γP₀ S_d x / V has no frequency in it. 110 dB is 6.3 Pa rms, 8.9 Pa peak, and x<sub>max</sub> limits the peak: x = 8.9 × 4.9 / (1.42×10⁵ × 0.034) = 9.1 mm peak. Within the sub's 13 mm xmax; in a living room it would need far more.</details></li>
 <li><em>(Harder.)</em> From the modal sum, show that well above the leak corner and below the first mode, the response relative to free field rises as \(1/f^2\), and find its level at 20 Hz for the example cabin.
 <details><summary>Answer</summary>Only the (0, 0, 0) term matters: |4π/(V k²)|. At 20 Hz, k = 0.366 m⁻¹, so 4π/(4.9 × 0.134) = 19.1 → +25.6 dB relative to a free-field source at 1 m (minus a little for the leak at 16 Hz). Each octave lower adds 12 dB until the leak corner.</details></li>
 </ol>
 
 <h2 id="summary">Summary</h2>
 <ul>
-<li>Below the first mode a cabin is a pressure chamber: pressure follows displacement, +12 dB/octave of free bass, the same at all seats, reduced by leaks (6 dB/octave below the leak corner).</li>
+<li>Well below the first mode a cabin is a pressure chamber: pressure follows displacement, +12 dB/octave of free bass relative to free field, nearly the same at all seats, reduced by leaks (6 dB/octave below the leak corner).</li>
 <li>Modes of a box: \(f_{lmn} = \frac{c}{2}\sqrt{(l/L_x)^2 + (m/L_y)^2 + (n/L_z)^2}\), shapes \(\cos\cdot\cos\cdot\cos\). The first lengthwise mode of a sedan is near 60 Hz.</li>
 <li>Seats sit at different places in each mode: same note, different level and even sign. That is the multi-seat bass problem.</li>
 <li>Damping sets bandwidth \(2.2/T_{60}\): about 9 Hz for a 60 Hz cabin mode with \(T_{60} = 0.25\) s. The modal sum predicts the response; above the Schroeder frequency (roughly 250–400 Hz in a car) the field becomes statistical.</li>
@@ -187,7 +187,7 @@
     C.el("path", { d: line, fill: "none", stroke: C.col.teal, "stroke-width": 2.5 }, svg);
     C.el("line", { x1: 16, x2: W - 16, y1: H / 2, y2: H / 2, stroke: C.col.grid }, svg);
     for (const [x, n] of [[-0.55, "rear"], [0.35, "driver"]]) { const px = X(x - x0); C.el("line", { x1: px, x2: px, y1: 18, y2: H - 18, stroke: "#e9edf9", "stroke-dasharray": "3 4", opacity: 0.6 }, svg); C.el("text", { x: px, y: H - 4, "text-anchor": "middle", fill: C.col.dim, "font-size": 12, text: n }, svg); }
-    C.el("text", { x: 20, y: 12, fill: C.col.dim, "font-size": 11, text: "rear window" }, svg);
+    C.el("text", { x: 20, y: 12, fill: C.col.dim, "font-size": 11, text: "back of trunk" }, svg);
     C.el("text", { x: W - 20, y: 12, "text-anchor": "end", fill: C.col.dim, "font-size": 11, text: "dash" }, svg);
     const at = x => { const i = Math.round((x - x0) / L * N); return 20 * Math.log10(amp[i] / mx); };
     document.getElementById("swRead").innerHTML = `<span><b>${C.fmt(343 / f, 2)} m</b>wavelength</span><span><b>${C.fmt(at(0.35), 1)} dB</b>driver re loudest point</span><span><b>${C.fmt(at(-0.55), 1)} dB</b>rear seat</span>`;

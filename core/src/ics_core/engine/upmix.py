@@ -15,7 +15,7 @@ power P_D in L as the positive root of
 
     P_D^2 + (PRR - PLL) * P_D - |PLR|^2 = 0,         a = |PLR| / P_D,   P_A = PLL - P_D
 
-(the least-squares primary/ambient model of [Faller2006]). Then, per bin:
+(the primary/ambient model of [Faller2006]: three moment equations, solved exactly). Then, per bin:
 
 - Ambient fraction g_A = sqrt(P_A / P) of each channel goes to the surrounds, rears and heights,
   delayed 10 ms so the precedence effect keeps the image in front [Litovsky1999].

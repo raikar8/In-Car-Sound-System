@@ -9,7 +9,7 @@
         <li>How materials and passengers set the reverberation time</li>
         <li>Why the windscreen matters so much, and how decay is measured</li>
       </ul>
-      <p class="dim">Relies on: Lectures 1, 3, 7.</p>
+      <p class="dim">Relies on: Lecture 0 (logarithms, differential equations), Lectures 1, 3, 7.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Image sources in the cabin, seen from above</h4>
@@ -34,7 +34,7 @@
 <p>A ray that has bounced \(N\) times off surfaces with coefficients \(\alpha_i\) arrives with pressure \(\prod_i \sqrt{1-\alpha_i}\) times what it would have had over the same path length in free space, which itself falls as \(1/r\).</p>
 
 <h2 id="images">The image-source method</h2>
-<p>Here is the beautiful trick (Allen and Berkley, 1979 [AllenBerkley1979]). A reflection from a flat wall sounds exactly as if it came from a <strong>mirror image</strong> of the source behind the wall, at the same distance on the other side. The reflected path from source to wall to listener has the same length as the straight line from the image to the listener. So a reflection is just another source:</p>
+<p>Here is the beautiful trick, as old as optics; Allen and Berkley (1979) [AllenBerkley1979] turned it into the standard way to simulate small rooms. A reflection from a flat wall sounds exactly as if it came from a <strong>mirror image</strong> of the source behind the wall, at the same distance on the other side. The reflected path from source to wall to listener has the same length as the straight line from the image to the listener. So a reflection is just another source:</p>
 <ul>
 <li>Its <strong>delay</strong> is the image-to-listener distance divided by \(c\).</li>
 <li>Its <strong>level</strong> falls as \(1/r\) with that distance, times \(\sqrt{1-\alpha}\) for the wall.</li>
@@ -44,7 +44,7 @@
 \[ h(t) = \sum_{\text{images } i} \frac{\prod_{w} R_w^{\,n_{i,w}}}{r_i}\;\delta\!\left(t - \frac{r_i}{c}\right) \]
 <p>where \(n_{i,w}\) counts how many times image \(i\) has reflected from wall \(w\). Because each wall's reflection factor depends on frequency (glass reflects treble, carpet absorbs it), the project applies a reflection <em>filter</em> per wall per bounce rather than a single number (<code>cabin.py</code>, image order 2). Look at the lab at the top: the six first-order images (four walls drawn, plus floor and ceiling in the reflectogram), then the second-order ones.</p>
 <div class="idea"><b>Key idea.</b> A reflection is a virtual loudspeaker behind the wall. The image-source method turns a room into a cloud of virtual sources, each with its own delay, level and direction.</div>
-<p>The number of images grows quickly with order (in 3-D about \(\frac{4}{3}\pi N^3\) for order \(N\)), and their reflections arrive ever denser. Exact image sources are therefore used only for the first few orders (the early reflections), and the late part is modelled statistically.</p>
+<p>The number of images grows quickly with order (in a rectangular box, \(4N^2 + 2\) images of order exactly \(N\), about \(\frac{4}{3}N^3\) up to order \(N\)), and their reflections arrive ever denser. Exact image sources are therefore used only for the first few orders (the early reflections), and the late part is modelled statistically.</p>
 
 <h2 id="absorb">Absorption: what the cabin is made of</h2>
 <p>The absorption coefficient depends on the material and the frequency. Porous materials (carpet, headliner, seat fabric, people's clothes) absorb by friction as air moves through their fibres, which works best when the material is thick compared with a quarter wavelength: they absorb treble well and bass poorly. Glass and hard plastic reflect almost everything, except that thin glass can vibrate at low frequencies and absorb a little bass (a panel absorber). The project's library uses representative values in octave bands (<code>materials.py</code>):</p>
@@ -86,7 +86,7 @@
 <h2 id="diffuse">Direct and diffuse sound: the critical distance</h2>
 <p>At a listener, the direct sound falls as \(1/r^2\) in energy, while the reverberant energy is roughly the same everywhere. The distance at which they are equal is the <strong>critical distance</strong>:</p>
 \[ r_c = \sqrt{\frac{Q_{\text{dir}}\,A'}{16\pi}}, \qquad A' = \frac{S\bar\alpha}{1-\bar\alpha} \]
-<p>(\(Q_{\text{dir}}\) is the source's directivity factor, 1 for an omnidirectional source; \(A'\) the "room constant"). In the example cabin \(r_c\) is about 0.3 m at 125 Hz and 0.7 m at 1–4 kHz. Listeners sit 0.5 to 1.5 m from most speakers: near or beyond the critical distance. So in a car the reverberant field is as strong as the direct sound for distant speakers, while close speakers (headrests, near-side door) are dominated by their direct sound. That balance changes with seat and speaker, and it is part of why each seat sounds different.</p>
+<p>(\(Q_{\text{dir}}\) is the source's directivity factor, 1 for an omnidirectional source; \(A'\) the "room constant"). In the example cabin \(r_c\) is about 0.3 m at 125 Hz and 0.7 m at 1–4 kHz. These are diffuse-field estimates for an omnidirectional source; a cabin this damped is far from a diffuse field, and a driver aimed at the listener (\(Q_{\text{dir}}\) of 2–4) has an \(r_c\) 1.4–2 times larger, so treat them as orders of magnitude. Listeners sit 0.5 to 1.5 m from most speakers: near or beyond the critical distance. So in a car the reverberant field is as strong as the direct sound for distant speakers, while close speakers (headrests, near-side door) are dominated by their direct sound. That balance changes with seat and speaker, and it is part of why each seat sounds different.</p>
 
 <h2 id="early">Early reflections in a car</h2>
 <p>Cars have their own reflection signature:</p>
@@ -100,7 +100,7 @@
 <h2 id="tail">The statistical tail</h2>
 <p>After the first few reflections, arrivals become so dense that individual reflections are irrelevant. The number of reflections arriving per second grows as</p>
 \[ \frac{dN}{dt} = \frac{4\pi c^3 t^2}{V} \]
-<p>In a 4.9 m³ cabin it passes 1000 per second within about 2 ms and 10 000 per second within about 6 ms. The late response is then modelled as noise with an exponentially decaying envelope, with the decay rate of each band set by its reverberation time, and with the right level for the diffuse field. For binaural rendering the tail must also be partly decorrelated between the two ears, the way a diffuse field is (Lecture 18). The project's simulator adds such a tail after the image sources (<code>cabin.py</code>).</p>
+<p>In a 4.9 m³ cabin it passes 1000 per second within about 3 ms and 10 000 per second within about 10 ms. The late response is then modelled as noise with an exponentially decaying envelope, with the decay rate of each band set by its reverberation time, and with the right level for the diffuse field. For binaural rendering the tail must also be partly decorrelated between the two ears, the way a diffuse field is (Lecture 18). The project's simulator adds such a tail after the image sources (<code>cabin.py</code>).</p>
 
 <h2 id="measure">Measuring decay: Schroeder backward integration</h2>
 <p>Given a measured impulse response, how do you read off \(T_{60}\)? The squared response fluctuates wildly; fitting a line to it is unreliable. Manfred Schroeder (1965) [Schroeder1965] showed that integrating the energy <em>backwards</em> from the end gives a smooth curve, the <strong>energy decay curve</strong>:</p>
@@ -134,16 +134,16 @@
 <h3>Critical distance</h3>
 <p>Steady state of the energy balance: \(E_{\text{rev}} = 4W/(cA')\) (using the room constant to discount the first reflection). The direct field gives \(E_{\text{dir}} = Q_{\text{dir}}W/(4\pi r^2 c)\). Setting them equal gives \(r_c^2 = Q_{\text{dir}}A'/(16\pi)\).</p>
 <h3>Why the EDC is the average decay</h3>
-<p>Schroeder's insight: the decay of a noise burst switched off at \(t = 0\), \(\int_0^\infty n(\tau)h(t-\tau)\,d\tau\) restricted to past excitation, has expected squared value proportional to \(\int_t^\infty h^2\,d\tau\) when the noise is white. One backward integral of one impulse response therefore replaces averaging dozens of noisy decays.</p>
+<p>Schroeder's insight: the decay of a noise burst switched off at \(t = 0\), \(\int_{-\infty}^{0} n(\tau)h(t-\tau)\,d\tau\), has expected squared value proportional to \(\int_t^\infty h^2\,d\tau\) when the noise is white. One backward integral of one impulse response therefore replaces averaging dozens of noisy decays.</p>
 
 <h2 id="ex">Exercises</h2>
 <ol class="ex">
 <li>Compute the reverberation time at 4 kHz of the example cabin with Sabine and Eyring, given \(V = 4.9\) m³, \(S = 18.54\) m², \(\bar\alpha = 0.61\).
 <details><summary>Answer</summary>Sabine: 0.161 × 4.9/(18.54 × 0.61) = 0.070 s. Eyring: −ln(0.39) = 0.942, 0.161 × 4.9/(18.54 × 0.942) = 0.045 s (the project's value).</details></li>
-<li>The right pillar tweeter is 1.06 m from the driver's head. Its first reflection off the left side window travels 1.60 m. When does it arrive relative to the direct sound, and how strong is it (side glass α = 0.08 at 1 kHz)?
-<details><summary>Answer</summary>Extra path 0.54 m → 1.57 ms later. Level: √0.92 × 1.06/1.60 = 0.636 → −3.9 dB. A strong reflection: a comb filter with notches every 635 Hz starting at 318 Hz.</details></li>
+<li>The right pillar tweeter is 1.20 m from the driver's head. Its first reflection off the left side window travels 1.90 m. When does it arrive relative to the direct sound, and how strong is it (side glass α = 0.08 at 1 kHz)?
+<details><summary>Answer</summary>Extra path 0.70 m → 2.0 ms later. Level: √0.92 × 1.20/1.90 = 0.61 → −4.3 dB. A strong reflection: a comb filter with notches every 490 Hz (1/2.0 ms) starting at 245 Hz.</details></li>
 <li>Three passengers join the driver. By how much does the 1 kHz reverberation time change (occupant 0.42 m² each)?
-<details><summary>Answer</summary>A rises from 10.42 to 11.68 m², ᾱ from 0.562 to 0.630. Eyring: 0.161 × 4.9/(18.54 × 0.994) = 0.043 s, against 0.052 s: about 18% shorter.</details></li>
+<details><summary>Answer</summary>A rises from 10.42 to 11.68 m², ᾱ from 0.562 to 0.630. Eyring: 0.161 × 4.9/(18.54 × 0.994) = 0.043 s, against 0.052 s: about 17% shorter.</details></li>
 <li>What is the mean free path in the example cabin, and how many reflections does a ray undergo in 50 ms?
 <details><summary>Answer</summary>4V/S = 1.06 m. In 50 ms a ray travels 17.2 m: about 16 reflections. At 56% absorption each, that is a factor 0.44¹⁶ ≈ 2 × 10⁻⁶ in energy, −57 dB: consistent with T₆₀ ≈ 52 ms.</details></li>
 <li><em>(Harder.)</em> In 1-D, show that the image positions of a source at \(x_s\) between walls at 0 and \(L\) are \(\pm x_s + 2mL\), and that the number of reflections of image \(+x_s + 2mL\) is \(2|m|\) while for \(-x_s + 2mL\) it is \(|2m - 1|\).

@@ -5,15 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Calibration II: time, level and bass</title>
 <meta name="claude:search" content="Lecture on in-car calibration of time, level and bass: delays from measured arrival times per preset, polarity, integrating the subwoofer with the main speakers by a delay and polarity search across seats, optimizing several subwoofers together for even bass at every seat, crossover fine alignment, linear-phase crossovers and their pre-ringing, and checking the tune&#x27;s robustness to head movement and passengers. Labs search the subwoofer delay in a modal cabin model, optimize three subwoofers, and compare minimum-phase and linear-phase crossovers in time.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="course.css">
 <script src="course.js"></script>
 </head>
 <body>
-<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 14 of 23</span></header>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 14 of 26</span></header>
 <section class="band">
   <div class="wrap hero">
     <div>
@@ -24,7 +22,7 @@
         <li>How several subwoofers can make the bass the same at every seat</li>
         <li>When a linear-phase crossover is worth its latency</li>
       </ul>
-      <p class="dim">Relies on: Lectures 6, 7, 9, 13.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, logarithms), Lectures 6, 7, 9, 13.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Lab: find the subwoofer's delay</h4>
@@ -55,14 +53,16 @@
 
 <h2 id="delay">Delays and levels per preset</h2>
 <p>For every output, the arrival time is the median of its direct-sound arrivals (Lecture 9) at the preset's microphones. Each output is delayed so that all arrive together, \(\tau_k = \max_j t_j - t_k\), and the delays are then re-based so the smallest is zero (latency is never added for nothing). This is the same rule as the safe default (Lecture 12), but measured: it includes the true acoustic centres, the module latencies and the path the sound actually takes, around a seat or a headrest. Levels are set as in Lecture 13: in-band mean after EQ, everyone turned down to the quietest. A preset with more seats aligns to the middle of them: perfect for no one, fair to everyone (Lecture 11).</p>
+<p>How much does "the middle" cost? In the example sedan each front seat is about 0.4–0.55 m nearer its own side's speakers than the other side's: 1.2–1.6 ms. A common delay cannot remove a difference that has opposite signs at the two seats. At 80 Hz 1.6 ms is only about 45° of phase, so the two door woofers still add well at both seats; above 1 kHz it is more than a whole period, and enough for the precedence effect to pull each seat's stereo image towards its own door (Lecture 11). For several seats, time alignment is therefore a compromise mainly for the image, much less for the bass.</p>
 
 <h2 id="pol">Polarity</h2>
 <p>A module wired backwards is detected from the sign of its direct sound (Lecture 9) and inverted in the DSP: no need to open the door panel. Subwoofers are the exception: below 100 Hz the "direct sound" is a slow, smeared wave mixed with modes, and its sign means little. Their polarity is chosen by the alignment search below, as part of what sums best.</p>
+<p>A tweeter behind a steep high-pass has an impulse response that swings both ways, so its "sign" is not obvious from the raw response. The hub therefore reads the sign from the cross-correlation with a model of the module's own band-pass response, built from its descriptor, and takes the majority over all microphones (<code>check_installation()</code>). The crossover search below does not test polarity. On an unusual installation a manual check is still worth doing: with a Linkwitz–Riley 4 crossover, flip one driver of a pair and a deep notch should appear at the crossover; if the notch is there with both in their normal polarity, one of them is reversed.</p>
 
 <h2 id="sub">Integrating the subwoofer</h2>
 <p>Below 80 Hz the subwoofer plays the bass of the front speakers; above, the door woofers do; around 80 Hz both play, through the complementary LR4 filters of bass management (Lecture 6). Their sum is flat only if they arrive in phase. Geometry alone does not guarantee that:</p>
 <ul>
-<li>The trunk subwoofer is about 2 m from the front heads, the door woofers 0.5–1.2 m: arrival differences of 3–5 ms.</li>
+<li>The trunk subwoofer is about 2 m from the front heads, the door woofers 0.5–1.2 m: arrival differences of about 2–4.5 ms.</li>
 <li>In this frequency range the cabin is modal (Lecture 7): the phase at a seat is set by the modes, which add a different phase for each source position.</li>
 <li>Different seats see different phase differences; one delay must serve the preset's seats together.</li>
 </ul>
@@ -95,13 +95,13 @@
 <p>A Linkwitz–Riley crossover sums to a flat magnitude but not a flat phase: its sum is an allpass whose phase turns 360° around the crossover (Lecture 6). A transient (a drum hit) therefore leaves the tweeter and the woofer at slightly different times. Linear-phase FIR filters with the same magnitudes, \(|L| + |H| = 1\), and equal delay sum to a pure delay: no phase rotation at all [Lipshitz1983]. The price is that a symmetric impulse response rings <em>before</em> its peak (pre-ringing), and it delays everything by half its length. The filter must be several periods of the crossover frequency long, so the cost grows as the frequency falls. The project offers it for crossovers at or above 1 kHz, with 255 taps: \((255 - 1)/2/48\,000 = 2.65\) ms of latency for every output (<code>linphase.py</code>); with the 6 ms limiter and 64-sample blocks that is 11.3 ms, within the 15 ms budget as long as the spatial upmixer is not also in the path.</p>
 <div class="lab" id="lp">
   <h4>Lab: an LR4 crossover and its linear-phase twin, in time (step responses)</h4>
-  <svg id="lpSvg" role="img" aria-label="Impulse responses of the low-pass and high-pass branches and their sum"></svg>
+  <svg id="lpSvg" role="img" aria-label="Step responses of the low-pass and high-pass branches and their sum"></svg>
   <div class="controls">
     <label>Type <select id="lpt"><option value="lr">Linkwitz–Riley 4 (IIR)</option><option value="lin">Linear phase (FIR, 255 taps)</option></select></label>
     <label>Crossover <output for="lpf"></output><input id="lpf" type="range" min="300" max="5000" step="50" value="1000" data-unit=" Hz"></label>
   </div>
   <div class="readout" id="lpRead"></div>
-  <p>Step responses: what each branch does when the input jumps from 0 to 1. The LR4 branches start at time zero; the woofer's step rises slowly, the tweeter's spikes and dies away, and their sum (yellow) is the step response of an allpass: it overshoots and dips before settling. The linear-phase branches are symmetric about 2.65 ms and start moving before it (pre-ringing), but their sum is a perfect, delayed step. Lower the crossover and watch the pre-ringing grow: by 300 Hz 255 taps no longer reach the slope, which is why the project stops at 1 kHz.</p>
+  <p>Step responses: what each branch does when the input jumps from 0 to 1. The LR4 branches start at time zero; the woofer's step rises slowly, the tweeter's spikes and dies away, and their sum (yellow) is the step response of an allpass: it jumps up at once, dips well below zero, and then settles with a small overshoot. The linear-phase branches are centred on 2.65 ms (their impulse responses are symmetric about it) and start moving before it (pre-ringing), but their sum is a perfect, delayed step. Lower the crossover and watch the pre-ringing grow: by 300 Hz 255 taps no longer reach the slope, which is why the project stops at 1 kHz. (The lab makes the high-pass as a delay minus the low-pass, so the sum is exact; the project designs each branch from its own magnitude with a Kaiser window, so its sum is a delay to within a small ripple.)</p>
 </div>
 
 <h2 id="robust">Robustness</h2>
@@ -130,7 +130,7 @@
 <li>The trunk subwoofer is 2.05 m from the driver's head, the left door woofer 0.55 m. What delay does geometric alignment give the woofer?
 <details><summary>Answer</summary>(2.05 − 0.55)/343 = 4.37 ms on the woofer (the subwoofer, farthest, gets none).</details></li>
 <li>At 80 Hz, how large a phase error does a 2 ms delay error cause, and what does it do to the sum of two equal contributions?
-<details><summary>Answer</summary>360° × 80 × 0.002 = 57.6°. |1 + e^{−j57.6°}|/2 = cos(28.8°) = 0.876 → −1.1 dB. At 4 ms (115°) it would be −5.6 dB.</details></li>
+<details><summary>Answer</summary>360° × 80 × 0.002 = 57.6°. |1 + e^{−j57.6°}|/2 = cos(28.8°) = 0.876 → −1.1 dB. At 4 ms (115°) it would be −5.4 dB.</details></li>
 <li>Where would you put two subwoofers to cancel the (1, 0, 0) mode? The (0, 1, 0) mode?
 <details><summary>Answer</summary>(1, 0, 0): one at each end of the cabin's length, in phase (ψ = +1 and −1 cancel). (0, 1, 0): one on each side, in phase, or simply one on the centre line, where ψ = 0.</details></li>
 <li>Why does the project optimize several subwoofers before aligning them with the mains?
@@ -138,7 +138,7 @@
 <li><em>(Harder.)</em> A linear-phase crossover at 1 kHz with 255 taps is added to the front speakers only. What must happen to every other output, and why?
 <details><summary>Answer</summary>Every other output must be delayed by the same 127 samples (2.65 ms), or the time alignment between groups (and between the subwoofer and the mains) breaks. linearize() gives them a one-tap FIR at that delay.</details></li>
 <li><em>(Harder.)</em> Show that the mean-dB score of the subwoofer search is maximized, for one frequency and one microphone, when the two contributions are in phase.
-<details><summary>Answer</summary>|M + πe^{−jθ}U|² = |M|² + |U|² + 2π|M||U|cos(θ + φ_U − φ_M). This is maximized when the cosine is +1, i.e. the two arrive in phase; the log is monotonic, so the dB score is too. With many frequencies and microphones, the search finds the d and π whose phase errors are smallest on average, weighted towards avoiding cancellations.</details></li>
+<details><summary>Answer</summary>|M + πe^{−jθ}U|² = |M|² + |U|² + 2π|M||U|cos(φ_U − θ − φ_M). This is largest when π cos(φ_U − θ − φ_M) = +1, i.e. when the two arrive in phase after the delay and the polarity; the log is monotonic, so the dB score is too. With many frequencies and microphones, the search finds the d and π whose phase errors are smallest on average, weighted towards avoiding cancellations.</details></li>
 </ol>
 
 <h2 id="summary">Summary</h2>
@@ -258,7 +258,8 @@
 }
 </script>
 <footer class="band"><div class="wrap pn"><a href="13-eq.html"><small>Previous · Lecture 13</small>Calibration I: the target and the EQ</a><a href="15-realtime.html"><small>Next · Lecture 15</small>The real-time engine</a></div></footer>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
 </body>
 </html>

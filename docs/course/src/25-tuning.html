@@ -1,0 +1,384 @@
+<!--{"search": "Lecture on tuning a car sound system by hand with a measurement microphone and a DSP: tools, measuring with sweeps and pink noise, microphone positions and spatial averaging, the order of operations, crossovers and protecting tweeters, polarity checks, time alignment and crossover summation, aligning a subwoofer by phase, level matching, equalizing to a target, presets for other seats, common mistakes, and a tuning sandbox where you tune a simulated car and compare your score with the automatic tune.", "toc": [["why", "Why by hand"], ["tools", "Tools"], ["measure", "Measuring"], ["order", "Order of work"], ["xo", "Crossovers"], ["pol", "Polarity"], ["time", "Time alignment"], ["level", "Levels"], ["eq", "Equalization"], ["seats", "Other seats"], ["mistakes", "Common mistakes"], ["sandbox", "Sandbox"], ["project", "In the project"], ["ex", "Exercises"], ["sum", "Summary"]]}-->
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Tuning a car by hand</h1>
+      <p class="lede">Before automatic calibration, every car was tuned by a person with a measurement microphone, a DSP and a laptop. That workflow is still how systems are finished, checked and repaired, and it is the best way to understand what an automatic tune does. This lecture teaches it step by step, and ends with a sandbox where you tune a simulated car and compare your result with the automatic one.</p>
+      <ul>
+        <li>How to measure in a car: sweeps, pink noise, microphone positions</li>
+        <li>The order of work: crossovers, polarity, time, level, EQ, listening</li>
+        <li>How to align a subwoofer, and the mistakes that most tunes contain</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 0, 6, 9, 13, 14, 23 and 24. It brings together the practical side of everything before it.</p>
+    </div>
+    <figure style="margin:0">
+      <svg viewBox="0 0 560 360" role="img" aria-label="The order of work when tuning by hand: install and gains, crossovers, polarity, time alignment, levels, equalization, listening, with a loop back from listening to the earlier steps" style="color:var(--ink)">
+        <defs><marker id="ar25" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+        <g font-family="Red Hat Text, sans-serif" font-size="14" fill="currentColor">
+          <g stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ar25)">
+            <path d="M175 50H205"/><path d="M355 50H385"/><path d="M460 84V120"/><path d="M385 150H355"/><path d="M205 150H175"/><path d="M100 184V220"/>
+            <path d="M100 290V330H460V184" stroke-dasharray="5 4"/>
+          </g>
+          <rect x="25" y="16" width="150" height="68" rx="10" fill="#15245a"/><text x="100" y="45" text-anchor="middle" font-weight="700">1 · Install, gains</text><text x="100" y="66" text-anchor="middle" fill="#a3aed3" font-size="12">Lecture 23</text>
+          <rect x="205" y="16" width="150" height="68" rx="10" fill="#15245a"/><text x="280" y="45" text-anchor="middle" font-weight="700">2 · Crossovers</text><text x="280" y="66" text-anchor="middle" fill="#a3aed3" font-size="12">tweeters protected first</text>
+          <rect x="385" y="16" width="150" height="68" rx="10" fill="#15245a"/><text x="460" y="45" text-anchor="middle" font-weight="700">3 · Polarity</text><text x="460" y="66" text-anchor="middle" fill="#a3aed3" font-size="12">every driver</text>
+          <rect x="385" y="120" width="150" height="64" rx="10" fill="#15245a"/><text x="460" y="148" text-anchor="middle" font-weight="700">4 · Time</text><text x="460" y="168" text-anchor="middle" fill="#a3aed3" font-size="12">delays, sub phase</text>
+          <rect x="205" y="120" width="150" height="64" rx="10" fill="#15245a"/><text x="280" y="148" text-anchor="middle" font-weight="700">5 · Levels</text><text x="280" y="168" text-anchor="middle" fill="#a3aed3" font-size="12">balance, sub level</text>
+          <rect x="25" y="120" width="150" height="64" rx="10" fill="#15245a"/><text x="100" y="148" text-anchor="middle" font-weight="700">6 · EQ</text><text x="100" y="168" text-anchor="middle" fill="#a3aed3" font-size="12">to the target</text>
+          <rect x="25" y="220" width="150" height="70" rx="10" fill="#3a3410"/><text x="100" y="250" text-anchor="middle" font-weight="700" fill="#f7e463">7 · Listen</text><text x="100" y="272" text-anchor="middle" fill="#a3aed3" font-size="12">Lecture 24</text>
+          <text x="210" y="320" fill="#a3aed3" font-size="12">a fault found by ear sends you back</text>
+        </g>
+      </svg>
+    </figure>
+  </div>
+</section>
+<!--TOC-->
+<main class="band"><div class="text">
+
+<h2 id="why">Why learn to tune by hand</h2>
+<p>The project's calibration (Lectures 13 and 14) automates the whole job: it measures 24 microphones and computes delays, levels, polarity, subwoofer alignment and EQ. Tuning by hand is the same job done one decision at a time. It is worth learning for three reasons: it is what you do when there is no automatic system (most aftermarket installations); it is how an automatic result is checked, finished and, when something looks wrong, diagnosed; and every step makes a theory from earlier lectures concrete.</p>
+
+<h2 id="tools">Tools</h2>
+<ul>
+<li><strong>A measurement microphone</strong> with an individual calibration file: an omnidirectional electret capsule, usually with a USB interface. Use the calibration file for the angle at which you will point it (many come with a 0° and a 90° file).</li>
+<li><strong>Measurement software</strong> that does swept-sine measurements and a real-time analyser (RTA), shows impulse responses and arrival times, and averages several measurements. Room EQ Wizard (REW) is free and widely used [REW]; any equivalent works.</li>
+<li><strong>A DSP</strong> with, per output: high- and low-pass filters with selectable slope, polarity, delay in steps of 0.02 ms or finer, level, and several parametric EQ bands. The project's manual layer offers exactly these (Lecture 12).</li>
+<li><strong>Test signals and music</strong>: sweeps and pink noise from the software, and the reference tracks of Lecture 24.</li>
+<li><strong>A true-rms multimeter or an oscilloscope</strong> for setting amplifier gains (Lecture 23), and a notebook: record every setting and every measurement.</li>
+</ul>
+
+<h2 id="measure">Measuring in a car</h2>
+<h3>Sweeps and pink noise</h3>
+<p>Two kinds of measurement are used, for different questions:</p>
+<ul>
+<li>A <strong>swept sine</strong> (Lecture 9) gives the impulse response at one microphone position: magnitude, phase, arrival time and distortion, with a high signal-to-noise ratio. Use it for anything involving time: polarity, delays, crossover summation, subwoofer alignment.</li>
+<li><strong>Pink noise with an RTA</strong>, averaged while the microphone moves slowly around the listening area (the <em>moving-microphone method</em>), gives a power average over space in seconds. It has no phase, but it is the quickest way to see tonal balance as a listener's head experiences it. Use it for levels and EQ.</li>
+</ul>
+<h3>Where to put the microphone</h3>
+<p>At the listener's head, at ear height, with the head absent. One position is not enough: at mid and high frequencies the response changes completely within a few centimetres (Lecture 8). Measure at several positions spread over a region about the size of a head and its movement (roughly 30 cm wide), and average their powers (Lecture 9). Six to ten sweep positions, or a 20–30 second moving-microphone RTA average, is typical. For time measurements (polarity, delay), use one position at the centre of the head.</p>
+<h3>Smoothing and what to look at</h3>
+<p>View averaged responses with 1/6-octave smoothing, or 1/3 octave above a few kHz. Narrow features that remain after averaging are position-dependent and should not be equalized (Lecture 13). Decide what you are trying to correct before you look: a broad trend, a peak that every position shares, a missing octave.</p>
+
+<h2 id="order">The order of work, and why</h2>
+<ol>
+<li><strong>Installation and gains</strong> (Lecture 23). Nothing later can fix a rattle, a leak or a clipping amplifier.</li>
+<li><strong>Crossovers</strong>, with tweeters protected before any signal is played.</li>
+<li><strong>Polarity</strong> of every driver, checked one at a time, because time alignment is meaningless if a driver is inverted. The woofer–tweeter sum test that confirms it needs the drivers aligned, so it is repeated after step 4.</li>
+<li><strong>Time alignment</strong> of all drivers to the listening position, then the subwoofer by phase.</li>
+<li><strong>Levels</strong>: left against right, woofer against tweeter, subwoofer against the rest.</li>
+<li><strong>EQ</strong> to the target: first each speaker's large features, then the overall balance.</li>
+<li><strong>Listening</strong> (Lecture 24), which usually sends you back to steps 4–6.</li>
+</ol>
+<p>The order matters because each step changes what the next one measures. EQ before time alignment equalizes the crossover interference that alignment would have removed; levels before polarity balance a cancellation. Work from the coarse, structural decisions to the fine ones.</p>
+
+<h2 id="xo">Crossovers, and protecting tweeters</h2>
+<p>Set the tweeter high-pass <em>before</em> playing anything: a sweep or bass-heavy music through an unfiltered tweeter can destroy it in seconds. Then choose the crossover points from what each driver can do (Lectures 5 and 6) and from where it is mounted (Lecture 23):</p>
+<ul>
+<li>Subwoofer to woofers: typically 60–90 Hz. Lower keeps the subwoofer from being localized; higher relieves door woofers that lack excursion.</li>
+<li>Woofer to tweeter in a two-way front: typically 2–4 kHz, no lower than about twice the tweeter's resonance and above the woofer's beaming region where possible.</li>
+<li>Slopes: 24 dB/octave Linkwitz–Riley (LR4) is the usual starting point; its outputs are in phase at the crossover and sum flat when the drivers arrive together [Linkwitz1976].</li>
+</ul>
+<p>Measure each driver alone through its filters. The acoustic slope is the filter times the driver's own roll-off, so the real crossover point can differ from the setting by a fair amount; adjust so that the two acoustic responses cross near −6 dB.</p>
+
+<h2 id="pol">Polarity</h2>
+<p>A driver wired backwards produces the inverted waveform. Check every output, because harnesses, connectors and amplifiers can each invert. Methods, from crude to reliable:</p>
+<ul>
+<li><strong>The sum test.</strong> Play pink noise through two drivers that share a crossover (woofer and tweeter of one side), measure at one microphone at the centre of the head, and invert one. With LR4 filters and the two drivers time-aligned at the microphone, the correct connection sums smoothly and the wrong one shows a deep notch at the crossover. Do it after time alignment: before it, a path difference of a fraction of a millisecond makes a notch of its own (in the example car the right woofer and tweeter differ by 0.18 ms, half a period at 2.8 kHz). And use one position: drivers far apart vertically change their relative phase within a few centimetres, so an average over positions smears the notch.</li>
+<li><strong>The impulse response.</strong> For a full-range or mid-band driver, the direct-sound peak of the impulse response is positive for correct polarity. Band-limited drivers ring, so the first peak can be hard to read; compare with the sum test.</li>
+<li><strong>Battery or "polarity pop" testers</strong> are unreliable for tweeters and through crossovers; do not rely on them.</li>
+</ul>
+
+<h2 id="time">Time alignment and crossover summation</h2>
+<p>Delay every output so that its sound arrives at the listening position together with the one furthest away (Lecture 14). Two ways to find the delays, which should agree within a fraction of a millisecond:</p>
+<ul>
+<li><strong>Measure</strong> each output's arrival time with the software's impulse-response or time-of-arrival tool, at the centre of the head, and delay each one by the difference from the latest.</li>
+<li><strong>Calculate</strong> from distances measured with a tape: \(\Delta t = \Delta d / c\), 2.9 ms per metre. Acoustic centres sit behind the cone or dome, so measured arrivals are better.</li>
+</ul>
+<p>Then <strong>fine-tune the crossover summation</strong> by measuring each side's woofer and tweeter together and stepping the tweeter delay in small steps (0.02–0.05 ms) to make the sum smooth through the crossover region. Filters add group delay, and two drivers whose impulse peaks coincide may still not sum best; the measurement of the sum is the judge.</p>
+<h3>The subwoofer: align by phase, not by distance</h3>
+<p>A subwoofer's low-pass filter delays it substantially: an LR4 low-pass at 80 Hz has a group delay at low frequencies of \(2\sqrt2/\omega_c = 5.6\) ms, before any acoustic distance. The cabin adds its own phase. So the delay from a tape measure is only a starting point. The reliable method:</p>
+<ol>
+<li>Measure the subwoofer with the front woofers together, at the listening position, around the crossover (40–200 Hz).</li>
+<li>Step the subwoofer delay (or the woofers' delay, if the subwoofer is already late) by about 0.5 ms at a time and choose the setting that gives the strongest, smoothest sum through the crossover region.</li>
+<li>Check with the polarity flip: invert the subwoofer. If the alignment is right, the inverted connection should show a deep dip at the crossover; if inverting <em>raises</em> the crossover region, the original was wrong by about half a period.</li>
+</ol>
+<p>Remember that one subwoofer alignment is right for one seat at the frequencies where phase changes across the car (Lecture 14); choose it for the seat the preset serves.</p>
+
+<h2 id="level">Levels</h2>
+<ul>
+<li><strong>Left against right</strong>: with pink noise and the moving-microphone average, compare each side alone over the band the tweeters and woofers share with the ear's most sensitive region (about 500 Hz to 8 kHz). For the driver's seat the far side is several decibels quieter; turn the near side down rather than the far side up, to keep headroom.</li>
+<li><strong>Woofer against tweeter</strong>: level each driver to the target in its own band, so that the crossover region joins without a step.</li>
+<li><strong>Subwoofer</strong>: to the target's bass shelf (Lecture 13), not "as much as sounds exciting". Check that the bass from 60 to 120 Hz is continuous: a dip there usually means alignment, not level.</li>
+</ul>
+
+<h2 id="eq">Equalization</h2>
+<ol>
+<li><strong>Per output first.</strong> With each speaker measured alone (averaged over positions), cut its large, broad peaks that all positions share: cabin modes in the bass, a door resonance, a tweeter's on-axis peak. This keeps each speaker's response sensible so that it sums well with its neighbours.</li>
+<li><strong>Then the overall balance</strong>, on the sum, towards the target: broad shelves and wide filters (Q of 0.7–2) above about 300 Hz, narrower (Q up to 5–8) for modes below.</li>
+<li><strong>Cut, don't boost, where you can.</strong> Limit boosts to a few decibels and only on broad, position-stable dips; never boost a narrow dip or a crossover notch (Lecture 13).</li>
+<li><strong>Stop early.</strong> Once the smoothed average is within about ±2 dB of the target with no broad trend, further EQ chases position-dependent detail. Listen instead.</li>
+</ol>
+<p>The project's EQ fitter (Lecture 13) follows the same rules: shelves first, then the worst feature, cuts preferred, a 3 dB boost limit, and a stop when the residual is small.</p>
+
+<h2 id="seats">Other seats and presets</h2>
+<p>A tune aligned for the driver is wrong for the passenger: arrival differences of a few milliseconds reverse. Most DSPs store presets: a driver preset, a front preset (delays set for the midpoint between the front seats, so neither is perfect but both are acceptable) and an all-seats preset with less aggressive alignment. Equalization should be checked at every seat the preset serves, with the averaging weighted towards the seats that matter most (Lecture 13).</p>
+
+<h2 id="mistakes">Common mistakes</h2>
+<ul>
+<li>Playing sweeps before the tweeter high-pass is set.</li>
+<li>Measuring at one microphone position and equalizing its comb-filter notches.</li>
+<li>Equalizing before fixing polarity and time alignment, so that EQ fights interference.</li>
+<li>Aligning the subwoofer by tape measure only, ignoring the filter's group delay.</li>
+<li>Boosting deep, narrow dips or crossover notches, which wastes headroom and moves the problem.</li>
+<li>Comparing settings at different levels, or after long gaps, instead of quickly and level-matched (Lecture 24).</li>
+<li>Turning up the far side instead of turning down the near side, losing headroom.</li>
+<li>Changing several settings at once, so that nobody knows which one helped.</li>
+<li>Not writing anything down.</li>
+</ul>
+
+<h2 id="sandbox">Sandbox: tune the car yourself</h2>
+<p>The sandbox simulates the front stage of the course's example car at the driver's seat: two door woofers, two A-pillar tweeters and a trunk subwoofer, each with its own driver response, cabin modes, first reflections from the cabin's walls and arrival time, measured at six microphones around the driver's head. It is <em>as installed</em>: no delays, equal levels, crossovers at 80 Hz and 2.5 kHz, flat EQ, and one wiring fault for you to find. Tune it with the order of work above. The score compares the smoothed average response with the target (tonal error), the arrival difference between the tweeters, and the left–right balance at 2–8 kHz; press "Automatic tune" to see what an algorithm achieves on the same car.</p>
+<div class="lab" id="sb">
+  <h4>Lab: tuning sandbox</h4>
+  <svg id="sbSvg" role="img" aria-label="Measured response of the chosen view at the driver's seat, averaged over six microphones, against the target curve"></svg>
+  <div class="controls">
+    <label>View <select id="sbView" aria-label="What to measure">
+      <option value="sum">Everything together</option><option value="L">Left side alone</option><option value="R">Right side alone</option>
+      <option value="0">Front left woofer</option><option value="1">Front left tweeter</option><option value="2">Front right woofer</option><option value="3">Front right tweeter</option><option value="4">Subwoofer</option>
+      <option value="W">Woofers and subwoofer</option>
+    </select></label>
+    <label>Microphone <select id="sbMic" aria-label="Microphone positions"><option value="avg">Six around the head</option><option value="c">One, head centre</option></select></label>
+    <label>Output to adjust <select id="sbOut" aria-label="Output to adjust">
+      <option value="0">Front left woofer</option><option value="1">Front left tweeter</option><option value="2">Front right woofer</option><option value="3">Front right tweeter</option><option value="4">Subwoofer</option>
+    </select></label>
+    <label>Its delay <output for="sbDel" data-unit=" ms">0 ms</output><input id="sbDel" type="range" min="0" max="10" step="0.05" value="0" data-unit=" ms" aria-label="Delay of the selected output in milliseconds"></label>
+    <label>Its level <output for="sbLev" data-unit=" dB">0 dB</output><input id="sbLev" type="range" min="-15" max="3" step="0.5" value="0" data-unit=" dB" aria-label="Level of the selected output in decibels"></label>
+    <label class="row"><input id="sbPol" type="checkbox"> Invert its polarity</label>
+    <label>Subwoofer / woofer crossover <output for="sbXs" data-unit=" Hz">80 Hz</output><input id="sbXs" type="range" min="50" max="120" step="5" value="80" data-unit=" Hz" aria-label="Subwoofer to woofer crossover frequency"></label>
+    <label>Woofer / tweeter crossover <output for="sbXt" data-unit=" Hz">2500 Hz</output><input id="sbXt" type="range" min="1500" max="5000" step="100" value="2500" data-unit=" Hz" aria-label="Woofer to tweeter crossover frequency"></label>
+    <label>EQ band (shared by all outputs) <select id="sbBand" aria-label="Equalizer band to adjust"><option value="0">Band 1</option><option value="1">Band 2</option><option value="2">Band 3</option></select></label>
+    <label>Band frequency <output for="sbEf">100 Hz</output><input id="sbEf" type="range" min="0" max="1000" step="1" value="333" aria-label="Equalizer band frequency"></label>
+    <label>Band gain <output for="sbEg" data-unit=" dB">0 dB</output><input id="sbEg" type="range" min="-12" max="6" step="0.5" value="0" data-unit=" dB" aria-label="Equalizer band gain in decibels"></label>
+    <label>Band Q <output for="sbEq">2</output><input id="sbEq" type="range" min="0.5" max="8" step="0.1" value="2" aria-label="Equalizer band Q"></label>
+    <div class="row">
+      <button type="button" id="sbReset">Reset to as installed</button>
+      <button type="button" id="sbAuto">Automatic tune</button>
+      <button type="button" id="sbLoad">Load the automatic tune</button>
+    </div>
+  </div>
+  <div class="readout" id="sbRead"></div>
+  <p id="sbArr" class="dim"></p>
+  <p>Score = 100 − 8 × tonal error (dB rms, 40 Hz–16 kHz, 1/4-octave smoothing) − 20 × tweeter arrival difference (ms) − 4 × left–right imbalance (dB), never below 0. A simplified model: real cars have more modes, seat absorption and loudspeaker directivity, but the order of work and its effects are the same.</p>
+</div>
+<p>Suggested path: view each tweeter alone and each woofer alone to see their bands; set the delays from the arrival times listed under the readout; then switch the microphone to the centre of the head and use "Left side alone" and "Right side alone" with the polarity box to find the fault (look for the connection without a notch at the crossover; with the six-microphone average the notch is smeared, because the woofer and tweeter are far apart vertically and their relative phase changes within a few centimetres); match levels; align the subwoofer with "Woofers and subwoofer"; finally use the three EQ bands on the largest remaining peaks. A score within a few points of the automatic tune is a good hand tune.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>manual.py</code>: the manual layer. Per output an engineer can add parametric EQ, trim level and delay, invert polarity and move crossovers (not the protective high-pass); the edits are stored as a delta on top of the automatic tune and go through the same protection check.</li>
+<li><code>calibrate.py</code>: the automatic version of steps 3–6: polarity from the sign of the direct sound, delays from measured arrivals, the subwoofer delay and polarity search that maximizes the summed bass, levels, and the EQ fit of Lecture 13.</li>
+<li><code>docs/learn/tuning-guide.md</code>: the project's practical handbook, with the same workflow applied to the app.</li>
+</ul>
+</div>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>Why must the tweeter high-pass be set before the first measurement?
+<details><summary>Answer</summary>A sweep starts at low frequencies, where a tweeter's small dome would need far more excursion than it has, and its small voice coil overheats quickly. Without a high-pass the first sweep can damage it.</details></li>
+<li>Woofer and tweeter of one side, LR4 at 3 kHz, are measured together. Connection A shows a 20 dB notch at 3 kHz; connection B, with the tweeter inverted, is flat. Which is right, and what was wrong?
+<details><summary>Answer</summary>B. LR4 outputs are in phase at the crossover, so a correct connection sums flat; the notch in A means the tweeter was wired with inverted polarity, so B's "inversion" corrects it.</details></li>
+<li>The left tweeter is 0.72 m from the driver's head, the right one 1.20 m. Which delay goes where?
+<details><summary>Answer</summary>Delay the left tweeter by (1.20 − 0.72)/343 = 1.40 ms; the right tweeter gets none.</details></li>
+<li>A subwoofer is 1.9 m from the head, the door woofers 0.8 m. The crossover is LR4 at 80 Hz. Why is a delay of (1.9 − 0.8)/343 = 3.2 ms on the woofers not the final answer?
+<details><summary>Answer</summary>The subwoofer's low-pass adds about 5.6 ms of group delay at low frequencies and the woofers' high-pass changes their phase too, and the cabin adds its own phase. The distance gives a starting point; the final delay comes from maximizing the measured sum around 80 Hz.</details></li>
+<li>After equalizing, the averaged response has a 6 dB dip, 1/6 octave wide, at 1.2 kHz, which moves when the microphone moves. What do you do?
+<details><summary>Answer</summary>Nothing with EQ: it is narrow and position-dependent, the signature of a reflection's comb filter. Check its cause (a dashboard reflection) and whether it is audible; treat it physically if it matters.</details></li>
+<li>In the sandbox, why does fixing the wiring fault raise the score more than any EQ setting can?
+<details><summary>Answer</summary>The inverted tweeter cancels its woofer around the crossover on one side: a deep, broad notch that also shifts the stereo image. EQ cannot fill a cancellation (boosting raises both drivers); only the correct polarity removes it.</details></li>
+<li>(Harder.) Show that the low-frequency group delay of a second-order Butterworth low-pass is \(\sqrt2/\omega_c\), and hence that of an LR4 low-pass is \(2\sqrt2/\omega_c\).
+<details><summary>Answer</summary>\(H = 1/(1 + \sqrt2\,s/\omega_c + s^2/\omega_c^2)\). Its phase is \(-\arctan\frac{\sqrt2\,\omega/\omega_c}{1 - \omega^2/\omega_c^2}\); for \(\omega \ll \omega_c\) this is \(\approx -\sqrt2\,\omega/\omega_c\), so \(\tau_g = -d\varphi/d\omega = \sqrt2/\omega_c\). An LR4 is two such filters in cascade, and group delays add: \(2\sqrt2/\omega_c\), 5.6 ms at 80 Hz.</details></li>
+</ol>
+
+<h2 id="sum">Summary</h2>
+<ul>
+<li>Tools: a calibrated microphone, measurement software, a DSP with per-output filters, polarity, delay, level and EQ.</li>
+<li>Sweeps answer questions about time; moving-microphone pink-noise averages answer questions about tonal balance.</li>
+<li>Work in order: install and gains, crossovers (tweeters protected first), polarity, time, levels, EQ, listening.</li>
+<li>Align the subwoofer by measuring the sum around the crossover, not by distance; check with the polarity flip.</li>
+<li>Cut broad, shared peaks; leave narrow, moving dips; stop when the average is within about ±2 dB.</li>
+<li>The automatic calibration performs the same steps; the manual layer lets a person finish and check them.</li>
+</ul>
+
+<h2 id="read">Reading</h2>
+<ul>
+<li><span id="REW"></span>J. Mulcahy, <em>Room EQ Wizard</em> help documentation, roomeqwizard.com: measurement, impulse responses, time of arrival, averaging, RTA.</li>
+<li><span id="Linkwitz1976"></span>S. H. Linkwitz, "Active Crossover Networks for Noncoincident Drivers," <em>J. Audio Eng. Soc.</em> 24(1), 2–8, 1976.</li>
+<li>J. D'Appolito, <em>Testing Loudspeakers</em>, Audio Amateur Press, 1998: measuring drivers, polarity and crossovers.</li>
+<li>F. E. Toole, <em>Sound Reproduction</em>, 3rd ed., Routledge, 2018: measurements that correlate with what listeners hear.</li>
+<li>The project's handbook, <code>docs/learn/tuning-guide.md</code>.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const NK = 200, F = C.logspace(20, 20000, NK), W = F.map(f => 2 * Math.PI * f), cs = 343;
+  const cm = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+  const cd = (a, b) => { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+  const lp2 = (f, f0, Q) => { const x = f / f0; return cd([1, 0], [1 - x * x, x / Q]); };
+  const hp2 = (f, f0, Q) => { const x = f / f0; return cd([-x * x, 0], [1 - x * x, x / Q]); };
+  const pk = (f, f0, G, Q) => { const A = 10 ** (G / 40), x = f / f0; return cd([1 - x * x, x * A / Q], [1 - x * x, x / (A * Q)]); };
+  const lr4lp = (f, fc) => { const h = lp2(f, fc, Math.SQRT1_2); return cm(h, h); };
+  const lr4hp = (f, fc) => { const h = hp2(f, fc, Math.SQRT1_2); return cm(h, h); };
+  const target = F.map(f => 8 / (1 + (f / 90) ** 2) - 0.75 * Math.log2(Math.max(f, 1000) / 1000));
+  // the car
+  const OUT = [
+    { n: "FL woofer", p: [0.75, -0.72, 0.30], k: "w", g: 1, modes: [[62, 4, 5], [118, 6, 4], [185, -5, 4]] },
+    { n: "FL tweeter", p: [1.00, -0.62, 1.00], k: "t", g: 1.26, modes: [[6000, 3, 2]] },
+    { n: "FR woofer", p: [0.75, 0.72, 0.30], k: "w", g: 1, modes: [[62, 4, 5], [118, 5, 4], [240, 4, 3]] },
+    { n: "FR tweeter", p: [1.00, 0.62, 1.00], k: "t", g: 1.26, modes: [[6000, 3, 2]], fault: -1 },
+    { n: "subwoofer", p: [-1.50, 0.00, 0.45], k: "s", g: 1.6, modes: [[62, 8, 5], [118, 2, 4]] },
+  ];
+  const HEAD = [0.35, -0.37, 0.80];
+  const MICS = [[0.05, 0, 0], [-0.05, 0, 0], [0, 0.05, 0], [0, -0.05, 0], [0, 0, 0.04], [0, 0, -0.04], [0, 0, 0]].map(o => HEAD.map((v, i) => v + o[i]));
+  const AVG = [0, 1, 2, 3, 4, 5], CENTRE = [6];
+  const WALLS = [[0, 1.20, 0.6], [0, -1.65, 0.5], [1, 0.76, 0.6], [1, -0.76, 0.6], [2, 0.15, 0.3], [2, 1.28, 0.4]];
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const drv = (k, f) => k === "w" ? cm(hp2(f, 70, 0.7), lp2(f, 10000, 0.7)) : k === "t" ? hp2(f, 800, 0.7) : cm(hp2(f, 35, 0.7), lp2(f, 300, 0.7));
+  const cg = f => 1 + (50 / f) ** 2 / (1 + (16 / f) ** 2);
+  const RC = OUT.map(o => dist(o.p, HEAD));
+  const B = OUT.map(o => {
+    const imgs = [[o.p, 1]].concat(WALLS.map(([ax, a, r]) => { const q = o.p.slice(); q[ax] = 2 * a - q[ax]; return [q, r]; }));
+    return MICS.map(m => {
+      const re = new Float64Array(NK), im = new Float64Array(NK);
+      for (let k = 0; k < NK; k++) {
+        let g = [0, 0];
+        for (const [q, r] of imgs) { const d = dist(q, m), ph = -W[k] * d / cs; g[0] += r / d * Math.cos(ph); g[1] += r / d * Math.sin(ph); }
+        let h = cm(drv(o.k, F[k]), g);
+        for (const [f0, G, Q] of o.modes) h = cm(h, pk(F[k], f0, G, Q));
+        const s = o.g * cg(F[k]) * (o.fault || 1);
+        re[k] = h[0] * s; im[k] = h[1] * s;
+      }
+      return [re, im];
+    });
+  });
+  const fresh = () => ({ del: [0, 0, 0, 0, 0], lev: [0, 0, 0, 0, 0], pol: [1, 1, 1, 1, 1], xs: 80, xt: 2500, eq: [[100, 0, 2], [400, 0, 2], [3000, 0, 2]] });
+  function factors(st) {
+    const eqr = new Float64Array(NK), eqi = new Float64Array(NK);
+    for (let k = 0; k < NK; k++) { let h = [1, 0]; for (const [f0, G, Q] of st.eq) if (G) h = cm(h, pk(F[k], f0, G, Q)); eqr[k] = h[0]; eqi[k] = h[1]; }
+    return OUT.map((o, i) => {
+      const re = new Float64Array(NK), im = new Float64Array(NK), g = st.pol[i] * 10 ** (st.lev[i] / 20), t = st.del[i] / 1000;
+      for (let k = 0; k < NK; k++) {
+        const f = F[k];
+        let h = o.k === "w" ? cm(lr4hp(f, st.xs), lr4lp(f, st.xt)) : o.k === "t" ? lr4hp(f, st.xt) : lr4lp(f, st.xs);
+        h = cm(h, [eqr[k], eqi[k]]); h = cm(h, [Math.cos(-W[k] * t), Math.sin(-W[k] * t)]);
+        re[k] = h[0] * g; im[k] = h[1] * g;
+      }
+      return [re, im];
+    });
+  }
+  function power(st, which, fac, mics = AVG) {
+    fac = fac || factors(st);
+    const sel = which === "sum" ? [0, 1, 2, 3, 4] : which === "L" ? [0, 1] : which === "R" ? [2, 3] : which === "W" ? [0, 2, 4] : [+which];
+    const P = new Float64Array(NK);
+    for (const m of mics) for (let k = 0; k < NK; k++) {
+      let r = 0, i = 0;
+      for (const o of sel) { const [br, bi] = B[o][m], [fr, fi] = fac[o]; r += br[k] * fr[k] - bi[k] * fi[k]; i += br[k] * fi[k] + bi[k] * fr[k]; }
+      P[k] += (r * r + i * i) / mics.length;
+    }
+    const S = new Float64Array(NK);
+    for (let k = 0; k < NK; k++) { let s = 0, n = 0; for (let j = Math.max(0, k - 2); j <= Math.min(NK - 1, k + 2); j++) { s += P[j]; n++; } S[k] = 10 * Math.log10(s / n + 1e-20); }
+    return S;
+  }
+  const band = (a, b) => F.map((f, k) => f >= a && f <= b ? k : -1).filter(k => k >= 0);
+  const KT = band(40, 16000), KB = band(2000, 8000);
+  function metrics(st) {
+    const fac = factors(st), S = power(st, "sum", fac);
+    const d = KT.map(k => S[k] - target[k]), mu = d.reduce((a, b) => a + b, 0) / d.length;
+    const tonal = Math.sqrt(d.reduce((a, b) => a + (b - mu) ** 2, 0) / d.length);
+    const pl = power(st, "L", fac), pr = power(st, "R", fac);
+    const lin = (S2) => KB.reduce((a, k) => a + 10 ** (S2[k] / 10), 0);
+    const bal = 10 * Math.log10(lin(pl) / lin(pr));
+    const dt = (RC[1] / cs * 1000 + st.del[1]) - (RC[3] / cs * 1000 + st.del[3]);
+    const score = Math.max(0, Math.round(100 - 8 * tonal - 20 * Math.abs(dt) - 4 * Math.abs(bal)));
+    return { tonal, bal, dt, score, S, mu };
+  }
+  function autoTune() {
+    const st = fresh();
+    const rMain = Math.max(RC[0], RC[1], RC[2], RC[3]);
+    for (const i of [0, 1, 2, 3]) st.del[i] = +((rMain - RC[i]) / cs * 1000).toFixed(2);
+    for (const [w, t] of [[0, 1], [2, 3]]) {   // polarity: the connection without a crossover notch
+      const kb = band(st.xt / 1.5, st.xt * 1.5), side = w === 0 ? "L" : "R", e = [];
+      for (const p of [1, -1]) { st.pol[t] = p; const S = power(st, side, null, CENTRE); e.push(kb.reduce((a, k) => a + 10 ** (S[k] / 10), 0)); }
+      st.pol[t] = e[0] >= e[1] ? 1 : -1;
+    }
+    const lvl = [[0, 200, 1500], [1, 4000, 12000], [2, 200, 1500], [3, 4000, 12000], [4, 30, 70]].map(([i, a, b]) => {
+      const S = power(st, String(i)), kk = band(a, b); return kk.reduce((s, k) => s + S[k] - target[k], 0) / kk.length;
+    });
+    const lo = Math.min(...lvl.slice(0, 4));
+    for (const i of [0, 1, 2, 3]) st.lev[i] = Math.round((lo - lvl[i]) * 2) / 2;
+    st.lev[4] = Math.max(-15, Math.min(3, Math.round((lo - lvl[4]) * 2) / 2));
+    let best = Infinity, bd = 0, bp = 1;   // subwoofer delay and polarity by the summed bass
+    for (const p of [1, -1]) for (let t = 0; t <= 10; t += 0.25) { st.pol[4] = p; st.del[4] = t; const m = metrics(st).tonal; if (m < best) { best = m; bd = t; bp = p; } }
+    st.pol[4] = bp; st.del[4] = bd;
+    for (let g = -15; g <= 3; g += 0.5) { const old = st.lev[4]; st.lev[4] = g; const m = metrics(st).tonal; if (m < best) best = m; else st.lev[4] = old; }
+    for (let b = 0; b < 3; b++) {   // greedy, cut-biased EQ on the largest remaining peak
+      const m = metrics(st), r = KT.map(k => m.S[k] - target[k] - m.mu);
+      let kmax = 0; for (let j = 0; j < r.length; j++) if (r[j] > r[kmax]) kmax = j;
+      if (r[kmax] < 1) break;
+      st.eq[b] = [F[KT[kmax]], -Math.min(12, r[kmax]), F[KT[kmax]] < 300 ? 4 : 1.5];
+      best = metrics(st).tonal;
+      for (let it = 0; it < 40; it++) {
+        let improved = false;
+        for (const [j, op] of [[0, 2 ** (1 / 12)], [0, 2 ** (-1 / 12)], [2, 1.25], [2, 0.8], [1, 0.5], [1, -0.5]]) {
+          const old = st.eq[b].slice(), v = st.eq[b];
+          if (j === 1) v[1] = Math.max(-12, Math.min(3, v[1] + op)); else v[j] *= op;
+          v[0] = Math.max(20, Math.min(16000, v[0])); v[2] = Math.max(0.5, Math.min(8, v[2]));
+          const e = metrics(st).tonal;
+          if (e < best - 1e-4) { best = e; improved = true; } else st.eq[b] = old;
+        }
+        if (!improved) break;
+      }
+    }
+    return st;
+  }
+  // UI
+  let st = fresh(), auto = null, curOut = 0, curBand = 0;
+  const $ = id => document.getElementById(id);
+  const fFromV = v => 20 * 800 ** (v / 1000), vFromF = f => Math.round(Math.log(f / 20) / Math.log(800) * 1000);
+  const fmtF = f => f >= 1000 ? `${C.fmt(f / 1000, f >= 10000 ? 1 : 2)} kHz` : `${C.fmt(f, 0)} Hz`;
+  function loadControls() {
+    $("sbDel").value = st.del[curOut]; $("sbLev").value = st.lev[curOut]; $("sbPol").checked = st.pol[curOut] < 0;
+    $("sbXs").value = st.xs; $("sbXt").value = st.xt;
+    const e = st.eq[curBand]; $("sbEf").value = vFromF(e[0]); $("sbEg").value = e[1]; $("sbEq").value = e[2];
+  }
+  function labels() {
+    const set = (id, t) => { document.querySelector(`output[for="${id}"]`).textContent = t; };
+    set("sbDel", `${C.fmt(+$("sbDel").value, 2)} ms`); set("sbLev", `${$("sbLev").value} dB`);
+    set("sbXs", `${$("sbXs").value} Hz`); set("sbXt", `${$("sbXt").value} Hz`);
+    set("sbEf", fmtF(fFromV(+$("sbEf").value))); set("sbEg", `${$("sbEg").value} dB`); set("sbEq", $("sbEq").value);
+  }
+  const svg = $("sbSvg");
+  const run = C.lab("sb", () => {
+    const o = +$("sbOut").value, b = +$("sbBand").value;
+    if (o !== curOut || b !== curBand) { curOut = o; curBand = b; loadControls(); }
+    else {
+      st.del[curOut] = +$("sbDel").value; st.lev[curOut] = +$("sbLev").value; st.pol[curOut] = $("sbPol").checked ? -1 : 1;
+      st.xs = +$("sbXs").value; st.xt = +$("sbXt").value;
+      st.eq[curBand] = [fFromV(+$("sbEf").value), +$("sbEg").value, +$("sbEq").value];
+    }
+    labels();
+    const m = metrics(st), view = $("sbView").value, mic = $("sbMic").value === "c" ? CENTRE : AVG;
+    const S = view === "sum" && mic === AVG ? m.S : power(st, view, null, mic);
+    const ref = view === "sum" ? m.mu : Math.max(...S);
+    const series = [{ x: F, y: Array.from(S, v => v - ref), color: C.col.teal, label: mic === AVG ? "measured, 6-microphone average" : "measured, centre microphone" }];
+    if (view === "sum") series.unshift({ x: F, y: target, color: C.col.yellow, dash: "6 4", label: "target" });
+    C.plot(svg, series, { xmin: 20, xmax: 20000, xlog: true, ymin: -30, ymax: 15, xlabel: "frequency (Hz)", ylabel: "dB (relative)", h: 270 });
+    const a = auto ? metrics(auto) : null;
+    $("sbRead").innerHTML = `<span><b>${m.score}${a ? " / " + a.score : ""}</b>score${a ? ": you / automatic" : ""}</span><span><b>${C.fmt(m.tonal, 1)}${a ? " / " + C.fmt(a.tonal, 1) : ""} dB</b>tonal error</span><span><b>${C.fmt(m.dt, 2)}${a ? " / " + C.fmt(a.dt, 2) : ""} ms</b>tweeter arrival, left − right</span><span><b>${C.fmt(m.bal, 1)}${a ? " / " + C.fmt(a.bal, 1) : ""} dB</b>left − right, 2–8 kHz</span>`;
+    $("sbArr").textContent = "Direct-sound arrival at the head, including your delays: " + OUT.map((q, i) => `${q.n} ${C.fmt(RC[i] / cs * 1000 + st.del[i], 2)} ms`).join(" · ") + ".";
+  });
+  $("sbReset").onclick = () => { st = fresh(); loadControls(); run(); };
+  $("sbAuto").onclick = () => { $("sbAuto").textContent = "Working…"; setTimeout(() => { auto = autoTune(); $("sbAuto").textContent = "Automatic tune"; run(); }, 20); };
+  $("sbLoad").onclick = () => { if (!auto) auto = autoTune(); st = JSON.parse(JSON.stringify(auto)); loadControls(); run(); };
+}
+</script>

@@ -75,3 +75,7 @@ uv run ics-core app ../examples/installs/sedan-full.yaml --open     # headphones
 uv run ics-core verify
 uv run pytest
 ```
+
+## Licence
+
+Code: MIT ([`LICENSE`](LICENSE)). Documentation and the course: CC BY 4.0 ([`docs/LICENSE.md`](docs/LICENSE.md)). Third-party components, data and trademarks: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

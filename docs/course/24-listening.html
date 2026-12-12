@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Critical listening</title>
+<meta name="claude:search" content="Lecture on critical listening and ear training for car audio tuning: why measurement is not enough, what differences listeners can hear (level, peaks versus dips, bandwidth), a vocabulary that links words to frequency bands, ear-training games for identifying boosted octaves, finding your own level threshold with an adaptive staircase, hearing time alignment move the image, choosing reference tracks, a listening protocol for a car, listener biases, and how trained listeners differ from untrained ones.">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 24 of 26</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Critical listening and ear training</h1>
+      <p class="lede">Measurements decide most of a tune, but a person decides whether it is good. Listening is a skill that can be trained: to hear a 3 dB peak and name its octave, to notice a bass that comes from the door instead of the front, and to judge fairly, without being fooled by loudness or expectation.</p>
+      <ul>
+        <li>What differences people can and cannot hear, and the words that describe them</li>
+        <li>Games to train your ears, and a test that finds your own level threshold</li>
+        <li>How to run a listening session in a car, and how to keep it honest</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 0, 1, 10, 11 and 19. The labs play sound: use headphones or good speakers at a moderate level.</p>
+    </div>
+    <div class="lab" id="game">
+      <h4>Lab: which octave was boosted?</h4>
+      <div class="controls">
+        <div class="row">
+          <button type="button" id="gFlat">Play flat</button>
+          <button type="button" id="gEq">Play boosted</button>
+          <button type="button" id="gStop">Stop</button>
+          <button type="button" id="gNew">New round</button>
+        </div>
+        <label>Boost <output for="gGain" data-unit=" dB">9 dB</output><input id="gGain" type="range" min="3" max="12" step="3" value="9" data-unit=" dB" aria-label="Size of the boost in decibels"></label>
+      </div>
+      <p>Your answer: which band was boosted?</p>
+      <div class="controls"><div class="row" id="gBands"></div></div>
+      <div class="readout" id="gRead"></div>
+      <p>Pink noise with one octave boosted by a peaking filter (Q 1.4). Start at 12 dB, and step down once you score 8 out of 10.</p>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#why">Why listen</a><a href="#hear">What we can hear</a><a href="#words">Words for sound</a><a href="#game2">Ear training</a><a href="#jnd">Your threshold</a><a href="#image">Time and image</a><a href="#tracks">Reference tracks</a><a href="#protocol">A listening session</a><a href="#bias">Biases</a><a href="#trained">Trained listeners</a><a href="#project">In the project</a><a href="#ex">Exercises</a><a href="#sum">Summary</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="why">Why listening is still needed</h2>
+<p>The project's calibration measures 24 microphones and fits filters to a target; its scorecard checks 50 properties automatically (Lecture 19). That is what makes a tune repeatable. But three things remain that a measurement does not settle:</p>
+<ul>
+<li><strong>The target itself</strong> is a preference, set and checked by listening (Lecture 13).</li>
+<li><strong>Some properties are only partly captured by a response curve</strong>: where the bass seems to come from, the height and width of the stereo image, how natural a voice sounds, whether something rattles.</li>
+<li><strong>A tune can measure well and still have a fault</strong>: a polarity error in a band that the averaging hides, a crossover that sums correctly at the microphones but not at the ears, a distortion product.</li>
+</ul>
+<p>So every serious tuning process ends with listening by people who know what to listen for. The skill has two parts: <em>perception</em> (hearing small differences and naming them) and <em>method</em> (comparing fairly). This lecture trains both.</p>
+
+<h2 id="hear">What differences we can hear</h2>
+<p>Lecture 10 gave the thresholds; here is what they mean for tuning.</p>
+<ul>
+<li><strong>Overall level.</strong> A broadband change of about 0.5–1 dB is the smallest a listener notices reliably in a direct comparison. This is why comparisons must be level-matched to within a fraction of a decibel (Lecture 19): a tune that is 1 dB louder tends to be preferred for that reason alone.</li>
+<li><strong>Peaks versus dips.</strong> A peak is more audible than a dip of the same depth and width, because a dip removes energy that reflections and neighbouring frequencies partly fill in [Bucklein1962]. This is the perceptual half of the reason EQ cuts peaks and leaves narrow dips.</li>
+<li><strong>Bandwidth.</strong> At equal height, a broad resonance is more audible than a narrow one; broad peaks of about 1 dB can be heard in a direct comparison, while a narrow high-Q peak may need several decibels [TooleOlive1988]. Broad tonal tilts are what listeners describe as "bright", "warm" or "thin".</li>
+<li><strong>Level of programme.</strong> Resonances are easier to hear in steady, broadband signals such as pink noise than in sparse music. Pink noise is the best signal for training and for finding problems; music is the signal for judging the result.</li>
+<li><strong>Time.</strong> Arrival differences of a fraction of a millisecond move the stereo image (Lecture 11); delays of a few milliseconds in the bass are hard to hear, while the same delay at a midrange crossover is not (Lecture 6).</li>
+</ul>
+
+<h2 id="words">Words for what we hear</h2>
+<p>Tuning by ear needs a shared vocabulary that maps descriptions to frequency regions. No standard fixes these words exactly, and different listeners use them differently, but the following associations are common among audio engineers and are a useful starting point. Ear training aims to make the link automatic: hear "boxy", think "boost or resonance around 500 Hz to 1 kHz".</p>
+<div class="scroll"><table>
+<thead><tr><th>Region</th><th>Too much sounds</th><th>Too little sounds</th><th>In a car, often caused by</th></tr></thead>
+<tbody>
+<tr><td>20–60 Hz</td><td>rumbling, droning, pressure</td><td>lacking weight, no "floor"</td><td>cabin gain, subwoofer level</td></tr>
+<tr><td>60–200 Hz</td><td>boomy, heavy, one-note bass</td><td>thin, weak kick drum</td><td>cabin modes, door woofers (Lecture 7)</td></tr>
+<tr><td>200–500 Hz</td><td>muddy, thick, cloudy</td><td>cold, hollow</td><td>door and seat interaction, leaky doors</td></tr>
+<tr><td>500 Hz–1.5 kHz</td><td>boxy, honky, nasal, "cardboard"</td><td>scooped, distant voices</td><td>dashboard reflections, panel resonances</td></tr>
+<tr><td>1.5–5 kHz</td><td>harsh, forward, fatiguing</td><td>dull, recessed, lacking presence</td><td>tweeter level and aiming, crossover overlap</td></tr>
+<tr><td>5–10 kHz</td><td>sibilant, edgy, gritty</td><td>muffled, lacking detail</td><td>tweeter on-axis peaks, grilles</td></tr>
+<tr><td>10–20 kHz</td><td>hissy, glassy</td><td>closed-in, lacking "air"</td><td>tweeter aiming (Lecture 23), age of the listener</td></tr>
+</tbody></table></div>
+<p>Spatial words matter as much: <em>image</em> (where a source seems to be), <em>centre</em> (whether a mono voice sits in front of you), <em>stage width and height</em>, <em>depth</em>, <em>envelopment</em> (being surrounded by sound), and <em>localizable bass</em> (bass you can point to, usually from a door woofer crossed too high).</p>
+
+<h2 id="game2">Ear training: name the boosted octave</h2>
+<p>The lab at the top of the page is the classic exercise used in technical ear-training courses [Olive1994], [Corey2016]. It boosts one octave band of pink noise and asks which one. Play the flat noise, then the boosted noise, as often as you like, then choose. The bands are octaves from 63 Hz to 8 kHz.</p>
+<p>How to practise: start at a 12 dB boost and work until you score 8 out of 10, then lower the boost. Practise in short sessions (10–15 minutes), at a moderate level. Most people confuse neighbouring octaves at first, most often in the bass, where headphones and small speakers are least accurate, and around 2–4 kHz, where the ear is most sensitive. Within a few sessions the confusions shrink to the neighbouring band; reaching 3 dB reliably takes weeks. The same skill, applied to music, lets you hear "a boost around 250 Hz" in a car within seconds.</p>
+
+<h2 id="jnd">Find your own level threshold</h2>
+<p>How small a level difference can <em>you</em> hear? The lab below measures it with an <strong>adaptive staircase</strong>. Each trial plays two bursts of noise; one is louder. You say which. After two correct answers in a row the difference shrinks, after each mistake it grows. This "two-down, one-up" rule settles at the difference you get right 70.7% of the time [Levitt1971]. The threshold is estimated from the average of the last reversals (the points where the direction changed). The overall level of each pair changes at random by a few decibels, so you must compare the two bursts, not remember one.</p>
+<div class="lab" id="jndLab">
+  <h4>Lab: level-difference staircase</h4>
+  <div class="controls">
+    <div class="row">
+      <button type="button" id="jStart">Start / next trial</button>
+      <button type="button" id="j1">First was louder</button>
+      <button type="button" id="j2">Second was louder</button>
+      <button type="button" id="jReset">Reset</button>
+    </div>
+  </div>
+  <svg id="jSvg" role="img" aria-label="Staircase plot: level difference on each trial, with correct and wrong answers marked"></svg>
+  <div class="readout" id="jRead"></div>
+  <p>Pink-noise bursts of 0.5 s, 0.4 s apart. The difference starts at 4 dB and moves in 1 dB steps, then 0.25 dB after the first two reversals. Twelve reversals finish the run.</p>
+</div>
+<p>Typical results with broadband noise and headphones are 0.3–1 dB. That number is the scale against which tuning decisions should be judged: an EQ change smaller than your threshold is not worth debating by ear, and two tunes compared at levels that differ by more than it are not being compared fairly.</p>
+
+<h2 id="image">Hear time alignment move the image</h2>
+<p>Lecture 11 showed that when the same sound reaches the two ears, or comes from two speakers, with a small time difference, the image moves towards the earlier one. Below about 1 ms the shift is gradual (summing localization); beyond that the earlier sound dominates the direction (the precedence effect). The lab plays the same noise to left and right and delays one side.</p>
+<div class="lab" id="img">
+  <h4>Lab: delay one side</h4>
+  <div class="controls">
+    <div class="row">
+      <button type="button" id="iPlay">Play</button>
+      <button type="button" id="iStop">Stop</button>
+    </div>
+    <label>Delay of the right channel <output for="iDel" data-unit=" ms">0 ms</output><input id="iDel" type="range" min="-2" max="2" step="0.05" value="0" data-unit=" ms" aria-label="Delay of the right channel in milliseconds; negative delays the left"></label>
+    <label>Level of the right channel <output for="iLev" data-unit=" dB">0 dB</output><input id="iLev" type="range" min="-6" max="6" step="0.5" value="0" data-unit=" dB" aria-label="Level of the right channel in decibels"></label>
+  </div>
+  <div class="readout" id="iRead"></div>
+  <p>Negative delays hold back the left channel. With headphones the sound moves inside your head (lateralization); with two speakers in front of you it moves between them, as in a car.</p>
+</div>
+<p>Two things are worth noticing. First, a fraction of a millisecond moves the image audibly, which is why a car's arrival differences of 1–4 ms (Lecture 14) pull the image to the near side. Second, a level change can partly offset a time difference: try delaying the right channel 0.5 ms and raising it about 3 dB. This <em>time–intensity trading</em> works only roughly and only for some signals, which is why a car is aligned with delay rather than with level.</p>
+
+<h2 id="tracks">Choosing reference tracks</h2>
+<p>A reference track is one you know so well that you can hear what a system adds. Choose a small set, each for a purpose, in good recordings (lossless files, not heavily compressed streams):</p>
+<ul>
+<li><strong>A solo male voice and a solo female voice</strong>, close-miked, recorded in mono or panned centre: tonal balance of the midrange, centre image, nasal or chesty colourations.</li>
+<li><strong>Acoustic instruments</strong>: piano for evenness across the range (each note should be equally loud), acoustic guitar for the upper midrange and attack.</li>
+<li><strong>A steady bass line and a kick drum</strong>: bass evenness from note to note (modes make some notes boom), bass localization and integration with the subwoofer.</li>
+<li><strong>A wide, well-imaged mix</strong>: stage width, height, the placement of instruments.</li>
+<li><strong>Something dense and loud</strong>: harshness, compression, distortion and rattles at high level.</li>
+<li><strong>Test signals</strong>: pink noise (tonal balance, compare channels), a slow sine sweep (rattles, Lecture 23), mono pink noise on both channels (the centre image).</li>
+</ul>
+<p>Listen to the same tracks on systems you trust (good headphones, a calibrated studio) so that you know what they should sound like.</p>
+
+<h2 id="protocol">A listening session in a car</h2>
+<ol>
+<li><strong>Prepare.</strong> Engine and fans off or at a fixed setting, windows closed, the seat in a normal driving position. Use the same playback chain and source files every time.</li>
+<li><strong>Set the level.</strong> A moderate, realistic level (around 75–80 dB(A) average) and the same level for every comparison; loudness matching is not optional (Lecture 19). Take breaks: ears adapt within minutes, and long loud sessions tire them (Lecture 10).</li>
+<li><strong>Listen in a fixed order</strong>, one question at a time, and write down what you hear in the vocabulary above:
+  <ul>
+  <li>Tonal balance with pink noise and voice: any band too strong or too weak?</li>
+  <li>Bass: even from note to note, no boom, and coming from the front, not from a door or the trunk?</li>
+  <li>Centre: does a mono voice sit in front of you, at the dashboard, not to the side?</li>
+  <li>Stage: width, height and stability as you move your head a little.</li>
+  <li>Clarity and dynamics; noise, hiss, rattles.</li>
+  </ul></li>
+<li><strong>Change one thing at a time</strong> and compare it with the previous setting, quickly (short-term auditory memory fades within seconds), level-matched and, where possible, blind.</li>
+<li><strong>Check every seat</strong> the tune is meant for, and record the setting and the result.</li>
+</ol>
+
+<h2 id="bias">Biases, and how to defeat them</h2>
+<p>Listening judgements are easily swayed by things other than the sound [TooleOlive1994]:</p>
+<ul>
+<li><strong>Loudness:</strong> louder usually sounds better. Match levels (Lecture 19).</li>
+<li><strong>Expectation:</strong> knowing which setting is "new" or "expensive" changes what people hear. Compare blind, with someone else switching or with the project's blind test (Lecture 19).</li>
+<li><strong>Order and adaptation:</strong> the second of two sounds is judged differently from the first, and ears adapt to a colouration within minutes. Randomize the order and go back to a reference often.</li>
+<li><strong>Fatigue and level:</strong> judgements drift over a long session and change with level (equal-loudness, Lecture 10). Keep sessions short and the level fixed.</li>
+<li><strong>Too few trials:</strong> a preference in three comparisons proves nothing. Lecture 19's statistics say how many trials are needed.</li>
+</ul>
+
+<h2 id="trained">Trained and untrained listeners</h2>
+<p>Studies of loudspeaker preference found that trained listeners and untrained ones tend to prefer the same loudspeakers, but trained listeners give more consistent and more discriminating ratings, so far fewer of them are needed for a reliable result [Olive2003]. Training does not create a different taste; it removes noise from the judgement. That is the case for ear training: it makes one listener's opinion worth more, not different.</p>
+<p>In industry, tunes are typically finished by small teams of experienced listeners who listen at several seats, compare against references and agree on the result, after the objective tuning has been done with measurements. The project follows the same division: the automatic calibration does the objective part, and the manual layer and blind tests support the listening part.</p>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li><code>listening.py</code>: level-matched blind preference and ABX tests in the app (Lecture 19).</li>
+<li><code>loudness.py</code>: K-weighted matching of tunes before comparison.</li>
+<li><code>manual.py</code>: the manual tuning layer, where changes made by ear sit on top of the automatic tune (Lecture 25).</li>
+<li>The app's headphone mode (Lecture 18) lets you hear the simulated car, so the exercises in this lecture can be practised on the project's own tunes.</li>
+</ul>
+</div>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>A listener describes the car as "boxy, as if voices come through a cardboard tube". Which region would you examine first, and with which test signal?
+<details><summary>Answer</summary>Roughly 500 Hz to 1.5 kHz. Examine it with pink noise and a solo voice; measure for a peak there (a dashboard reflection or a panel resonance) before reaching for EQ.</details></li>
+<li>Two tunes are compared; tune B is preferred in 7 of 10 trials, but B was 1 dB louder. What can you conclude?
+<details><summary>Answer</summary>Nothing about the tunes: a 1 dB level difference alone biases preference, and 7 of 10 is not significant anyway (\(P(K \ge 7) = 0.17\)). Match the levels and run more trials.</details></li>
+<li>A staircase run's last six reversals are at 0.75, 0.25, 0.75, 0.5, 1.0 and 0.5 dB. Estimate the threshold and say what it means.
+<details><summary>Answer</summary>Mean 0.625 dB: the level difference this listener detects about 71% of the time with this signal.</details></li>
+<li>Why is pink noise better than music for finding a resonance, and music better for judging a finished tune?
+<details><summary>Answer</summary>Pink noise excites every frequency continuously, so a resonance is always audible and easy to compare. Music is what the system is for: its sparse, changing spectrum and its timing show whether the tune works in practice and whether a remaining flaw matters.</details></li>
+<li>At the driver's seat the bass seems to come from the left door. Name two possible causes and the check for each.
+<details><summary>Answer</summary>The door woofer is crossed too high or plays too loud relative to the subwoofer (check the crossover and the levels, Lectures 6 and 14); or the door produces distortion or rattles that give it away (play a low sine sweep and listen at the door, Lecture 23). The subwoofer arriving late can also pull the bass towards the doors (check the alignment, Lecture 14).</details></li>
+<li>(Harder.) Why does a two-down, one-up staircase converge to 70.7% correct?
+<details><summary>Answer</summary>At the convergence point the difference is equally likely to go up or down. It goes down after two correct answers, with probability \(p^2\), so equilibrium needs \(p^2 = 1/2\): \(p = 0.707\).</details></li>
+</ol>
+
+<h2 id="sum">Summary</h2>
+<ul>
+<li>Measurement makes a tune repeatable; listening judges the target, the image and the faults that curves hide.</li>
+<li>Broad changes of about 1 dB are audible; peaks more than dips; pink noise reveals, music judges.</li>
+<li>A shared vocabulary links words to frequency regions; ear training makes the link quick and accurate.</li>
+<li>An adaptive staircase measures your own level threshold, the scale for judging tuning changes by ear.</li>
+<li>Time differences of a fraction of a millisecond move the image; level can only partly trade against time.</li>
+<li>Listen with known reference tracks, at a fixed level, one question and one change at a time, level-matched and blind where possible.</li>
+<li>Training makes listeners more consistent, not different in taste.</li>
+</ul>
+
+<h2 id="read">Reading</h2>
+<ul>
+<li><span id="Corey2016"></span>J. Corey, <em>Audio Production and Critical Listening: Technical Ear Training</em>, 2nd ed., Routledge, 2016: a complete ear-training course with exercises.</li>
+<li><span id="Olive1994"></span>S. E. Olive, "A Method for Training Listeners and Selecting Program Material for Listening Tests," Audio Engineering Society 97th Convention, San Francisco, 1994.</li>
+<li><span id="Olive2003"></span>S. E. Olive, "Differences in Performance and Preference of Trained versus Untrained Listeners in Loudspeaker Tests: A Case Study," <em>J. Audio Eng. Soc.</em> 51(9), 806–825, 2003.</li>
+<li><span id="TooleOlive1988"></span>F. E. Toole, S. E. Olive, "The Modification of Timbre by Resonances: Perception and Measurement," <em>J. Audio Eng. Soc.</em> 36(3), 122–142, 1988.</li>
+<li><span id="TooleOlive1994"></span>F. E. Toole, S. E. Olive, "Hearing is Believing vs. Believing is Hearing: Blind vs. Sighted Listening Tests, and Other Interesting Things," Audio Engineering Society 97th Convention, San Francisco, 1994.</li>
+<li><span id="Bucklein1962"></span>R. Bücklein, "The Audibility of Frequency Response Irregularities," 1962; English translation in <em>J. Audio Eng. Soc.</em> 29(3), 126–131, 1981.</li>
+<li><span id="Levitt1971"></span>H. Levitt, "Transformed Up-Down Methods in Psychoacoustics," <em>J. Acoust. Soc. Am.</em> 49(2B), 467–477, 1971.</li>
+<li>F. E. Toole, <em>Sound Reproduction: The Acoustics and Psychoacoustics of Loudspeakers and Rooms</em>, 3rd ed., Routledge, 2018: chapters on listening tests and listener training.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  let ctx = null;
+  const ac = () => { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); return ctx; };
+  // pink noise (Kellet's filter), seconds long, normalized to rms 0.1
+  function pinkBuffer(sec, channels = 1, seed = 7) {
+    const a = ac(), n = Math.round(sec * a.sampleRate), buf = a.createBuffer(channels, n, a.sampleRate), r = C.rng(seed);
+    const x = new Float32Array(n);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, s = 0;
+    for (let i = 0; i < n; i++) {
+      const w = r() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+      b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+      x[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362; b6 = w * 0.115926; s += x[i] * x[i];
+    }
+    const k = 0.1 / Math.sqrt(s / n), fade = Math.round(0.01 * a.sampleRate);
+    for (let i = 0; i < n; i++) x[i] *= k * Math.min(1, i / fade, (n - 1 - i) / fade);
+    for (let c = 0; c < channels; c++) buf.copyToChannel(x, c);
+    return buf;
+  }
+  let playing = null;
+  const stopAll = () => { if (playing) { try { playing.stop(); } catch (e) { /* stopped */ } playing = null; } };
+
+  // band game
+  const bands = [63, 125, 250, 500, 1000, 2000, 4000, 8000];
+  const hz = f => f >= 1000 ? `${f / 1000} kHz` : `${f} Hz`;
+  let target = null, answered = false, score = 0, rounds = 0, loopBuf = null;
+  const gRead = document.getElementById("gRead"), gB = document.getElementById("gBands");
+  bands.forEach(f => { const b = document.createElement("button"); b.type = "button"; b.textContent = C.fmtHz(f); b.dataset.f = f; gB.appendChild(b); });
+  const newRound = () => { target = bands[Math.floor(Math.random() * bands.length)]; answered = false; for (const b of gB.children) b.removeAttribute("aria-pressed"); show("New round: listen, then choose."); };
+  const show = msg => { gRead.innerHTML = `<span><b>${score} / ${rounds}</b>correct</span><span><b>${msg}</b></span>`; };
+  function playGame(boost) {
+    stopAll(); if (target === null) newRound();
+    const a = ac(); loopBuf = loopBuf || pinkBuffer(4, 1, 11);
+    const src = a.createBufferSource(); src.buffer = loopBuf; src.loop = true;
+    const pk = a.createBiquadFilter(); pk.type = "peaking"; pk.frequency.value = target; pk.Q.value = 1.4; pk.gain.value = boost ? C.val("gGain") : 0;
+    const g = a.createGain(); g.gain.value = 0.5 * 10 ** (-(boost ? C.val("gGain") : 0) / 40);
+    src.connect(pk).connect(g).connect(a.destination); src.start(); playing = src;
+  }
+  document.getElementById("gFlat").onclick = () => playGame(false);
+  document.getElementById("gEq").onclick = () => playGame(true);
+  document.getElementById("gStop").onclick = stopAll;
+  document.getElementById("gNew").onclick = () => { stopAll(); newRound(); };
+  gB.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (target === null) { show("Press Play first."); return; }
+    if (answered) { show("Press New round."); return; }
+    answered = true; rounds++; const f = +b.dataset.f;
+    if (f === target) { score++; b.setAttribute("aria-pressed", "true"); show(`Right: ${hz(target)}.`); }
+    else { const off = Math.round(Math.log2(f / target)); show(`It was ${hz(target)}; you were ${Math.abs(off)} octave${Math.abs(off) > 1 ? "s" : ""} ${off > 0 ? "high" : "low"}.`); }
+  };
+  show("Press Play flat, then Play boosted.");
+
+  // staircase
+  const jSvg = document.getElementById("jSvg"), jRead = document.getElementById("jRead");
+  let st;
+  const reset = () => { st = { d: 4, step: 1, run: 0, dir: 0, rev: [], hist: [], pending: null, done: false }; drawJ(); };
+  function drawJ() {
+    const h = st.hist, n = Math.max(10, h.length + 1);
+    const r = C.plot(jSvg, [{ x: h.map((_, i) => i + 1), y: h.map(t => t.d), color: C.col.dim, width: 1.5 }], { xmin: 0, xmax: n, ymin: 0, ymax: 5, xlabel: "trial", ylabel: "difference (dB)", h: 220, top: 28, legend: false });
+    h.forEach((t, i) => C.el("circle", { cx: r.xs(i + 1), cy: r.ys(t.d), r: 4.5, fill: t.ok ? C.col.teal : C.col.red }, r.g));
+    const last = st.rev.slice(-6), thr = last.length ? last.reduce((a, b) => a + b, 0) / last.length : null;
+    jRead.innerHTML = `<span><b>${C.fmt(st.d, 2)} dB</b>current difference</span><span><b>${st.rev.length} / 12</b>reversals</span><span><b>${thr === null ? "–" : C.fmt(thr, 2) + " dB"}</b>${st.done ? "your threshold" : "estimate so far"}</span>`;
+  }
+  function trial() {
+    if (st.done) return;
+    stopAll(); const a = ac(), buf = pinkBuffer(0.5, 1, 1 + st.hist.length);
+    const louder = Math.random() < 0.5 ? 1 : 2, base = 0.35 * 10 ** ((Math.random() * 6 - 3) / 20);
+    st.pending = louder; const t0 = a.currentTime + 0.1;
+    [1, 2].forEach(k => {
+      const src = a.createBufferSource(), g = a.createGain(); src.buffer = buf;
+      g.gain.value = base * (k === louder ? 10 ** (st.d / 20) : 1);
+      src.connect(g).connect(a.destination); src.start(t0 + (k - 1) * 0.9);
+    });
+  }
+  function answer(k) {
+    if (st.pending === null || st.done) return;
+    const ok = k === st.pending; st.pending = null; st.hist.push({ d: st.d, ok });
+    let move = 0;
+    if (ok) { st.run++; if (st.run === 2) { move = -1; st.run = 0; } } else { move = 1; st.run = 0; }
+    if (move) {
+      if (st.dir && move !== st.dir) { st.rev.push(st.d); if (st.rev.length === 2) st.step = 0.25; }
+      st.dir = move; st.d = Math.max(0.25, Math.min(6, st.d + move * st.step));
+    }
+    if (st.rev.length >= 12) st.done = true;
+    drawJ();
+  }
+  document.getElementById("jStart").onclick = trial;
+  document.getElementById("j1").onclick = () => answer(1);
+  document.getElementById("j2").onclick = () => answer(2);
+  document.getElementById("jReset").onclick = reset;
+  new ResizeObserver(() => drawJ()).observe(document.getElementById("jndLab"));
+  reset();
+
+  // delay and image
+  let iNodes = null;
+  const iRead = document.getElementById("iRead");
+  const upd = () => {
+    const d = C.val("iDel"), l = C.val("iLev");
+    document.querySelector('output[for="iDel"]').textContent = `${d > 0 ? "+" : ""}${C.fmt(d, 2)} ms`;
+    document.querySelector('output[for="iLev"]').textContent = `${l > 0 ? "+" : ""}${l} dB`;
+    if (iNodes) {
+      const t = iNodes.a.currentTime;
+      iNodes.dl.delayTime.setTargetAtTime(Math.max(0, -d) / 1000, t, 0.02);
+      iNodes.dr.delayTime.setTargetAtTime(Math.max(0, d) / 1000, t, 0.02);
+      iNodes.gr.gain.setTargetAtTime(0.4 * 10 ** (l / 20), t, 0.02);
+    }
+    iRead.innerHTML = `<span><b>${Math.abs(d) < 0.03 ? "both together" : (d > 0 ? "left" : "right") + " first by " + C.fmt(Math.abs(d), 2) + " ms"}</b>arrival</span><span><b>${C.fmt(Math.abs(d) * 0.343 * 100, 1)} cm</b>equivalent path difference</span>`;
+  };
+  document.getElementById("iPlay").onclick = () => {
+    stopAll(); const a = ac(), buf = pinkBuffer(4, 1, 5);
+    const src = a.createBufferSource(); src.buffer = buf; src.loop = true;
+    const dl = a.createDelay(0.01), dr = a.createDelay(0.01), gl = a.createGain(), gr = a.createGain(), m = a.createChannelMerger(2);
+    gl.gain.value = 0.4; src.connect(dl).connect(gl).connect(m, 0, 0); src.connect(dr).connect(gr).connect(m, 0, 1);
+    m.connect(a.destination); iNodes = { a, dl, dr, gr }; upd(); src.start(); playing = src;
+  };
+  document.getElementById("iStop").onclick = () => { stopAll(); iNodes = null; };
+  for (const id of ["iDel", "iLev"]) document.getElementById(id).addEventListener("input", upd);
+  upd();
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="23-installation.html"><small>Previous · Lecture 23</small>Installing speakers in a car</a><a href="25-tuning.html"><small>Next · Lecture 25</small>Tuning a car by hand</a></div></footer>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+</body>
+</html>

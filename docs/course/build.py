@@ -51,12 +51,23 @@ PARTS = [
         ("lms", "Active noise control I: adaptive filters", "The Wiener filter, LMS, filtered-x LMS, step size and the 90° rule."),
         ("anc", "Active noise control II: road noise", "Reference sensors, coherence, causality, multichannel control, the zone of quiet."),
     ]),
+    ("Part VII · In the car, by hand", [
+        ("installation", "Installing speakers in a car", "Doors as enclosures, panels and rattles, aiming tweeters, amplifier gains, wiring and noise."),
+        ("listening", "Critical listening", "Just-noticeable differences, a vocabulary for sound, ear training, reference tracks, avoiding bias."),
+        ("tuning", "Tuning a car by hand", "Microphones and sweeps, crossovers, polarity, time alignment, subwoofer phase, levels, EQ, a sandbox."),
+    ]),
     ("Capstone", [
         ("capstone", "The whole system, end to end", "From plugging in a module to music at the ears, and where to go next."),
     ]),
 ]
 LECTURES = [(slug, title, blurb) for _, items in PARTS for slug, title, blurb in items]
 N = len(LECTURES)
+# Pages outside the numbered sequence: (file stem, title shown in the header).
+EXTRAS = [
+    ("00-toolkit", "Lecture 0 · The maths toolkit"),
+    ("glossary", "Glossary and notation"),
+    ("errata", "Errata"),
+]
 
 HEAD = """<!DOCTYPE html>
 <html lang="en">
@@ -65,18 +76,17 @@ HEAD = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title>
 <meta name="claude:search" content="{search}">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="course.css">
 <script src="course.js"></script>
 </head>
 <body>
 <header class="top"><a href="index.html">{course}</a><span>{where}</span></header>
 """
-TAIL = """<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+TAIL = """<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
 </body>
 </html>
 """
@@ -111,6 +121,26 @@ def build_lecture(i: int) -> None:
     (HERE / page_name(i)).write_text(out, encoding="utf-8")
 
 
+def build_extra(stem: str, where: str) -> bool:
+    src = HERE / "src" / f"{stem}.html"
+    if not src.exists():
+        return False
+    text = src.read_text(encoding="utf-8")
+    m = re.match(r"<!--(.*?)-->\s*", text, re.S)
+    meta = json.loads(m.group(1)) if m else {}
+    body = text[m.end():] if m else text
+    toc = "".join(f'<a href="#{a}">{html.escape(b)}</a>' for a, b in meta.get("toc", []))
+    body = body.replace("<!--TOC-->", f'<nav class="toc" aria-label="Sections">{toc}</nav>')
+    title = meta.get("title", where)
+    foot = ('<footer class="band"><div class="wrap pn"><a href="index.html"><small>Back to</small>Course overview</a>'
+            f'<a href="{page_name(0)}"><small>Start · Lecture 1</small>{html.escape(LECTURES[0][1])}</a></div></footer>\n')
+    out = (HEAD.format(title=html.escape(title), search=html.escape(meta.get("search", ""), quote=True), course=COURSE,
+                       where=html.escape(where))
+           + body.rstrip() + "\n" + foot + TAIL)
+    (HERE / f"{stem}.html").write_text(out, encoding="utf-8")
+    return True
+
+
 def build_index() -> None:
     src = HERE / "src" / "index.html"
     text = src.read_text(encoding="utf-8")
@@ -135,5 +165,7 @@ def build_index() -> None:
 if __name__ == "__main__":
     for i in range(N):
         build_lecture(i)
+    extras = sum(build_extra(stem, where) for stem, where in EXTRAS)
     build_index()
+    print(f"{extras} extra pages; ", end="")
     print(f"built {sum((HERE / page_name(i)).exists() for i in range(N))} of {N} lectures + index")

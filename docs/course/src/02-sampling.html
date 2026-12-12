@@ -9,7 +9,7 @@
         <li>How a tone that is sampled too slowly turns into a different tone</li>
         <li>What the FFT tells you, and how to read it without being fooled</li>
       </ul>
-      <p class="dim">Relies on: Lecture 1.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, logarithms, probability), Lecture 1.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Sampling a tone: when do the samples lie?</h4>
@@ -57,7 +57,7 @@
 \[ \mathrm{SNR} = 10\log_{10}\frac{1/2}{\Delta^2/12} = 10\log_{10}\left(\tfrac{3}{2}\, 2^{2B}\right) \approx 6.02\,B + 1.76\ \text{dB} \]
 <p>Each bit adds 6 dB. 16 bits give 98 dB, 24 bits 146 dB, more than any analog circuit achieves. Inside a DSP the bits matter more than in a file, because every multiplication rounds again and filters can amplify the rounding noise (Lecture 15: the project's C++ core runs float32 and fixed-point formats with 23 and 24 fractional bits, and uses error feedback to keep rounding noise inaudible).</p>
 <h3>Dither</h3>
-<p>For quiet or simple signals the error is not random: it repeats with the signal and becomes distortion (harmonics). Adding a tiny random noise, about one step in size, <em>before</em> rounding (<strong>dither</strong>) breaks that link: the error becomes a steady hiss instead of distortion. Our ears forgive hiss far more than distortion. Try it in the lab with 4 bits.</p>
+<p>For quiet or simple signals the error is not random: it repeats with the signal and becomes distortion (harmonics). Adding a tiny random noise, about one step in size, <em>before</em> rounding (<strong>dither</strong>) breaks that link: the error becomes a steady hiss instead of distortion. Our ears forgive hiss far more than distortion. The price is a slightly higher noise floor: the usual triangular dither, spread over ±1 step, adds twice the power of the rounding error itself, so the noise power triples and the SNR falls by about 4.8 dB. Try it in the lab with 4 bits: with dither on, the measured SNR falls below the formula by about that much.</p>
 <div class="lab" id="q">
   <h4>Lab: quantizing a sine</h4>
   <svg id="qSvg" role="img" aria-label="A sine wave and its quantized version, with the error"></svg>
@@ -83,7 +83,7 @@
     <label>Waveform <select id="fw"><option value="square">Square</option><option value="saw">Sawtooth</option><option value="tri">Triangle</option></select></label>
     <label>Harmonics used <output for="fn"></output><input id="fn" type="range" min="1" max="60" value="5"></label>
   </div>
-  <p>The ringing at the jumps of the square wave never goes away: with more harmonics it gets narrower, but its peak stays about 9% above the edge (the Gibbs phenomenon). Cutting off frequencies sharply always causes ringing in time. The triangle's harmonics fall as \(1/k^2\) and it converges much faster: smooth signals need few harmonics.</p>
+  <p>The ringing at the jumps of the square wave never goes away: with more harmonics it gets narrower, but its peak still overshoots by about 9% of the jump, to about 1.18 for this ±1 square wave (the Gibbs phenomenon). Cutting off frequencies sharply always causes ringing in time. The triangle's harmonics fall as \(1/k^2\) and it converges much faster: smooth signals need few harmonics.</p>
 </div>
 <p>The coefficients come from projecting the signal onto each sine (multiply and average):</p>
 \[ a_k = \frac{2}{T}\int_0^T x(t)\cos(2\pi k f_0 t)\,dt, \qquad b_k = \frac{2}{T}\int_0^T x(t)\sin(2\pi k f_0 t)\,dt \]
@@ -99,7 +99,7 @@
 \[ x[n] = \frac{1}{N}\sum_{k=0}^{N-1} X[k]\, e^{j 2\pi k n / N} \]
 <p>\(X[k]\) measures how much of the frequency \(f_k = k\,f_s/N\) is in the block. Facts to know:</p>
 <ul>
-<li><strong>Bin spacing</strong> \(\Delta f = f_s / N\). One second of samples gives 1 Hz resolution, whatever the sample rate. The ANC model uses 1024 bins at 2 kHz, 1.95 Hz apart (<code>N_GRID</code> in <code>anc.py</code>), and chooses the cabin model's 24 576-point grid at 48 kHz so its bins fall on the same frequencies.</li>
+<li><strong>Bin spacing</strong> \(\Delta f = f_s / N\). One second of samples gives 1 Hz resolution, whatever the sample rate. The ANC model uses a 1024-point FFT grid at 2 kHz, so its bins are 1.95 Hz apart (<code>N_GRID</code> in <code>anc.py</code>), and chooses the cabin model's 24 576-point grid at 48 kHz so its bins fall on the same frequencies.</li>
 <li>For a real signal, \(X[N-k] = X[k]^*\) (complex conjugate): the upper half mirrors the lower half. Only bins 0 to \(N/2\) carry information; bin \(N/2\) is the Nyquist frequency. NumPy's <code>rfft</code> returns just these.</li>
 <li><strong>Parseval's theorem</strong>: energy is the same in both domains, \(\sum |x[n]|^2 = \frac{1}{N}\sum |X[k]|^2\).</li>
 <li>The DFT treats the block as one period of a periodic signal. The end joins back to the start. This is the source of leakage (next section) and of "circular" effects when filtering by multiplying spectra.</li>
@@ -107,7 +107,7 @@
 <p>Computed directly, the DFT costs \(N^2\) multiplications. The <strong>fast Fourier transform</strong> (FFT, Cooley and Tukey, 1965) splits the sum into even and odd samples again and again and needs only about \(N\log_2 N\). For \(N = 65\,536\) that is 1 million operations instead of 4 billion. The FFT is why the whole project can work in the frequency domain: cabin responses, convolution with long impulse responses, measurements and the upmixer all rely on it. <code>course.js</code> contains a 30-line FFT if you want to read one.</p>
 
 <h2 id="leak">Leakage and windows</h2>
-<p>If a tone completes a whole number of cycles in the block, it falls exactly on one bin and the spectrum shows one clean line. Usually it does not. Then the block's end does not join smoothly to its start, the jump contains every frequency, and the tone's energy <strong>leaks</strong> into all bins.</p>
+<p>If a tone completes a whole number of cycles in the block, it falls exactly on one bin and the spectrum shows one clean line. Usually it does not. Then the block's end does not join smoothly to its start, the jump contains every frequency, and the tone's energy <strong>leaks</strong> into all bins. The tone also reads low at the nearest bin, because it falls between two bins: half a bin off, this <strong>scalloping loss</strong> is about 4 dB with no window, 1.4 dB with Hann and 0.8 dB with Blackman–Harris.</p>
 <p>The remedy is a <strong>window</strong>: multiply the block by a smooth bell shape that goes to zero at both ends before the FFT, so the ends always join. The most common is the Hann window, \(w[n] = \tfrac{1}{2}\big(1 - \cos\frac{2\pi n}{N}\big)\). The price is a wider main peak: the window trades resolution (separating two close tones) for leakage (seeing a quiet tone next to a loud one).</p>
 <div class="lab" id="lk">
   <h4>Lab: one tone, 256 samples</h4>
@@ -125,7 +125,7 @@
 <p>Music and road noise are not steady tones; they are random. Their spectrum fluctuates from block to block, so we average. The <strong>power spectral density</strong> (PSD) is the average power per hertz, estimated by averaging the squared magnitudes of many windowed FFT blocks (Welch's method). Two consequences:</p>
 <ul>
 <li>A single FFT of noise is very ragged (each bin's power fluctuates by its own size). Averaging \(K\) blocks reduces the fluctuation by \(\sqrt{K}\).</li>
-<li>Power per <em>bin</em> depends on the bin width. Wider bands hold more power. That is why noise is often reported in third-octave bands, and why white noise looks flat per bin but rises 3 dB per octave per band, and pink noise the other way round.</li>
+<li>Power per <em>bin</em> depends on the bin width. Wider bands hold more power. That is why noise is often reported in third-octave bands, and why white noise looks flat per bin but rises 3 dB per octave in fractional-octave bands, while pink noise is flat in such bands and falls 3 dB per octave per bin.</li>
 </ul>
 <p>The road-noise model (<code>roadnoise.py</code>) builds its signal the other way round: it specifies a level per third-octave band, spreads it over the FFT bins of each band with random phases, and inverse-FFTs it into a seamless loop.</p>
 
@@ -154,7 +154,7 @@
 <h3>A window is a convolution</h3>
 <p>Windowing multiplies the signal by \(w[n]\), so the observed spectrum is the true spectrum <em>convolved</em> with the window's transform \(W(e^{j\omega})\). A tone, a single line, is replaced by a copy of \(W\) centred on it: its main lobe sets the resolution, its side lobes set the leakage. For the rectangular window \(W\) is the Dirichlet kernel \(\frac{\sin(N\omega/2)}{\sin(\omega/2)}\), with side lobes −13 dB and falling only 6 dB per octave; the Hann window's start at −31 dB and fall 18 dB per octave, because Hann and its first derivative are continuous at the ends. Smoothness in one domain is fast decay in the other: the same principle made the triangle wave's harmonics fall as \(1/k^2\).</p>
 <h3>Measuring noise in bins: equivalent noise bandwidth</h3>
-<p>A window also changes how much noise each bin collects. Its <strong>equivalent noise bandwidth</strong> is \(\mathrm{ENBW} = N\sum w^2 / (\sum w)^2\) bins: 1 for rectangular, 1.5 for Hann, 2.0 for Blackman–Harris. To convert a windowed power spectrum to a PSD, divide by \(f_s \sum w^2\); forgetting this makes noise floors wrong by up to 3 dB.</p>
+<p>A window also changes how much noise each bin collects. Its <strong>equivalent noise bandwidth</strong> is \(\mathrm{ENBW} = N\sum w^2 / (\sum w)^2\) bins: 1 for rectangular, 1.5 for Hann, 2.0 for Blackman–Harris. To convert a windowed power spectrum to a PSD, divide by \(f_s \sum w^2\). A common slip is to scale the spectrum so that tones read correctly (dividing by \((\sum w)^2\)) and then divide by the bin width \(f_s/N\): that forgets the ENBW, and noise floors read too high by \(10\log_{10}\mathrm{ENBW}\), 1.8 dB for Hann and 3 dB for Blackman–Harris.</p>
 
 <h2 id="ex">Exercises</h2>
 <ol class="ex">
@@ -163,13 +163,13 @@
 <li>How many bits do you need for 120 dB of SNR?
 <details><summary>Answer</summary>(120 − 1.76) / 6.02 = 19.6, so 20 bits.</details></li>
 <li>You FFT 4096 samples at 48 kHz. What is the bin spacing? Can you tell 50 Hz from 55 Hz?
-<details><summary>Answer</summary>48 000 / 4096 = 11.7 Hz. The two tones are less than one bin apart (and a Hann window widens the peak to about four bins), so no. You need a block of at least about 0.4 s (Hann: ~4 / 5 Hz = 0.8 s).</details></li>
+<details><summary>Answer</summary>48 000 / 4096 = 11.7 Hz. The two tones are less than one bin apart (and a Hann window widens the peak further), so no. Two equal tones show as two separate peaks only when they are further apart than about the width of one peak at its −6 dB points: about 1.2 bins without a window, 2 bins with Hann. So without a window the bins must be closer than 5/1.2 ≈ 4 Hz, a block of at least about 0.25 s (0.3 s to be safe for any phase of the tones); with Hann they must be closer than 5/2 = 2.5 Hz, a block of about 0.4 s.</details></li>
 <li>The ANC controller runs at 2 kHz. Why not use 48 kHz like the rest of the system?
 <details><summary>Answer</summary>Road noise worth cancelling is below about 450 Hz, so 2 kHz suffices (Nyquist 1 kHz). Adaptive filters with the same duration need 24 times fewer taps at 2 kHz, every update is 24 times cheaper, and adaptation is better conditioned when the band of interest fills more of the spectrum.</details></li>
 <li>Show that the samples of \(\cos(2\pi \cdot 1900\, n/2000)\) equal those of \(\cos(2\pi \cdot 100\, n / 2000)\).
 <details><summary>Answer</summary>2π·1900n/2000 = 2πn − 2π·100n/2000, and cos(2πn − θ) = cos θ for integer n.</details></li>
 <li><em>(Harder.)</em> Sampling a band-pass signal. A signal occupies 10.0–10.5 kHz only. What is the lowest sample rate that avoids aliasing, and why is it lower than 21 kHz?
-<details><summary>Answer</summary>Aliasing only requires that the shifted copies of the occupied band (and its mirror at negative frequencies) do not overlap. With bandwidth B = 0.5 kHz and upper edge 10.5 kHz = 21 B, band-pass sampling works for f_s = 2 f_H / n with integer n ≤ f_H / B = 21: the smallest is n = 21, f_s = 1.0 kHz (any f_s between 2 f_H/n and 2 f_L/(n−1) works; at the limit the copies just touch). The band lands, folded, in 0–500 Hz. The Nyquist rule "2 × highest frequency" is sufficient, not necessary: what matters is twice the <em>bandwidth</em>, if the band edges are placed well.</details></li>
+<details><summary>Answer</summary>Avoiding aliasing only requires that the shifted copies of the occupied band (and its mirror at negative frequencies) do not overlap. With bandwidth B = 0.5 kHz and upper edge 10.5 kHz = 21 B, band-pass sampling works for f_s = 2 f_H / n with integer n ≤ f_H / B = 21: the smallest is n = 21, f_s = 1.0 kHz (any f_s between 2 f_H/n and 2 f_L/(n−1) works; at the limit the copies just touch). The band lands, folded, in 0–500 Hz. The Nyquist rule "2 × highest frequency" is sufficient, not necessary: what matters is twice the <em>bandwidth</em>, if the band edges are placed well.</details></li>
 <li><em>(Harder.)</em> Prove Parseval's theorem for the DFT from its definition.
 <details><summary>Answer</summary>Σ_k |X[k]|² = Σ_k Σ_n Σ_m x[n] x*[m] e^{−j2πk(n−m)/N} = Σ_n Σ_m x[n] x*[m] Σ_k e^{−j2πk(n−m)/N}. The inner sum is N when n = m and 0 otherwise (a full circle of unit vectors), so the total is N Σ_n |x[n]|².</details></li>
 <li><em>(Harder.)</em> A Hann-windowed FFT of 8192 samples at 48 kHz shows a noise floor of −120 dB per bin for white noise. What is the noise density in dB per Hz, and the total in a 20 kHz band?

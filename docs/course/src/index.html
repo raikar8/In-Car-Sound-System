@@ -1,9 +1,9 @@
-<!--{"search": "A 23-lecture course on car audio, acoustics and digital signal processing, from what sound is to sound zones and active road-noise cancellation, built around an open plug-and-play in-car sound system. Each lecture has theory, equations, interactive labs and exercises with answers. Like a university course or textbook on audio DSP and room acoustics."}-->
+<!--{"search": "A 26-lecture course on car audio, acoustics and digital signal processing, from what sound is to sound zones, active road-noise cancellation and tuning a car by hand, built around an open plug-and-play in-car sound system. Each lecture has theory, equations, interactive labs and exercises with answers. Like a university course or textbook on audio DSP and room acoustics."}-->
 <section class="band">
   <div class="wrap hero">
     <div>
       <h1>Car audio from first principles</h1>
-      <p class="lede">A complete course on how a modern car sound system works, from the physics of a pressure wave to adaptive filters that cancel road noise. It follows one real project, a plug-and-play in-car sound system, from start to end.</p>
+      <p class="lede">A complete course on how a modern car sound system works, from the physics of a pressure wave to adaptive filters that cancel road noise, and on to installing, listening to and tuning a real car by hand. It follows one real project, a plug-and-play in-car sound system, from start to end.</p>
       <p>Every lecture explains the idea in plain words first, then the mathematics, then shows you where it lives in the code. Labs let you move sliders and watch the physics respond. Exercises come with worked answers.</p>
     </div>
     <figure style="margin:0">
@@ -37,8 +37,10 @@
 <div class="text" style="margin:0">
 <h2 style="margin-top:0">How to use this course</h2>
 <ul>
-<li><strong>Who it is for.</strong> Anyone new to acoustics and audio DSP. You need school algebra and trigonometry. Complex numbers, logarithms, sums and a little calculus are introduced when they are first needed, with the intuition first.</li>
-<li><strong>Order.</strong> Parts I to III build the foundations; Part IV is the system itself; Parts V and VI build on everything before. Each lecture says what it relies on.</li>
+<li><strong>Who it is for.</strong> Anyone new to acoustics and audio DSP. You need school algebra and trigonometry. Everything else (logarithms and decibels, complex numbers, a little calculus, vectors and matrices, eigenvalues, probability) is taught in <a href="00-toolkit.html">Lecture 0, the maths toolkit</a>, with the intuition first; start there if any of it is new.</li>
+<li><strong>Two tracks.</strong> The <strong>core track</strong>, for anyone who wants to understand and tune a car sound system, is Lectures 1, 4–11, 13, 14, 16, 23–25 and the capstone. The <strong>advanced track</strong> adds the full signal processing and research material: Lectures 2, 3, 12, 15, 17–22.</li>
+<li><strong>Order.</strong> Parts I to III build the foundations; Part IV is the system itself; Parts V and VI build on everything before; Part VII takes it into a real car, by hand. Each lecture says what it relies on.</li>
+<li><strong>Reference pages.</strong> The <a href="glossary.html">glossary and notation</a> defines every term and symbol; the <a href="errata.html">errata</a> list every correction made since publication.</li>
 <li><strong>Labs.</strong> Every lab runs in the page. Move a slider, then try to predict what will happen before you look. Some labs play sound: use headphones at a low volume.</li>
 <li><strong>The project.</strong> The code is in <code>core/src/ics_core/</code> of the In-Car-Sound-System repository. Each lecture ends with a code map, and many exercises ask you to run something. Install it with <code>cd core</code>, <code>uv sync --all-extras</code>, then try <code>uv run ics-core app ../examples/installs/sedan-full.yaml --open</code>.</li>
 <li><strong>Time.</strong> Plan for about two hours per lecture, including the labs and exercises.</li>

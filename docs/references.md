@@ -214,9 +214,10 @@ The material table is representative, not measured. The values follow the typica
 
 ## Target curves and bass optimization
 
-- **[Dennis2015]** Dennis (Nissan), in-vehicle listener preference study for bass, treble and fade, *AES 139th Convention*, 2015, paper 9393. https://www.aes.org/e-lib/browse.cfm?elib=17950 *(details unconfirmed: authorship and title seen only in search summaries; full text is paywalled)*
-  - Listeners preferred about +13 dB bass and −2 dB treble relative to flat. The default `TargetCurve` sits below this (+8 dB) and is meant to be set by listening tests.
+- **[Dennis2015]** P. Dennis (Nissan North America), "In-Vehicle Audio System Sound Quality Preference Study," *AES 139th Convention*, 2015, paper 9393. https://www.aes.org/e-lib/browse.cfm?elib=17950 *(confirmed from the AES abstract; full text is paywalled and was not read)*
+  - Listeners adjusted bass, treble, fade and balance to preference on three music programs; on average they set about +13 dB bass and −2 dB treble relative to flat, with significant differences between individuals. The abstract does not say whether the test was blind. The default `TargetCurve` sits below this (+8 dB) and is meant to be set by listening tests.
 - **[Olive2013]** S. E. Olive, T. Welti, E. McMullin, "Listener Preferences for In-Room Loudspeaker and Headphone Target Responses," *AES 135th Convention*, 2013, paper 8994. https://aes.org/publications/elibrary-page/?id=17042
+  - From the abstract: listeners adjusted bass and treble on a loudspeaker system equalized to a flat in-room target and on a headphone equalized to match it; on average they preferred about 2 dB more bass and treble from the loudspeakers than from the headphone, with significant variation due to taste and listener training. The abstract gives no absolute bass figure for the in-room target (the "+5 to +11 dB" range once quoted here is unconfirmed and has been removed).
 - **[Welti2006]** T. Welti, A. Devantier, "Low-Frequency Optimization Using Multiple Subwoofers," *J. Audio Eng. Soc.* 54(5):347–364, 2006.
   - Optimizing bass across several seats, not one; the basis of the multi-seat subwoofer delay and polarity search.
 - **[MSO]** A. C. (Andy C.), *Multi-Sub Optimizer* (software). https://www.andyc.diy-audio-engineering.org/mso/html/ *(URL unconfirmed; described in our research from user forums such as https://www.avforums.com/threads/multi-sub-optimizer-eq-for-multiple-subs.2221963/)*

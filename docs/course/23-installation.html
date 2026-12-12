@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Installing speakers in a car</title>
+<meta name="claude:search" content="Lecture on installing loudspeakers in a car: why installation decides the result, the door as an enclosure and the acoustic short circuit, sealing doors and closed-box alignment, panel resonances, rattles and sound deadening (mass law versus damping), baffles and grilles, where to put tweeters, midranges, woofers and subwoofers, tweeter aiming and on- and off-axis listening, amplifier power, impedance and gain setting, speaker wire, grounding, alternator whine and power wiring, and what calibration can and cannot fix. Labs for door sealing, tweeter aiming and amplifier gain.">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 23 of 26</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Installing speakers in a car</h1>
+      <p class="lede">The same loudspeaker can sound excellent in one car and poor in the next. Most of the difference is decided before any DSP runs: by the cavity behind the speaker, the panels around it, where it points, and the amplifier and wiring that drive it.</p>
+      <ul>
+        <li>Why an unsealed door loses its bass, and how sealing turns it into a closed box</li>
+        <li>Rattles and sound deadening: what extra mass does, and what damping does</li>
+        <li>Placing and aiming speakers, setting amplifier gains, and keeping noise out</li>
+      </ul>
+      <p class="dim">Relies on: Lectures 0, 1, 5, 7, 8 and 16.</p>
+    </div>
+    <div class="lab" id="doorLab">
+      <h4>Lab: a woofer in a door</h4>
+      <svg id="doorSvg" role="img" aria-label="Bass response of a woofer on an ideal baffle, in a leaky door and in a sealed door, against frequency"></svg>
+      <div class="controls">
+        <label>Sealed door volume <output for="dv" data-unit=" L">20 L</output><input id="dv" type="range" min="5" max="60" step="1" value="20" data-unit=" L" aria-label="Sealed door volume in litres"></label>
+        <label>Leaky door: rear wave that leaks <output for="dg" data-unit="%">60%</output><input id="dg" type="range" min="0" max="100" step="5" value="60" data-unit="%" aria-label="Fraction of the rear wave that leaks to the front"></label>
+        <label>Leak path length <output for="dd" data-unit=" m">0.3 m</output><input id="dd" type="range" min="0.1" max="1" step="0.05" value="0.3" data-unit=" m" aria-label="Extra path length of the leaking rear wave in metres"></label>
+      </div>
+      <div class="readout" id="doorRead"></div>
+      <p>A typical 165 mm woofer (free-air resonance 50 Hz, Qts 0.45, Vas 20 L). The leaky door adds the rear wave, inverted and delayed, to the front wave.</p>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#why">Why installation</a><a href="#door">The door</a><a href="#panels">Panels and rattles</a><a href="#mount">Mounting</a><a href="#place">Placement</a><a href="#aim">Aiming tweeters</a><a href="#amp">Amplifiers</a><a href="#wire">Wiring and noise</a><a href="#fix">What EQ cannot fix</a><a href="#project">In the project</a><a href="#ex">Exercises</a><a href="#sum">Summary</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="why">Why installation decides the result</h2>
+<p>Lecture 5 described a loudspeaker on its own: a driver in a box, measured in an anechoic room. In a car the driver is mounted in a door, a dashboard or a parcel shelf, and four things change at once:</p>
+<ul>
+<li><strong>The enclosure</strong> is whatever cavity happens to be behind the driver: a door full of holes, a dashboard, a trunk. Its size and leaks decide the bass.</li>
+<li><strong>The surroundings vibrate.</strong> Door skins, trim panels and the dashboard are thin and lightly damped. They resonate, radiate sound of their own and rattle.</li>
+<li><strong>The listening angle and distance</strong> are fixed by the car, not chosen by the designer, and differ for every seat.</li>
+<li><strong>The electrical chain</strong> (amplifier, wiring, grounds) can add noise, clipping and losses before the speaker gets its signal.</li>
+</ul>
+<p>Calibration (Lectures 13 and 14) can correct much of what is left, but not all of it: equalization works on linear, position-stable, minimum-phase errors. A rattle, a leak that cancels the bass, an amplifier that clips or a ground loop that hums are none of these. They have to be fixed with hands and tools. This lecture is about those fixes, and about the physics that explains why they work.</p>
+
+<h2 id="door">The door as an enclosure</h2>
+<p>A cone radiates from both faces. When it moves forward it compresses the air in front and rarefies the air behind: the rear wave is the front wave inverted. If the rear wave can travel around to the front, the two cancel. This is the <strong>acoustic short circuit</strong>, and it is why a bare driver held in the air has almost no bass.</p>
+<h3>The leaky door</h3>
+<p>A car door is a steel shell with an outer skin and an inner skin full of service holes, closed on the cabin side by a plastic trim panel. If the driver is screwed to the inner skin and the holes are left open, part of the rear wave escapes through the holes, the gaps around the trim panel and the window slot, and reaches the cabin. Suppose a fraction \(g\) of it arrives with an extra path \(d\). Relative to an ideal, infinite baffle the response is multiplied by</p>
+\[ \big|1 - g\,e^{-j2\pi f d/c}\big| \]
+<p>At low frequencies the phase \(2\pi fd/c\) is small, so the factor tends to \(1 - g\): with 60% leakage the bass drops by 8 dB, and with complete leakage (\(g = 1\)) it falls by 6 dB per octave towards low frequencies on top of the driver's own roll-off. At \(f = c/(2d)\) the rear wave arrives half a cycle late and reinforces the front instead, so the leak also adds ripple in the midbass. The details vary with every car; the trend does not. An open door loses bass, and an EQ boost to make it up costs excursion (Lecture 16).</p>
+<h3>The sealed door: a closed box</h3>
+<p>Sealing the inner skin (covering the service holes with stiff sheet or damped panels, and sealing the gap between the driver and the metal) stops the rear wave from escaping. The door becomes a <strong>closed box</strong> whose air volume \(V_b\) acts as an extra spring behind the cone. From Lecture 5, with the driver's free-air resonance \(f_s\), total Q \(Q_{ts}\) and equivalent volume \(V_{as}\):</p>
+\[ f_c = f_s\sqrt{1 + \frac{V_{as}}{V_b}}, \qquad Q_{tc} = Q_{ts}\sqrt{1 + \frac{V_{as}}{V_b}} \]
+<p>A typical door holds 10 to 30 litres of air once sealed. For a woofer with \(f_s = 50\) Hz, \(Q_{ts} = 0.45\) and \(V_{as} = 20\) L in a 20 L door, \(f_c = 50\sqrt2 = 71\) Hz and \(Q_{tc} = 0.64\): a well-damped closed box, flat to about 70 Hz and then rolling off at 12 dB per octave, which cabin gain (Lecture 7) partly fills in. Smaller doors raise \(f_c\) and \(Q_{tc}\): pick a driver whose \(V_{as}\) suits the door. A door is never perfectly sealed (drain holes, the window slot), so the result is a closed box with a small leak, which mostly lowers its Q.</p>
+<div class="idea"><b>Key idea.</b> Treat the door as the woofer's enclosure. Seal the inner skin and the driver's mounting so the rear wave stays inside, and choose a driver whose Thiele–Small parameters suit the door's volume. The bass then follows the closed-box formulas instead of an unpredictable leak.</div>
+
+<h2 id="panels">Panel resonances, rattles and sound deadening</h2>
+<p>Thin steel panels have many resonances in the bass. For a flat, simply supported rectangular plate of thickness \(h\), density \(\rho\), Young's modulus \(E\), Poisson's ratio \(\nu\) and sides \(a \times b\), the modes are at</p>
+\[ f_{mn} = \frac{\pi}{2}\sqrt{\frac{D}{\rho h}}\left[\left(\frac{m}{a}\right)^2 + \left(\frac{n}{b}\right)^2\right], \qquad D = \frac{Eh^3}{12(1 - \nu^2)} \]
+<p>A 0.5 m × 0.4 m panel of 0.8 mm steel has its first modes near 20, 44 and 57 Hz, and dozens more through the bass and midrange. Real door skins are curved and stiffened, which raises these frequencies, but the picture holds: the woofer's own pressure and the vibration of its frame excite panels that resonate, radiate and, where trim parts touch, <strong>rattle</strong>.</p>
+<h3>Mass or damping?</h3>
+<p>Sound-deadening products work in two different ways, and it helps to know which one you are paying for.</p>
+<ul>
+<li><strong>Mass</strong> reduces how much sound passes through a panel. Away from resonances, the field-incidence <em>mass law</em> gives the transmission loss as about \(20\log_{10}(mf) - 47\) dB, with \(m\) the mass per square metre in kg/m² and \(f\) in Hz [VerBeranek2006]. Doubling the mass adds only 6 dB. Adding 2 kg/m² of material to a 6.3 kg/m² steel skin adds about 2.4 dB.</li>
+<li><strong>Damping</strong> reduces how strongly a panel rings at its resonances. A resonance's peak amplitude is inversely proportional to the panel's loss factor \(\eta\) (for a lightly damped mode, \(Q \approx 1/\eta\)). A steel panel in a car body has a loss factor of the order of 0.01; a constrained-layer damper (a viscoelastic layer covered by a thin stiff sheet, usually aluminium foil) can raise the composite loss factor to around 0.1 [VerBeranek2006]. Ten times the damping lowers each resonant peak by about 20 dB.</li>
+</ul>
+<p>For a speaker installation the damping is what matters: it stops the door skin from singing along with the woofer. A partial coverage of the largest flat areas (often a quarter to a half of the panel, where it vibrates most) gives most of the benefit; full coverage mainly adds weight. Mass layers and foam decouplers are for keeping road noise out, a different goal.</p>
+<h3>Finding and fixing rattles</h3>
+<p>Rattles are non-linear: they appear only above some level, at particular frequencies, and they add buzzing harmonics. No equalizer can remove them. The standard hunt is a slow sine sweep from about 20 to 200 Hz at a moderately high level, listening and touching panels, followed by bass-heavy music. Typical culprits are loose clips on the trim panel, wiring harnesses against metal, the window glass in its channel, licence-plate and parcel-shelf parts near a subwoofer, and the speaker grille itself. Fixes are mechanical: replace broken clips, add felt or foam tape where parts touch, tie down harnesses with foam sleeves.</p>
+
+<h2 id="mount">Baffles, rings and grilles</h2>
+<ul>
+<li><strong>A rigid baffle.</strong> The thin inner skin flexes under the driver's reaction force. A stiff adapter ring (dense plastic, sealed and screwed to the metal) gives the frame a solid seat. Seal it to the metal with foam gasket so the rear wave cannot escape around it.</li>
+<li><strong>Front-wave path.</strong> The trim panel sits a few centimetres in front of the driver. If the front wave can spread into the gap between trim and door, that gap becomes a resonant cavity with its own leak. A foam ring between the driver and the back of the trim panel channels the front wave straight to the grille.</li>
+<li><strong>Grilles.</strong> A grille with a small open area acts as an acoustic mass and attenuates high frequencies; a woofer cares little, a tweeter or midrange behind a dense grille loses treble and gains a comb-like ripple from reflections inside the cavity. Aim for a large open area in front of anything playing above about 2 kHz.</li>
+<li><strong>Depth and clearance.</strong> Check that the window glass, when lowered, clears the magnet, and that the cone has room for its full excursion behind the grille.</li>
+</ul>
+
+<h2 id="place">Where the speakers go</h2>
+<p>Each frequency range has different needs, set by its wavelength (Lecture 1) and by how hearing localizes it (Lecture 11).</p>
+<ul>
+<li><strong>Subwoofer (below about 80 Hz).</strong> Wavelengths are longer than the cabin; location changes the modal coupling (Lecture 7) more than the direction we hear. A trunk position works in most cars; the trunk opening and rear seat act as a port and a filter, so measure in place.</li>
+<li><strong>Woofers and midbass (80–300 Hz).</strong> Usually low in the front doors, where there is volume. Being near the floor and the listener's legs, they suffer from path-length differences between the left and right door and from strong modes; both are calibration problems (Lecture 14).</li>
+<li><strong>Midrange (300 Hz–3 kHz).</strong> Carries most of the voice and most of the stereo image. Higher is better: in the dashboard or the upper door, away from legs and seat backs. A dashboard speaker reflects off the windshield; the reflection arrives a millisecond or less after the direct sound and creates a comb filter (Lecture 8).</li>
+<li><strong>Tweeters (above about 3 kHz).</strong> High on the A-pillars, the dashboard corners or the mirror sail panels, so that the sound comes from in front and at ear height. They beam (Lecture 5), so their aiming matters, which is the next section.</li>
+<li><strong>Centre, surrounds and headrests.</strong> A centre speaker anchors the image for both front seats (Lecture 17); rear and height speakers serve immersive formats and rear passengers; headrest speakers give a personal channel (Lecture 20).</li>
+</ul>
+<p>A practical rule: keep the woofer and midrange of one side within about half a wavelength of each other at their crossover frequency, and likewise the midrange and tweeter, so that they sum consistently over a range of head positions (Lecture 6).</p>
+
+<h2 id="aim">Aiming tweeters</h2>
+<p>From the driver's seat the left tweeter is much closer than the right one. In the example car of this course the left A-pillar tweeter is 0.72 m from the driver's ear and the right one 1.20 m away: the right one arrives 1.4 ms later and 4.4 dB quieter. Delay fixes the arrival time, but only for one seat (Lecture 14). Level trims can balance the driver, but they unbalance the passenger by the same amount in the opposite direction.</p>
+<p>Aiming gives a fix that works for both front seats at once. A tweeter is louder on its axis than off it. If each tweeter points across the car at the <em>far</em> listener (cross-firing), the far listener hears it on-axis and the near listener hears it off-axis. The off-axis loss partly cancels the near listener's distance advantage, at both seats, because the arrangement is mirror-symmetric. The lab uses the directivity of a rigid circular piston of radius \(a\) [Kinsler2000]:</p>
+\[ D(\theta) = \left|\frac{2J_1(ka\sin\theta)}{ka\sin\theta}\right|, \qquad k = \frac{2\pi f}{c} \]
+<p>where \(J_1\) is the Bessel function of the first kind and \(\theta\) the angle off the axis. A 25 mm dome is not a flat piston (domes radiate somewhat more widely), so treat the numbers as a guide and measure in the car.</p>
+<div class="lab" id="aimLab">
+  <h4>Lab: aim the A-pillar tweeters</h4>
+  <svg id="aimSvg" role="img" aria-label="Difference in level between the left and right tweeter at the driver's ear, against frequency, for the chosen aim"></svg>
+  <div class="controls">
+    <label>Aim of each tweeter, across the car <output for="aa">at the far seat</output><input id="aa" type="range" min="-0.6" max="0.6" step="0.01" value="0.37" aria-label="Where each tweeter points across the car"></label>
+  </div>
+  <div class="readout" id="aimRead"></div>
+  <p>Both tweeters point at a spot at ear height, mirrored left and right. Slide left to aim each tweeter at its own side's seat, right to cross-fire at the far seat. The passenger hears the mirror image of the driver.</p>
+</div>
+<p>With each tweeter aimed at its own side's seat, the imbalance at the driver's seat grows with frequency: 6.4 dB at 10 kHz and 13.6 dB at 20 kHz, because the far tweeter is now off its axis as well as further away. Cross-fired, the imbalance falls from the 4.4 dB of distance alone to 2.4 dB at 10 kHz and crosses zero near 15 kHz; only in the top octave, where a 25 mm piston beams strongly, does it swing the other way. Below about 4 kHz the dome is almost omnidirectional (\(ka &lt; 1\)), so aiming changes little there and the distance difference remains. A partial cross-fire, aimed at the centre line, trades a little less correction at 10 kHz for less swing at the top. What remains, plus the arrival time, is left to calibration.</p>
+
+<h2 id="amp">Amplifiers: power, impedance and gain</h2>
+<p>An amplifier is, to a good approximation, a voltage source: it makes the voltage its input asks for, up to the rail voltage, where it <strong>clips</strong>. The power delivered to a speaker of nominal impedance \(R\) by an rms voltage \(V\) is \(P = V^2/R\). Car speakers are usually 4 Ω, subwoofers often 2 Ω, because a 12 V supply limits voltage and a lower impedance draws more power from the same voltage. A 50 W rating into 4 Ω means the amplifier can deliver \(\sqrt{50 \times 4} = 14.1\) V rms of sine wave before clipping.</p>
+<p>Sensitivity in car-speaker data sheets is usually given at 2.83 V and 1 m. That is 1 W into 8 Ω but 2 W into 4 Ω, so a 4 Ω speaker rated "90 dB at 2.83 V" is 87 dB per watt. Compare speakers at the same voltage, not the same "watt".</p>
+<h3>Setting the gain</h3>
+<p>The amplifier's input gain matches the DSP's output to the amplifier's power. Too low and the amplifier's power is never used; too high and it clips before the DSP's limiter acts, and its own noise and the DSP's noise are amplified more than needed. The rule follows from the chain:</p>
+\[ G_{\text{amp}} = 20\log_{10}\frac{V_{\text{clip}}}{V_{\text{FS}}\cdot 10^{L_{\text{ceil}}/20}} \]
+<p>where \(V_{\text{clip}}\) is the amplifier's clipping voltage, \(V_{\text{FS}}\) the DSP's output voltage for a full-scale sine and \(L_{\text{ceil}}\) the limiter ceiling in dBFS (−1.5 dBFS in this project, Lecture 16). The limiter then guarantees that the amplifier never clips. To set it in practice: play a sine at the ceiling level through the DSP, measure the amplifier's output with a true-rms meter (or watch for clipping on an oscilloscope), and raise the gain until the output reaches \(V_{\text{clip}}\), then back off slightly.</p>
+<div class="lab" id="ampLab">
+  <h4>Lab: amplifier gain</h4>
+  <svg id="ampSvg" role="img" aria-label="Amplifier output voltage against digital level, with the clipping voltage marked"></svg>
+  <div class="controls">
+    <label>Amplifier power into 4 Ω <output for="ap" data-unit=" W">50 W</output><input id="ap" type="range" min="10" max="200" step="5" value="50" data-unit=" W" aria-label="Amplifier rated power in watts"></label>
+    <label>Amplifier gain <output for="ag" data-unit=" dB">24 dB</output><input id="ag" type="range" min="0" max="36" step="0.5" value="24" data-unit=" dB" aria-label="Amplifier voltage gain in decibels"></label>
+  </div>
+  <div class="readout" id="ampRead"></div>
+  <p>DSP output 2 V rms at 0 dBFS, limiter ceiling −1.5 dBFS, DSP output noise 10 µV rms, speaker 89 dB SPL at 2.83 V and 1 m. Above the clipping voltage the output flattens and distorts.</p>
+</div>
+<p>A clipped signal is harmful in two ways: its added harmonics are audible and land in the tweeter's band, and a hard-clipped signal carries more average power than the clean signal at the same peak, which heats voice coils. Clipping, not rated power, is what damages speakers driven by small amplifiers.</p>
+
+<h2 id="wire">Wiring, grounds and electrical noise</h2>
+<h3>Speaker wire</h3>
+<p>Wire resistance forms a voltage divider with the speaker. A copper conductor of cross-section \(A\) and length \(\ell\) (out and back) has \(R_w = \rho_{\text{Cu}}\ell/A\) with \(\rho_{\text{Cu}} = 1.72\times10^{-8}\) Ω·m. Ten metres of loop in 1.5 mm² wire is 0.11 Ω: 0.25 dB lost into 4 Ω and about 0.5 dB into 2 Ω. Thin wire on a long run to a subwoofer costs a decibel or more, and adds to the speaker's resistance, which raises its Q slightly. Use at least 1.5 mm² for door speakers and 2.5 to 4 mm² for subwoofers.</p>
+<h3>Ground loops and alternator whine</h3>
+<p>The car body is the return path for every electrical load. Currents from the lights, fans and alternator flowing through the body create small voltage differences between points that are nominally all "ground". If a DSP and an amplifier are grounded at different points and connected by a single-ended (unbalanced) audio cable, that difference voltage appears in series with the audio: a <strong>ground loop</strong>. Its most recognizable form is <strong>alternator whine</strong>, a tone that rises with engine speed. A three-phase alternator with \(p\) pole pairs turning at \(n\) rpm produces an electrical frequency \(pn/60\); its rectifier leaves ripple at six times that:</p>
+\[ f_{\text{whine}} = 6\cdot\frac{p\,n_{\text{alt}}}{60}, \qquad n_{\text{alt}} = (\text{pulley ratio})\times n_{\text{engine}} \]
+<p>With 6 pole pairs and a 2.5 : 1 pulley, an engine at 2000 rpm gives 5000 rpm at the alternator, 500 Hz electrical and 3 kHz of whine, right where the ear is most sensitive. Cures, in order: ground the DSP and amplifiers at one point (a "star" ground) with short, thick cables to bare chassis metal; use differential (balanced) inputs or speaker-level inputs on the amplifiers; route audio cables away from power cables; and keep amplifier gains no higher than the gain rule requires.</p>
+<h3>Power</h3>
+<p>A class-D amplifier converts about 80–90% of its supply power to output. Five hundred watts of sine output from a 14 V system at 80% efficiency draws \(500/0.8/14 = 45\) A, so power cables must be sized for the current, with a fuse close to the battery to protect the cable (installation guides commonly put it within about 45 cm of the battery terminal; follow the vehicle and amplifier makers' instructions). Music averages far less than a full-power sine, which is why a modest battery and alternator cope.</p>
+
+<h2 id="fix">What calibration can and cannot fix</h2>
+<div class="scroll"><table>
+<thead><tr><th>Problem</th><th>Can EQ, delay and level fix it?</th><th>The real fix</th></tr></thead>
+<tbody>
+<tr><td>Cabin modes, mounting resonances (linear, stable)</td><td>Yes, by cutting (Lecture 13)</td><td>Calibration</td></tr>
+<tr><td>Arrival time and level differences</td><td>Yes, for one seat or a compromise (Lecture 14)</td><td>Calibration, plus aiming</td></tr>
+<tr><td>Bass lost to an unsealed door</td><td>Only by boosting, which costs excursion and headroom</td><td>Seal the door</td></tr>
+<tr><td>Panel resonance that radiates</td><td>Partly, at one position</td><td>Damping material</td></tr>
+<tr><td>Rattles and buzzes</td><td>No: they are non-linear</td><td>Mechanical fixes</td></tr>
+<tr><td>Treble lost behind a dense grille</td><td>Partly</td><td>An open grille</td></tr>
+<tr><td>Amplifier clipping</td><td>No</td><td>Gain setting and the limiter</td></tr>
+<tr><td>Hum, whine, hiss</td><td>No</td><td>Grounding, balanced inputs, gain structure</td></tr>
+<tr><td>Wrong polarity</td><td>Detected and corrected (Lecture 14)</td><td>Check the wiring as well</td></tr>
+</tbody></table></div>
+
+<h2 id="project">Where this lives in the project</h2>
+<div class="code"><b>Code map.</b>
+<ul>
+<li>The project's modules carry their own amplifier and DSP and receive audio digitally over the bus (Lecture 12). That removes analogue signal cables between a head unit and amplifiers, and with them the usual ground-loop path; power wiring and grounding still need care.</li>
+<li><code>examples/modules/*.json</code>: each module states its impedance, rated power and, for woofers and subwoofers, its protection model (<code>xmaxMm</code>, <code>fsHz</code>, <code>qtc</code>), which assume the mounting the module was designed for.</li>
+<li>Calibration's cabin layer (<code>calibrate.py</code>, Lecture 13) corrects the linear part of the mounting; the scorecard cannot detect rattles or leaks, which is why installation checks are a human step.</li>
+</ul>
+</div>
+
+<h2 id="deep">Going deeper</h2>
+<h3>Why a leak lowers a closed box's Q</h3>
+<p>A small leak behaves like an acoustic resistance in parallel with the box's air spring. Near the box resonance it dissipates energy, adding a loss term that lowers the total Q; far below resonance the leak lets the pressure equalize and the response falls faster. Small's analysis of closed boxes models it as a box-loss Q, \(Q_L\), combined with the driver's Q [Small1972].</p>
+<h3>Off-axis response and the power response</h3>
+<p>The piston directivity narrows once \(ka > 1\), above about 4.4 kHz for a 25 mm dome. In a car the listener is typically 20–50° off axis, so the treble balance a listener hears depends on aiming far more than the on-axis data sheet suggests. The total power a tweeter radiates in all directions falls as it beams, which changes the balance of reflected sound (Lecture 8).</p>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>A woofer with \(f_s = 50\) Hz, \(Q_{ts} = 0.45\) and \(V_{as} = 20\) L is put in a sealed 12 L door. Find \(f_c\) and \(Q_{tc}\).
+<details><summary>Answer</summary>\(\sqrt{1 + 20/12} = 1.633\). \(f_c = 81.6\) Hz, \(Q_{tc} = 0.73\): a little less bass extension and a slightly fuller response near resonance than in a 20 L door.</details></li>
+<li>In a completely leaky door (\(g = 1\)) the rear wave takes an extra 0.25 m. How much bass is lost at 50 Hz compared with an ideal baffle?
+<details><summary>Answer</summary>\(|1 - e^{-j\theta}| = 2\sin(\theta/2)\) with \(\theta = 2\pi \cdot 50 \cdot 0.25/343 = 0.229\): \(2\sin(0.1145) = 0.228\), −12.8 dB.</details></li>
+<li>Why can the driver's tweeter imbalance not be fixed with level trims for both front seats, while aiming can improve both?
+<details><summary>Answer</summary>A level trim changes both seats in opposite directions: making the right tweeter louder helps the driver and unbalances the passenger. Cross-firing uses directivity, which differs for each seat: each listener hears the near tweeter off-axis and the far one on-axis, and the mirror symmetry helps both seats at once.</details></li>
+<li>An amplifier delivers 75 W into 4 Ω. The DSP produces 2 V rms at 0 dBFS and limits at −1.5 dBFS. What gain should the amplifier have?
+<details><summary>Answer</summary>\(V_{\text{clip}} = \sqrt{300} = 17.3\) V. The DSP's maximum is \(2 \times 10^{-1.5/20} = 1.68\) V. \(G = 20\log_{10}(17.3/1.68) = 20.3\) dB.</details></li>
+<li>A subwoofer of 2 Ω is wired with 6 m of 0.75 mm² cable each way. How much level is lost? With 4 mm²?
+<details><summary>Answer</summary>12 m loop: \(R_w = 1.72\times10^{-8} \times 12/0.75\times10^{-6} = 0.275\) Ω; \(20\log_{10}(2/2.275) = -1.1\) dB. With 4 mm²: 0.052 Ω, −0.22 dB.</details></li>
+<li>An engine runs at 3000 rpm; the alternator turns 2.8 times faster and has 6 pole pairs. What is the whine frequency?
+<details><summary>Answer</summary>\(n_{\text{alt}} = 8400\) rpm. Electrical: \(6 \times 8400/60 = 840\) Hz. Ripple: \(6 \times 840 = 5040\) Hz.</details></li>
+<li>A door skin of 6.3 kg/m² is covered with a 2 kg/m² damping mat that raises its loss factor from 0.01 to 0.1. Estimate the change in transmission loss away from resonances and the change in the height of its resonant peaks.
+<details><summary>Answer</summary>Mass law: \(20\log_{10}(8.3/6.3) = +2.4\) dB of transmission loss. Resonant peaks fall in proportion to \(1/\eta\): \(20\log_{10}10 = 20\) dB lower. The damping, not the mass, is what quiets a ringing panel.</details></li>
+<li>(Harder.) Four 50 W door channels and a 300 W subwoofer channel all reach their clipping voltage on the peaks of music whose crest factor is 12 dB. Estimate the average current from a 14 V supply at 80% efficiency, and compare it with a full-power sine on every channel.
+<details><summary>Answer</summary>Full-power sine on all channels: 500 W out, 625 W in, 45 A. A sine has a crest factor of 3 dB; music peaking at the same level with a 12 dB crest factor has \(10^{-9/10} = 0.126\) of the sine's average power: 63 W out, 79 W in, about 5.6 A. (Efficiency is lower at low output, so the real figure is somewhat higher.)</details></li>
+</ol>
+
+<h2 id="sum">Summary</h2>
+<ul>
+<li>Installation errors that are non-linear, leaky or electrical cannot be equalized away: fix them first.</li>
+<li>An unsealed door short-circuits the rear wave and loses bass; a sealed door is a closed box with \(f_c = f_s\sqrt{1 + V_{as}/V_b}\).</li>
+<li>Damping lowers panel resonances by tens of decibels; added mass gains only 6 dB per doubling. Rattles need mechanical fixes.</li>
+<li>Rigid, sealed baffles, a direct front-wave path and open grilles keep the driver's response intact.</li>
+<li>Place mids and tweeters high and forward; cross-fire tweeters to balance both front seats.</li>
+<li>Set amplifier gain so that the DSP's limiter ceiling just reaches the clipping voltage; size wires and fuses for the current; ground at one point and use balanced inputs to avoid whine.</li>
+</ul>
+
+<h2 id="read">Reading</h2>
+<ul>
+<li><span id="VerBeranek2006"></span>I. L. Vér, L. L. Beranek (eds.), <em>Noise and Vibration Control Engineering</em>, 2nd ed., Wiley, 2006: sound transmission through panels (the mass law) and damping of structures.</li>
+<li>D. A. Bies, C. H. Hansen, C. Q. Howard, <em>Engineering Noise Control</em>, 5th ed., CRC Press, 2017: panel transmission loss, damping and enclosures, with worked examples.</li>
+<li><span id="Small1972"></span>R. H. Small, "Closed-Box Loudspeaker Systems, Part I: Analysis," <em>J. Audio Eng. Soc.</em> 20(10), 798–808, 1972.</li>
+<li><span id="Kinsler2000"></span>L. E. Kinsler, A. R. Frey, A. B. Coppens, J. V. Sanders, <em>Fundamentals of Acoustics</em>, 4th ed., Wiley, 2000: radiation from a baffled piston and its directivity; vibration of plates.</li>
+<li>V. Dickason, <em>The Loudspeaker Design Cookbook</em>, 7th ed., Audio Amateur Press, 2006: closed-box alignment in practice.</li>
+<li>H. W. Ott, <em>Electromagnetic Compatibility Engineering</em>, Wiley, 2009: grounding, ground loops and balanced interfaces.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  const hp2 = (f, f0, Q) => { const x = f / f0; return x * x / Math.hypot(1 - x * x, x / Q); };
+  // door
+  const doorSvg = document.getElementById("doorSvg");
+  C.lab("doorLab", () => {
+    const V = C.val("dv"), g = C.val("dg") / 100, d = C.val("dd");
+    const fs = 50, Qts = 0.45, Vas = 20, r = Math.sqrt(1 + Vas / V), fc = fs * r, Qtc = Qts * r;
+    const f = C.logspace(20, 1000, 500);
+    const ib = f.map(x => C.db(hp2(x, fs, Qts)));
+    const leak = f.map(x => { const th = 2 * Math.PI * x * d / 343; return C.db(hp2(x, fs, Qts) * Math.hypot(1 - g * Math.cos(th), g * Math.sin(th))); });
+    const sealed = f.map(x => C.db(hp2(x, fc, Qtc)));
+    C.plot(doorSvg, [
+      { x: f, y: ib, color: C.col.dim, dash: "5 4", label: "ideal baffle" },
+      { x: f, y: leak, color: C.col.red, label: "leaky door" },
+      { x: f, y: sealed, color: C.col.teal, label: "sealed door" },
+    ], { xmin: 20, xmax: 1000, xlog: true, ymin: -36, ymax: 9, xlabel: "frequency (Hz)", ylabel: "dB", h: 240 });
+    const at = (arr, fx) => arr[Math.round(Math.log(fx / 20) / Math.log(50) * 499)];
+    document.getElementById("doorRead").innerHTML = `<span><b>${C.fmt(fc, 0)} Hz · Q ${C.fmt(Qtc, 2)}</b>sealed door fc, Qtc</span><span><b>${C.fmt(at(leak, 50) - at(ib, 50), 1)} dB</b>leaky door at 50 Hz, vs ideal</span><span><b>${C.fmt(343 / (2 * d), 0)} Hz</b>leak reinforces at c / 2d</span>`;
+  });
+
+  // tweeter aiming
+  const J1 = x => { let s = 0, t = x / 2; for (let m = 0; m < 25; m++) { s += t; t *= -(x * x / 4) / ((m + 1) * (m + 2)); } return s; };
+  const D = (ka, th) => { const x = ka * Math.sin(th); return Math.abs(x) < 1e-6 ? 1 : Math.abs(2 * J1(x) / x); };
+  const TL = [1.00, -0.62, 1.00], TR = [1.00, 0.62, 1.00], DRV = [0.35, -0.37, 0.80];
+  const sub = (a, b) => a.map((v, i) => v - b[i]), nrm = a => Math.hypot(...a), ang = (a, b) => Math.acos(Math.max(-1, Math.min(1, a.reduce((s, v, i) => s + v * b[i], 0) / (nrm(a) * nrm(b)))));
+  const aimSvg = document.getElementById("aimSvg");
+  C.lab("aimLab", () => {
+    const y = C.val("aa");
+    const out = document.querySelector('output[for="aa"]');
+    out.textContent = y > 0.3 ? "at the far seat" : y < -0.3 ? "at the near seat" : Math.abs(y) < 0.05 ? "at the centre line" : `${C.fmt(y, 2)} m`;
+    const aimL = sub([0.35, y, 0.80], TL), aimR = sub([0.35, -y, 0.80], TR);
+    const vL = sub(DRV, TL), vR = sub(DRV, TR), dL = nrm(vL), dR = nrm(vR);
+    const thL = ang(aimL, vL), thR = ang(aimR, vR);
+    const f = C.logspace(1000, 20000, 300), a = 0.0125;
+    const bal = f.map(x => { const ka = 2 * Math.PI * x / 343 * a; return C.db(D(ka, thL) / dL) - C.db(D(ka, thR) / dR); });
+    const dist = 20 * Math.log10(dR / dL);
+    C.plot(aimSvg, [
+      { x: [1000, 20000], y: [dist, dist], color: C.col.dim, dash: "5 4", label: "distance alone" },
+      { x: f, y: bal, color: C.col.yellow, label: "with this aim" },
+    ], { xmin: 1000, xmax: 20000, xlog: true, ymin: -6, ymax: 18, xlabel: "frequency (Hz)", ylabel: "left − right at the driver (dB)", h: 240, top: 30 });
+    const at10 = bal[Math.round(Math.log(10) / Math.log(20) * 299)];
+    document.getElementById("aimRead").innerHTML = `<span><b>${C.fmt(thL * 180 / Math.PI, 0)}° / ${C.fmt(thR * 180 / Math.PI, 0)}°</b>driver off the left / right tweeter's axis</span><span><b>${C.fmt(at10, 1)} dB</b>left louder at 10 kHz</span><span><b>${C.fmt((dR - dL) / 343 * 1000, 2)} ms</b>arrival difference, for delay to fix</span>`;
+  });
+
+  // amplifier gain
+  const ampSvg = document.getElementById("ampSvg");
+  C.lab("ampLab", () => {
+    const P = C.val("ap"), G = C.val("ag"), R = 4, Vfs = 2, ceil = -1.5;
+    const Vclip = Math.sqrt(P * R), g = 10 ** (G / 20), Gopt = 20 * Math.log10(Vclip / (Vfs * 10 ** (ceil / 20)));
+    const L = C.linspace(-30, 0, 200);
+    const clean = L.map(l => Vfs * 10 ** (l / 20) * g), out = clean.map(v => Math.min(v, Vclip));
+    C.plot(ampSvg, [
+      { x: L, y: clean, color: C.col.dim, dash: "5 4", label: "if it could not clip" },
+      { x: L, y: out, color: C.col.teal, label: "amplifier output" },
+      { x: [-30, 0], y: [Vclip, Vclip], color: C.col.red, dash: "3 3", label: "clipping voltage" },
+    ], { xmin: -30, xmax: 0, ymin: 0, ymax: Math.max(Vclip * 1.6, Vfs * g * 0.3), xlabel: "digital level (dBFS)", ylabel: "volts rms", h: 240, marks: [{ x: ceil, label: "limiter ceiling" }] });
+    const atCeil = Vfs * 10 ** (ceil / 20) * g, over = 20 * Math.log10(atCeil / Vclip);
+    const noise = 10e-6 * g, spl = 89 + 20 * Math.log10(noise / 2.83);
+    document.getElementById("ampRead").innerHTML = `<span><b>${C.fmt(Gopt, 1)} dB</b>gain for the ceiling to reach ${C.fmt(Vclip, 1)} V</span><span><b>${over > 0 ? "clips by " + C.fmt(over, 1) + " dB" : C.fmt(-over, 1) + " dB unused"}</b>at the limiter ceiling</span><span><b>${C.fmt(spl, 0)} dB SPL</b>hiss at 1 m</span>`;
+  });
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="22-anc.html"><small>Previous · Lecture 22</small>Active noise control II: road noise</a><a href="24-listening.html"><small>Next · Lecture 24</small>Critical listening</a></div></footer>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+</body>
+</html>

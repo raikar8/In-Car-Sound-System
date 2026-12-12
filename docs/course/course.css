@@ -98,3 +98,11 @@ figcaption { color: var(--dim); font-size: 15px; margin-top: 8px; }
   .bars div { grid-template-columns: minmax(0, 7em) minmax(0, 1fr) 4em; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.licence { margin: 0; padding: 14px max(5vw, 16px) 28px; font-size: 14px; color: var(--dim); text-align: center; }
+.licence a { color: var(--dim); }
+.gloss { margin: 0; }
+.gloss dt { font-weight: 700; margin-top: 14px; color: var(--ink); }
+.gloss dd { margin: 2px 0 0; color: var(--dim); }
+.search { display: grid; gap: 4px; font-size: 14px; color: var(--dim); max-width: 420px; }
+.search input { font: inherit; font-size: 16px; min-height: 44px; padding: 0 12px; background: var(--bg2); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; }

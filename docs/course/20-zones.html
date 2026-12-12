@@ -4,16 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Personal sound zones</title>
-<meta name="claude:search" content="Lecture on personal sound zones: driving all speakers as an array so music adds up at one seat and cancels at the others. Acoustic contrast, pressure matching and regularized least squares (Tikhonov), the normal equations, array effort and the regularization trade-off, robustness to head movement, why control fails below 80 Hz and above about 1.6 kHz, modelling delay and causal FIR filters, the seat&#x27;s own speakers as a fallback, and the project&#x27;s results. A lab solves the zone filters live and draws the sound field over the cabin.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<meta name="claude:search" content="Lecture on personal sound zones: driving all speakers as an array so music adds up at one seat and cancels at the others. Acoustic contrast, pressure matching and regularized least squares (Tikhonov), the normal equations, array effort and the regularization trade-off, robustness to head movement, why array control stops below about 80 Hz and above about 1.6 kHz, modelling delay and causal FIR filters, the seat&#x27;s own speakers as a fallback, and the project&#x27;s results. A lab solves the zone filters live and draws the sound field over the cabin.">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="course.css">
 <script src="course.js"></script>
 </head>
 <body>
-<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 20 of 23</span></header>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 20 of 26</span></header>
 <section class="band">
   <div class="wrap hero">
     <div>
@@ -22,9 +20,9 @@
       <ul>
         <li>How a least-squares problem turns twenty speakers into one directional source</li>
         <li>Why the solution must be kept from trying too hard</li>
-        <li>Why zones work from 100 Hz to about 1.5 kHz and not below or above</li>
+        <li>Why zones work from about 80 Hz to about 1.6 kHz and not below or above</li>
       </ul>
-      <p class="dim">Relies on: Lectures 3, 7, 14, 18.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, matrices and least squares), Lectures 3, 7, 14, 18.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Lab: a bright seat and three dark ones</h4>
@@ -36,7 +34,7 @@
         <label>Drive <select id="zd"><option value="zone" selected>Zone filters (all speakers)</option><option value="own">Driver's own speakers only</option></select></label>
       </div>
       <div class="readout" id="zRead"></div>
-      <p class="dim">Top view, front of the car at the top; colour is the level relative to the driver's head: yellow as loud, teal about 10 dB quieter, blue 20 dB, near-black 40 dB. Eleven speakers as point sources with reflections from the six walls up to second order (image sources, Lecture 8); the wall reflection factor follows the cabin's reverberation time at each frequency. Six microphones per head. Filters are designed at the nominal heads; moving the heads tests them where they were not designed.</p>
+      <p class="dim">Top view, front of the car at the top; colour is the level relative to the mean at the driver's head: yellow 5 dB above it or more, teal about 6 dB below, blue 20 dB below, near-black 40 dB below or less. Eleven speakers as point sources with reflections from the six walls up to second order (image sources, Lecture 8); the wall reflection factor follows the cabin's reverberation time at each frequency. Six microphones per head. Filters are designed at the nominal heads; moving the heads tests them where they were not designed.</p>
     </div>
   </div>
 </section>
@@ -52,7 +50,7 @@
 <p>with \(\mathbf G_b\) (\(M_b \times L\)) and \(\mathbf G_d\) (\(M_d \times L\)) the matrices of transfer functions from the \(L\) speakers to the bright and dark microphones. Even without any processing a car has some contrast: the driver is closer to the driver's own speakers. That <em>natural</em> contrast is the baseline a zone must beat. Contrast at the design microphones flatters the design; the honest measure is at ears of heads that have moved, as real passengers do.</p>
 
 <h2 id="pm">Pressure matching</h2>
-<p>Maximizing contrast alone would accept any sound at the bright seat, even a badly coloured one. The project instead uses <strong>pressure matching</strong>: reproduce a target pressure \(\mathbf p_t\) at the bright microphones (what the calibrated tune plays there through the seat's own speakers), while keeping the dark seats quiet and the drives reasonable [Cheer2013], [Elliott2012]:</p>
+<p>Maximizing contrast alone would accept any sound at the bright seat, even a badly coloured one. The project instead uses <strong>pressure matching</strong>: reproduce a target pressure \(\mathbf p_t\) at the bright microphones (what the calibrated tune's preset for that seat plays there for a centred signal, through all its speakers except the subwoofers, delayed by the modelling delay described below), while keeping the dark seats quiet and the drives reasonable [Cheer2013], [Elliott2012]:</p>
 \[ \min_{\mathbf q}\ \|\mathbf G_b\mathbf q - \mathbf p_t\|^2 + \kappa\|\mathbf G_d\mathbf q\|^2 + \beta\|\mathbf q\|^2 \]
 <p>Setting the gradient with respect to \(\mathbf q^*\) to zero gives the normal equations, an \(L \times L\) linear system per frequency:</p>
 \[ \left(\mathbf G_b^H\mathbf G_b + \kappa\,\mathbf G_d^H\mathbf G_d + \beta\,\mathbf I\right)\mathbf q = \mathbf G_b^H\mathbf p_t \]
@@ -60,19 +58,19 @@
 
 <h2 id="reg">Regularization</h2>
 <p>Without \(\beta\), the solution can drive speakers hard against each other: two neighbours with large, almost opposite drives produce a tiny net sound at the microphones and a perfect-looking result. Such solutions waste excursion and amplifier power, and they fall apart as soon as a head moves, because they rely on precise cancellation. Mathematically, the matrix \(\mathbf A = \mathbf G_b^H\mathbf G_b + \kappa\mathbf G_d^H\mathbf G_d\) is ill-conditioned: some directions in the space of drives barely change the pressure at the microphones, and a solution may use them freely. Adding \(\beta\mathbf I\) (Tikhonov regularization) raises every eigenvalue by \(\beta\), so directions with eigenvalues much smaller than \(\beta\) are suppressed.</p>
-<p>The project chooses \(\beta\) per frequency as the smallest value, relative to the trace of \(\mathbf A\) and no smaller than 0.03, that keeps the total drive \(\|\mathbf q\|^2\) within <strong>+6 dB</strong> of the reference drive (the seat's own speakers alone). Try it in the lab: lower \(\beta\) and the contrast at the design heads rises, along with the effort; then move the heads 5 cm and watch the contrast of the low-\(\beta\) solution collapse.</p>
+<p>The project measures \(\beta\) in units of the mean eigenvalue of \(\mathbf A\), \(\operatorname{tr}(\mathbf A)/L\), and tries 25 values from 0.03 to 10. Per frequency it keeps the smallest that holds the total drive \(\|\mathbf q\|^2\) within <strong>+6 dB</strong> of the reference drive, what the tune's seat preset sends to the speakers; if none does, that frequency falls back to the seat's own speakers. (The lab simplifies: it measures the drive against the driver's two headrest speakers.) Try it in the lab at 400 Hz. Lower \(\beta\) to the minimum, \(\log_{10}\beta = -4\): the contrast at the design heads rises to about 26 dB, with the drive 12 dB above the headrest speakers. Now move the heads 10 cm: that solution falls to about 9 dB, while \(\log_{10}\beta = -2\) keeps about 13 dB. (At many frequencies, and for small moves, this simple model forgives a low \(\beta\); robustness is one reason to regularize, the drive itself, which costs excursion and amplifier power, is the other.)</p>
 <div class="idea"><b>Key idea.</b> A zone is a least-squares fit, and like any fit to a few points, it can over-fit. Regularization trades a little contrast at the microphones for a solution that uses little effort and still works when the listener moves.</div>
 
 <h2 id="limits">Where zones work</h2>
-<p><strong>Low frequencies.</strong> Below about 80 Hz the cabin is smaller than half a wavelength: it moves as one pressure chamber (Lecture 7), and every seat hears the same bass. No arrangement of drives can make one seat loud and another quiet, because the field has no spatial variation to work with [Cheer2013]. Zones leave the bass alone.</p>
-<p><strong>High frequencies.</strong> A cancellation is only as wide as the region over which the field is coherent. In a diffuse field the correlation between two points falls as \(\sin kd/kd\) (Lecture 18), with its first zero at \(d = \lambda/2\): 21 cm at 800 Hz, 11 cm at 1.6 kHz, 4 cm at 4 kHz. Above about 1.5 kHz, filters fitted at the microphones stop working a few centimetres away. Fortunately, there the seat's own nearby speakers (headrests) already give a natural contrast by being close [Druyvesteyn1997].</p>
+<p><strong>Low frequencies.</strong> Below about 60 Hz the 2.85 m cabin is shorter than half a wavelength (Exercise 2): its room field moves as one pressure chamber (Lecture 7), the same at every seat. An array of distant speakers then has no spatial variation to work with: no arrangement of drives can make one seat loud and another quiet [Cheer2013]. Only a speaker very close to one head still favours it, through its near field, where the level falls quickly with distance: in the project the seat's own speakers alone give 10 dB of contrast at 40–63 Hz. Just above the first mode the field still varies only slowly across the cabin, so the project starts array control at 80 Hz and leaves the bass below it to the seat's own speakers.</p>
+<p><strong>High frequencies.</strong> A cancellation is only as wide as the region over which the field is coherent. In a diffuse field the correlation between two points falls as \(\sin kd/kd\) (Lecture 18), with its first zero at \(d = \lambda/2\): 21 cm at 800 Hz, 11 cm at 1.6 kHz, 4 cm at 4 kHz. Above about 1.6 kHz, filters fitted at the microphones stop working a few centimetres away. There the seat's own nearby speakers (headrests) give a natural contrast by being close [Druyvesteyn1997], though less than the array achieves lower down (about 9–12 dB between 1.6 and 3 kHz in the lab).</p>
 <p>So the project controls 80–1600 Hz (<code>CONTROL_HZ</code>) and fades, over half an octave, to the seat's own speakers outside it, equalized to the target's level.</p>
 
 <h2 id="filters">From frequencies to filters</h2>
 <p>The solution is computed on a grid of 2049 frequencies (11.7 Hz apart) and turned into one FIR filter per speaker by an inverse FFT: 2048 taps, 43 ms. The ideal solution is not causal (some speakers would have to start before the music arrives), so the target includes a <strong>modelling delay</strong> of 8 ms: the filters may "look ahead" by that much, and the whole zone plays 8 ms late. Each module's protective high-pass is part of the plant, so the solver never asks a tweeter for bass, and part of the final filter, so the protection check still passes (Lecture 12). The engine then plays these filters as ordinary FIR stages; the check confirms the engine output matches the designed filters to −56 dB.</p>
 
 <h2 id="results">What the project achieves</h2>
-<p>For the driver as the bright seat in the example sedan, 100–1250 Hz (check <code>sound-zones</code>):</p>
+<p>For the driver as the bright seat in the example sedan, averaged over the third-octave bands from 100 to 1250 Hz, those that lie wholly inside the controlled band (check <code>sound-zones</code>):</p>
 <table>
 <thead><tr><th>Configuration</th><th>Contrast</th></tr></thead>
 <tbody>
@@ -81,7 +79,8 @@
 <tr><td>Zone filters, at the design microphones</td><td>21.4 dB</td></tr>
 <tr><td>Zone filters, heads moved (forward, back, lean, taller)</td><td><strong>15.8 dB</strong> (worst 13.7)</td></tr>
 </tbody></table>
-<p>The bright seat stays within 1.8 dB of the tune's level, the drive is +3.8 dB above the reference, and protection passes. A contrast of 15 dB is not silence: speech at a dark seat is still audible, but much less intelligible and less distracting, which is the realistic goal. Published in-car systems report similar figures [Cheer2013].</p>
+<p>The bright seat stays within 1.8 dB of the tune's level, the drive is +3.8 dB above the reference, and protection passes. A contrast of 15 dB is not silence: speech at a dark seat is still audible, but much less intelligible and less distracting, which is the realistic goal. A published prototype in a real car, using the car's own speakers at low frequencies and headrest arrays at higher ones, reports about 15 dB between bright and dark seats [Cheer2013].</p>
+<p>With a second programme for another seat (<code>SecondProgramme</code>, the app's "split" mode), each seat hears its own programme plus the leak of the other. What matters there is the <strong>target-to-interferer ratio</strong> at each seat: roughly the contrast of the other seat's zone plus the level difference between the two programmes at their own seats. How much is acceptable depends on the programmes, and in a moving car road noise masks part of the leak.</p>
 
 <h2 id="project">Where this lives in the project</h2>
 <div class="code"><b>Code map.</b>
@@ -109,11 +108,11 @@
 <li>What does a modelling delay of 8 ms cost the listener, and why is it acceptable?
 <details><summary>Answer</summary>The zone's sound is 8 ms late. For music it is inaudible; for lip sync with a screen it is well within tolerance; it must be counted in the latency budget (Lecture 15) and matched by the other outputs.</details></li>
 <li>With \(L\) = 20 speakers and 6 microphones at each of 4 seats, how large is the linear system per frequency, and how many such systems are solved?
-<details><summary>Answer</summary>20 × 20 per frequency, for 2049 frequencies, and repeated for up to 25 values of β per frequency until the effort limit holds: about 51 000 small solves per design.</details></li>
+<details><summary>Answer</summary>20 × 20 per frequency, for 2049 frequencies, and repeated for each of the 25 values of β (the project solves them all and keeps, per frequency, the smallest that meets the effort limit): 25 × 2049 = 51 225 small solves per design. (The project's own \(L\) is a little smaller: subwoofers are left out of the plant.)</details></li>
 <li><em>(Harder.)</em> Show that adding \(\beta\mathbf I\) bounds the norm of the solution by \(\|\mathbf G_b^H\mathbf p_t\|/\beta\).
 <details><summary>Answer</summary>A = G_b^H G_b + κ G_d^H G_d is Hermitian positive semi-definite, so all eigenvalues of A + βI are ≥ β. Hence ‖(A + βI)⁻¹‖ ≤ 1/β and ‖q‖ = ‖(A + βI)⁻¹ G_b^H p_t‖ ≤ ‖G_b^H p_t‖/β.</details></li>
-<li><em>(Harder.)</em> Why are the dark-seat microphones also needed at the bright seat's neighbours that are not occupied?
-<details><summary>Answer</summary>They are not, if the goal is only the occupied seats; but sound reflected from an empty seat region still reaches others. The project darkens all other seats so the design does not depend on occupancy. With fewer dark seats the array has more freedom and the contrast at the remaining ones rises.</details></li>
+<li><em>(Harder.)</em> Should the empty seats also be dark zones? What does including them cost?
+<details><summary>Answer</summary>Only if someone may sit there. The project darkens all other seats, so one design works for any occupancy. Each dark microphone is a constraint on the solution; with fewer of them the array has more freedom, and the contrast at the occupied dark seats rises.</details></li>
 </ol>
 
 <h2 id="summary">Summary</h2>
@@ -121,7 +120,7 @@
 <li>A zone drives every speaker as an array: sound adds at the bright seat and cancels at the dark ones.</li>
 <li>Pressure matching: min ‖G_b q − p_t‖² + κ‖G_d q‖² + β‖q‖², solved per frequency by the normal equations.</li>
 <li>Regularization limits effort (+6 dB) and keeps the solution robust to moving heads.</li>
-<li>Zones work from about 80 Hz (below, the cabin is one chamber) to about 1.6 kHz (above, the field decorrelates within centimetres); outside, the seat's own speakers take over.</li>
+<li>Zones work from about 80 Hz (below, the cabin field is nearly uniform) to about 1.6 kHz (above, the field decorrelates within centimetres); outside, the seat's own speakers take over.</li>
 <li>Filters: 2048 taps with an 8 ms modelling delay; protection high-passes are part of the plant.</li>
 <li>Result: 15.8 dB contrast with moved heads, against 6.9 dB for the seat's own speakers.</li>
 </ul>
@@ -204,7 +203,8 @@
 }
 </script>
 <footer class="band"><div class="wrap pn"><a href="19-evaluation.html"><small>Previous · Lecture 19</small>Judging sound fairly</a><a href="21-lms.html"><small>Next · Lecture 21</small>Active noise control I: adaptive filters</a></div></footer>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
 </body>
 </html>

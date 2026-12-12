@@ -3,6 +3,7 @@ name = "ics-core"
 version = "0.1.0"
 description = "Control plane for the modular in-car sound system: module registry, topology engine, tuning and DSP graph builder"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=2.0",

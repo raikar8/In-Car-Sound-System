@@ -45,9 +45,10 @@ from .vehicle import VehicleProfile, distance
 class TargetCurve:
     """In-cabin target: bass shelf plus a gentle treble tilt, relative to the midrange.
 
-    Defaults are a starting point between published preference data (in-car listeners chose
-    about +13 dB bass and -2 dB treble vs. flat [Dennis2015]; in-room loudspeaker targets
-    with roughly +5..+11 dB bass [Olive2013]). Set by listening tests, adjusted by the user.
+    Defaults are a moderate starting point below published preference data (in-car listeners
+    set on average about +13 dB bass and -2 dB treble vs. flat, with large individual
+    differences [Dennis2015]; in-room loudspeaker preferences also vary widely with taste and
+    listener training [Olive2013]). Set by listening tests, adjusted by the user.
     """
 
     bass_db: float = 8.0

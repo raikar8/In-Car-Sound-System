@@ -9,7 +9,7 @@
         <li>Convolution, the operation behind every filter and every auralization</li>
         <li>Phase, group delay, and why some responses can never be fully corrected</li>
       </ul>
-      <p class="dim">Relies on: Lectures 1–2.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, logarithms), Lectures 1–2.</p>
     </div>
     <div class="lab" id="hero">
       <h4>The convolution machine</h4>
@@ -40,7 +40,7 @@
 <h2 id="ir">The impulse response</h2>
 <p>The <strong>unit impulse</strong> \(\delta[n]\) is 1 at \(n = 0\) and 0 everywhere else: the shortest, sharpest possible click. The output of the system when the input is an impulse is its <strong>impulse response</strong>:</p>
 \[ h[n] = \mathcal{H}\{\delta\}[n] \]
-<p>For a car cabin, the impulse response from a speaker to an ear looks like this: nothing for a few milliseconds while the sound travels (2.9 ms per metre); a sharp peak, the <em>direct sound</em>; then a cluster of separate smaller peaks, the <em>early reflections</em> from the windscreen, side windows, roof and seats; then a dense, decaying "tail" of countless reflections, the <em>reverberation</em>. In a car the tail dies away by 60 dB within about 50 to 100 ms, much faster than in a living room (300–600 ms), because the cabin is small and full of absorbing seats (Lecture 8).</p>
+<p>For a car cabin, the impulse response from a speaker to an ear looks like this: nothing for a few milliseconds while the sound travels (2.9 ms per metre); a sharp peak, the <em>direct sound</em>; then a cluster of separate smaller peaks, the <em>early reflections</em> from the windscreen, side windows, roof and seats; then a dense, decaying "tail" of countless reflections, the <em>reverberation</em>. In a car the tail dies away by 60 dB within about 50 to 100 ms at mid and high frequencies, much faster than in a living room (300–600 ms), because the cabin is small and full of absorbing seats (Lecture 8).</p>
 <figure>
 <svg viewBox="0 0 640 200" role="img" aria-label="Sketch of a cabin impulse response: silence, direct sound, early reflections and a decaying tail">
   <g fill="none" stroke="currentColor" stroke-width="1.5">
@@ -76,7 +76,7 @@
 <h2 id="freq">The frequency response</h2>
 <p>Feed an LTI system a complex exponential, \(x[n] = e^{j\omega n}\) (a sinusoid at normalized frequency \(\omega = 2\pi f / f_s\)):</p>
 \[ y[n] = \sum_k h[k]\,e^{j\omega(n-k)} = e^{j\omega n}\underbrace{\sum_k h[k]\,e^{-j\omega k}}_{H(e^{j\omega})} \]
-<p>The output is the <em>same</em> sinusoid, multiplied by a complex number \(H(e^{j\omega})\) that depends only on the frequency. In linear-algebra language, sinusoids are the <strong>eigenfunctions</strong> of every LTI system, and \(H\) gives the eigenvalues. An LTI system can never create a new frequency; it can only change the amplitude and phase of the frequencies that are already there.</p>
+<p>The output is the <em>same</em> sinusoid, multiplied by a complex number \(H(e^{j\omega})\) that depends only on the frequency. In linear-algebra language, complex exponentials are the <strong>eigenfunctions</strong> of every LTI system, and \(H\) gives the eigenvalues. An LTI system can never create a new frequency; it can only change the amplitude and phase of the frequencies that are already there.</p>
 <p>\(H(e^{j\omega})\), the <strong>frequency response</strong>, is the Fourier transform of the impulse response. Write it in polar form:</p>
 \[ H(e^{j\omega}) = |H(e^{j\omega})|\, e^{j\varphi(\omega)} \]
 <ul>
@@ -91,7 +91,7 @@
 <p>Convolving directly with an impulse response of \(M\) samples costs \(M\) multiplications per output sample. A binaural cabin response of 0.25 s at 48 kHz has 12 000 samples: 576 million multiplications per second per ear per speaker. Far too slow. The convolution theorem offers a shortcut: FFT the input block and the impulse response, multiply, inverse FFT. Two cautions:</p>
 <ul>
 <li>The DFT is periodic, so multiplying DFTs gives <strong>circular</strong> convolution: the end of the output wraps around onto its start. To get ordinary (linear) convolution of a length-\(L\) block with a length-\(M\) response, zero-pad both to at least \(L + M - 1\) samples.</li>
-<li>Real-time audio arrives in small blocks. <strong>Overlap-add</strong> convolves each block separately and adds the overlapping tails. For long responses the response itself is cut into partitions, each convolved by FFT and delayed appropriately (<strong>uniformly partitioned convolution</strong> [Wefers2015]), so latency stays at one block while the cost stays near \(\log M\) per sample. The headphone renderer in this project works this way (<code>engine/auralizer.py</code>).</li>
+<li>Real-time audio arrives in small blocks. <strong>Overlap-add</strong> convolves each block separately and adds the overlapping tails. For long responses the response itself is cut into partitions, each convolved by FFT and delayed appropriately (<strong>uniformly partitioned convolution</strong> [Wefers2015]), so latency stays at one block of \(N\) samples while the cost per output sample is about \(\log N\) for the transforms plus \(M/N\) spectral multiply-adds, far below the \(M\) of direct convolution. The headphone renderer in this project works this way, using the closely related <strong>overlap-save</strong> variant, which discards the wrapped-around part of each output block instead of adding tails (<code>engine/auralizer.py</code>).</li>
 </ul>
 
 <h2 id="phase">Phase, phase delay and group delay</h2>
@@ -123,12 +123,12 @@
 <p>Suppose a cabin response has a dip at 150 Hz. Can EQ fix it? Only if the inverse filter \(1/H\) exists as a stable, causal system. The answer depends on the phase, not just the magnitude.</p>
 <p>Many different systems share the same magnitude response and differ only in phase. Among them, one has the least possible delay: its energy arrives as early as possible. It is called <strong>minimum phase</strong>. In z-transform terms (Lecture 4) all its zeros lie inside the unit circle. Two facts make it special:</p>
 <ul>
-<li>A minimum-phase system has a stable, causal inverse, which is again minimum phase. Its dips can be filled and its peaks cut, in time as well as in level.</li>
+<li>A minimum-phase system whose zeros lie strictly inside the unit circle has a stable, causal inverse, which is again minimum phase. Its peaks can be cut and its moderate dips filled, in time as well as in level. (A zero on the circle is a true null; its inverse would need infinite gain.)</li>
 <li>Its phase is completely determined by its magnitude (through the Hilbert transform). So correcting the magnitude with a minimum-phase EQ also corrects the phase.</li>
 </ul>
 <p>Any stable system can be split into a minimum-phase part and an <strong>allpass</strong> part (magnitude 1 at every frequency, phase only):</p>
 \[ H(e^{j\omega}) = H_{\min}(e^{j\omega})\;H_{\text{ap}}(e^{j\omega}) \]
-<p>The allpass part, the <strong>excess phase</strong>, cannot be inverted causally: its inverse would need to know the future. A car cabin is <em>mixed phase</em>. Its dips caused by a reflection arriving out of phase (the comb filter of Lecture 1, when the reflection is nearly as strong as the direct sound) are often non-minimum-phase, and they move whenever the head moves. Boosting them wastes amplifier power, stresses the driver, and fixes the response only at one point. Peaks from modes, on the other hand, are largely minimum phase and respond well to cuts. That is the physics behind the "prefer cuts" rule of the calibration (<code>eqfit.py</code>, Lecture 13).</p>
+<p>The allpass part, the <strong>excess phase</strong>, cannot be inverted causally: its inverse would need to know the future. A car cabin is <em>mixed phase</em>. Its deep dips come from paths arriving out of phase (the comb filter of Lecture 1). With a single reflection weaker than the direct sound, the dip is still minimum phase, but it is deep, narrow and tied to one position (Exercise 7). When a later path is stronger than the first (at a seat shadowed from the speaker), or many paths combine, zeros can move outside the unit circle and the dip becomes non-minimum-phase. Either way, the dips move whenever the head moves. Boosting them wastes amplifier power, stresses the driver, and fixes the response only at one point. Peaks from modes, on the other hand, are largely minimum phase and respond well to cuts. That is the physics behind the "prefer cuts" rule of the calibration (<code>eqfit.py</code>, Lecture 13).</p>
 <div class="lab" id="mp">
   <h4>Lab: same magnitude, different phase</h4>
   <svg id="mpIr" role="img" aria-label="Impulse response of the filter"></svg>
@@ -165,14 +165,14 @@
 </ol>
 <p>A long FFT is needed so the cepstrum does not alias, and very deep notches (log of nearly zero) must be floored first. <code>anc._min_phase()</code> and <code>binaural.minimum_phase()</code> are about ten lines each.</p>
 <h3>Why rooms are rarely invertible</h3>
-<p>Neely and Allen (1979) showed that measured room impulse responses typically have zeros both inside and outside the unit circle, so no stable causal inverse exists, and that inverses designed for one point make the response worse at nearby points. Multiple-point (spatially averaged) equalization [Elliott1989] is the standard answer and is what the calibration does.</p>
+<p>Neely and Allen (1979) found that a room impulse response was non-minimum-phase, with zeros outside the unit circle, so no stable causal inverse exists; they proposed inverting only its minimum-phase part. Later work showed that an inverse designed for one point makes the response worse once the listener moves by more than a small fraction of a wavelength, a few centimetres at 1 kHz [Radlovic2000]. Multiple-point (spatially averaged) equalization [Elliott1989] is the standard answer and is what the calibration does.</p>
 
 <h2 id="ex">Exercises</h2>
 <ol class="ex">
 <li>Convolve \(x = [1, 2, 3]\) with \(h = [1, 0, 0.5]\) by hand.
 <details><summary>Answer</summary>y[0] = 1, y[1] = 2, y[2] = 3 + 0.5 = 3.5, y[3] = 1, y[4] = 1.5. So y = [1, 2, 3.5, 1, 1.5]: the input plus a half-size copy two samples later.</details></li>
 <li>An impulse response is 0.3 s long at 48 kHz, and the audio block is 256 samples. What FFT size do you need for one block with direct FFT convolution, and why is this wasteful?
-<details><summary>Answer</summary>14 400 + 256 − 1 = 14 655, so 16 384 points. Every 256 new samples then cost a pair of 16 384-point FFTs and 16 384 complex multiplications: roughly 30 times the work per sample of 512-point transforms. Collecting bigger input blocks makes the FFTs efficient again but adds latency (a 14 400-sample block waits 0.3 s). Cutting the response into 56 partitions of 256 samples keeps every FFT at 512 points and the latency at one block.</details></li>
+<details><summary>Answer</summary>14 400 + 256 − 1 = 14 655, so 16 384 points. Every 256 new samples then cost a pair of 16 384-point FFTs and 16 384 complex multiplications: roughly 50 times the transform work per sample of 512-point transforms (counting \(N\log_2 N\): 16 384 × 14 against 512 × 9 per block). Collecting bigger input blocks makes the FFTs efficient again but adds latency (a 14 400-sample block waits 0.3 s). Cutting the response into 57 partitions of 256 samples (14 400/256 = 56.25, rounded up) keeps every FFT at 512 points and the latency at one block.</details></li>
 <li>A system has phase \(\varphi(f) = -2\pi f \cdot 2\,\text{ms} - 0.5\) rad. What are its phase delay and group delay at 100 Hz and 1 kHz?
 <details><summary>Answer</summary>Group delay = 2 ms at all frequencies (the constant does not matter). Phase delay = 2 ms + 0.5/(2πf): 2.80 ms at 100 Hz, 2.08 ms at 1 kHz.</details></li>
 <li>Why can a delay of 5 ms be "inverted" by a computer that plays a recording, but not by a live processor?
@@ -199,6 +199,7 @@
 <li>Oppenheim and Schafer, <em>Discrete-Time Signal Processing</em>, chapter 5 (minimum phase, allpass, group delay) and chapter 13 (cepstrum).</li>
 <li>J. O. Smith III, <em>Introduction to Digital Filters with Audio Applications</em>, W3K, 2007, free online at CCRMA.</li>
 <li>S. T. Neely, J. B. Allen, "Invertibility of a room impulse response," <em>J. Acoust. Soc. Am.</em> 66(1):165–169, 1979.</li>
+<li>B. D. Radlović, R. C. Williamson, R. A. Kennedy, "Equalization in an acoustic reverberant environment: robustness results," <em>IEEE Trans. Speech Audio Process.</em> 8(3):311–319, 2000 [Radlovic2000].</li>
 </ul>
 </div></main>
 <script>

@@ -5,15 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hearing the car on headphones</title>
 <meta name="claude:search" content="Lecture on auralization: hearing a car&#x27;s sound system on headphones. Binaural rendering per seat from the cabin model, image sources and late reverberation, the spherical head model with pinna echoes, measured HRTFs in the SOFA format (SADIE II KEMAR), diffuse-field equalization, headphone correction to a diffuse-field target versus the Harman target, loudness compensation from ISO 226 fitted with biquads, a road, tyre and wind noise model with speed laws and diffuse-field interaural coherence, speed-dependent volume, uniformly partitioned convolution and its cost, and the limits of headphone listening. Labs play driving noise at any speed, show diffuse-field coherence, and count the cost of convolution.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="course.css">
 <script src="course.js"></script>
 </head>
 <body>
-<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 18 of 23</span></header>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 18 of 26</span></header>
 <section class="band">
   <div class="wrap hero">
     <div>
@@ -24,7 +22,7 @@
         <li>Why the head model must add no colour, and how the headphones are taken out</li>
         <li>What driving noise sounds like at 50 and at 130 km/h, and what it does to a tune</li>
       </ul>
-      <p class="dim">Relies on: Lectures 7, 8, 10, 11, 15.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, logarithms), Lectures 7, 8, 10, 11, 15.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Lab: driving noise at the ears</h4>
@@ -35,7 +33,7 @@
         <button id="rnp" type="button">Play 4 s at this speed (headphones)</button>
       </div>
       <div class="readout" id="rnRead"></div>
-      <p class="dim">The project's noise model (<code>roadnoise.py</code>). Playback keeps the relative levels between speeds and cabins, so step from 50 to 130 km/h and listen to the wind take over. Set your volume once, at 100 km/h, to a comfortable level.</p>
+      <p class="dim">The project's noise model (<code>roadnoise.py</code>). Playback keeps the relative levels between speeds and cabins, so step from 50 to 130 km/h and listen to the wind take over the treble. Set your volume once, at 100 km/h, to a comfortable level.</p>
     </div>
   </div>
 </section>
@@ -57,12 +55,12 @@
 <p>The structural head model is simple and smooth, but it is not anyone's real head: front-back and elevation cues are weaker than with a measured set.</p>
 
 <h2 id="hrtf">Measured heads</h2>
-<p>A head-related transfer function (HRTF) is what a head, its outer ears and torso do to sound from one direction, measured in both ear canals. A measured set carries the cues a model approximates: the pinna notches that separate front from back and up from down, and the exact time and level differences [Algazi2001]. The project reads sets in the SOFA format (AES69), stored as pairs of impulse responses per measured direction, and uses SADIE II KEMAR (University of York) with 8 802 directions a few degrees apart (<code>hrtf.py</code>). For each image source it maps the direction into the set's frame and takes the nearest measured direction: with this density, the error is about the localization blur of real listeners (about 1° ahead, several degrees to the side) [Blauert1997]. It also references every response to the head centre, by removing the common delay of the measurement (loudspeaker distance and system latency), so that only the interaural differences remain. The <code>measured-hrtf</code> check reads 0.79 ms ITD and 19.8 dB ILD at 4 kHz for a source at 90°, and 1.0 dB ILD straight ahead, as expected for a near-symmetric dummy head.</p>
+<p>A head-related transfer function (HRTF) is what a head, its outer ears and torso do to sound from one direction, measured in both ear canals. A measured set carries the cues a model approximates: the pinna notches that separate front from back and up from down, and the exact time and level differences [Algazi2001]. The project reads sets in the SOFA format (AES69), stored as pairs of impulse responses per measured direction, and uses SADIE II KEMAR (University of York) with 8 802 directions a few degrees apart (<code>hrtf.py</code>). For each image source it maps the direction into the set's frame and takes the nearest measured direction. The error is 2.4° on average and at most 7.5°, between the elevation rings near ear height, which are 15° apart; that is comparable to the localization blur of real listeners (about ±3.6° straight ahead, about ±10° to the side, and more in elevation) [Blauert1997]. It also references every response to the head centre, by removing the common delay of the measurement (loudspeaker distance and system latency), so that only the interaural differences remain. The <code>measured-hrtf</code> check reads 0.79 ms ITD and 19.8 dB ILD at 4 kHz for a source at 90°, and 1.0 dB ILD straight ahead, as expected for a near-symmetric dummy head.</p>
 
 <h2 id="df">Diffuse-field equalization</h2>
-<p>Every HRTF has a strong overall colour: the ear canal resonance near 3 kHz adds 10–15 dB, and a dummy head adds its own. If the renderer kept that colour, then headphones (which also produce an ear-canal resonance when they excite the ear) would apply it twice. The cure is to divide every HRTF by the average over all directions, the <strong>diffuse-field</strong> response [Moller1992]:</p>
+<p>Every HRTF has a strong overall colour: measured at the eardrum, the resonances of the outer ear (concha and ear canal) add up to 15–20 dB near 3 kHz, and a dummy head adds its own. If the renderer kept that colour, then headphones (which also produce an ear-canal resonance when they excite the ear) would apply it twice. The cure is to divide every HRTF by the average over all directions, the <strong>diffuse-field</strong> response [Moller1992]:</p>
 \[ |H_{\text{DF}}(f)|^2 = \sum_i w_i\,|H(\Omega_i, f)|^2, \qquad H_{\text{eq}}(\Omega, f) = \frac{H(\Omega, f)}{|H_{\text{DF}}(f)|} \]
-<p>with weights \(w_i\) for the solid angle each measured direction represents. After this the head keeps every <em>directional</em> difference but adds no colour on average: a sound arriving equally from all directions plays back flat. The <code>diffuse-field</code> check confirms the rendering is flat within 1 dB from 200 Hz to 16 kHz (0 dB measured); for the measured set, the deviation is 0.01 dB. Tone changes heard on the headphones come from the car, not from the model.</p>
+<p>with weights \(w_i\), summing to 1, for the solid angle each measured direction represents; the project averages over both ears as well. (For the measured set it finds the weights by counting how many of 2048 evenly spread directions fall nearest to each measured one, and holds the correction flat below 150 Hz.) In practice the division is done by a minimum-phase filter with magnitude \(1/|H_{\text{DF}}|\), so it adds no delay. After this the head keeps every <em>directional</em> difference but adds no colour on average: a sound arriving equally from all directions plays back flat. The <code>diffuse-field</code> check confirms the rendering is flat within 1 dB from 200 Hz to 16 kHz (0 dB measured); for the measured set, the deviation is 0.01 dB. Tone changes heard on the headphones come from the car, not from the model.</p>
 
 <h2 id="hp">Correcting the headphones</h2>
 <p>Headphones are far from neutral. A closed-back studio model like the Beyerdynamic DT 770 Pro has a strong bass shelf and a treble peak near 6.4 kHz that would colour every tune you judge. The renderer's output is meant for headphones that are themselves diffuse-field flat [Moller1995], so the matching correction is</p>
@@ -75,13 +73,13 @@
 <h2 id="noise">Driving noise</h2>
 <p>A car tune is never heard in silence. At motorway speed the cabin holds 60–70 dB(A) of noise, which masks the bass and the quiet details (Lecture 10). That is why car target curves lift the bass, and why cars raise the volume with speed. The project's model has three sources, each with a spectrum and a speed law (levels are illustrative, not a particular car):</p>
 <ul>
-<li><strong>Structure-borne road noise</strong>: tyre vibration carried through the suspension into the body, the low rumble from 30 to 200 Hz.</li>
-<li><strong>Airborne tyre noise</strong>: tread impact and air pumping, a hump around 600–1200 Hz. Both tyre parts rise with speed as \(B\log_{10}v\), with \(B\) = 35 dB per decade [SandbergEjsmont2002].</li>
-<li><strong>Wind noise</strong>: turbulence at the mirrors, pillars and seals, broadband and stronger at high frequencies. Aeroacoustic dipole sources radiate power proportional to \(U^6\) [Curle1955], so 60 dB per decade: wind takes over above about 100 km/h.</li>
+<li><strong>Structure-borne road noise</strong>: tyre vibration carried through the suspension into the body. In this model its spectrum is flat from 25 to 80 Hz and falls only 6 dB per octave above, so besides the low rumble it is also the loudest source up to about 600 Hz, and the largest part of the dB(A) total. (Real structure-borne noise falls faster above a few hundred hertz.)</li>
+<li><strong>Airborne tyre noise</strong>: tread impact and air pumping, a hump around 600–1200 Hz. Tyre/road noise rises with speed as \(B\log_{10}v\), with \(B\) = 25–40 dB per decade for car tyres [SandbergEjsmont2002]; the model uses 35 for the airborne part and assumes the same law for the structure-borne part.</li>
+<li><strong>Wind noise</strong>: turbulence at the mirrors, pillars and seals: broadband, flat from 400 Hz to 1 kHz and falling only 3 dB per octave above, more slowly than the other sources. Aeroacoustic dipole sources radiate power proportional to \(U^6\) [Curle1955], so 60 dB per decade, 25 dB per decade faster than the tyre: each doubling of speed narrows the gap by 7.5 dB. Wind therefore takes over the treble first: in the model it is the loudest source above about 3 kHz at 100 km/h and above 2.5 kHz at 130 km/h, but in dB(A) overall it passes the airborne tyre noise only near 145 km/h, and the road noise near 190 km/h.</li>
 </ul>
-<p>The total is scaled to the cabin class at 100 km/h (63, 67 or 71 dB(A)). The model gives 48 dB(A) at 30 km/h, 56 at 50, 67 at 100 and 71.4 at 130. At the ears the noise is a <strong>diffuse field</strong>, arriving from every direction at once. Two points a distance \(d\) apart in a diffuse field have a coherence</p>
+<p>The total is scaled to the cabin class at 100 km/h (63, 67 or 71 dB(A)). The model gives 48 dB(A) at 30 km/h, 56 at 50, 67 at 100 and 71.4 at 130. At the ears the noise is a <strong>diffuse field</strong>, arriving from every direction at once. Two points a distance \(d\) apart in a diffuse field have a coherence (here the correlation coefficient of the two pressures at each frequency; the magnitude-squared coherence that tools such as <code>scipy.signal.coherence</code> estimate is its square)</p>
 \[ \gamma(f) = \frac{\sin kd}{kd}, \qquad k = \frac{2\pi f}{c} \]
-<p>[Cook1955]. With a head between the ears, they decorrelate as two points further apart would, because the path goes around the head; the project uses an effective spacing of 0.18 m [Lindevald1986] and synthesizes the left and right noise with exactly that coherence: \(N_R = \gamma N_L + \sqrt{1 - \gamma^2}\,N_2\), per frequency, with \(N_2\) an independent noise. The <code>road-noise</code> check measures 66.9 dB(A) rendered against 67.0 modelled, and a coherence error of 0.031.</p>
+<p>[Cook1955]. With a head between the ears, they decorrelate as two points further apart would, because the path goes around the head: the fit of [Lindevald1986] to measurements uses about 2.2 times the ear spacing, near 0.38 m, which moves the first zero down to about 450 Hz. The project uses a simpler 0.18 m, about the ear spacing itself, so its noise is more alike at the two ears below 1 kHz than at real ears. It synthesizes the left and right noise with exactly that coherence: \(N_R = \gamma N_L + \sqrt{1 - \gamma^2}\,N_2\), per frequency, with \(N_2\) an independent noise. The <code>road-noise</code> check measures 66.9 dB(A) rendered against 67.0 modelled, and a coherence error of 0.031.</p>
 <div class="lab" id="coh">
   <h4>Lab: coherence between two points in a diffuse field</h4>
   <svg id="cohSvg" role="img" aria-label="Coherence of a diffuse field versus frequency for a given spacing"></svg>
@@ -106,7 +104,7 @@
   <div class="readout" id="cvRead"></div>
   <p>Counting real multiply-adds, with an FFT of size \(M\) costing about \(2M\log_2 M\). The cost falls as the blocks grow, until one block holds the whole response; the price is latency (one block). A real-time renderer therefore chooses the block size for latency and accepts the cost. Non-uniform partitions, short blocks for the start of the response and long ones for the tail, get low latency and low cost together [Wefers2015].</p>
 </div>
-<p>The project's <code>realtime</code> check runs the full chain (20 speakers, 16 channels, loudness, road noise, headphone EQ, object renderer and an alert) at 29% mean load and 46% at the 99th percentile in 512-sample blocks.</p>
+<p>The project's <code>realtime</code> check runs the full chain (20 speakers, 16 channels, loudness, road noise, headphone EQ, object renderer and an alert) at 31% mean load and 63% at the 99th percentile in 512-sample blocks (machine dependent).</p>
 
 <h2 id="limits">What headphones cannot do</h2>
 <p>An honest list, because a tool that is trusted beyond its limits is dangerous:</p>
@@ -115,6 +113,7 @@
 <li><strong>No head tracking.</strong> In a car, turning your head moves the sound relative to your ears; on headphones without tracking, the whole car turns with you.</li>
 <li><strong>No body.</strong> Below 100 Hz a large part of bass in a car is felt: the seat and the floor vibrate, the chest is excited. Headphones deliver only the ear part, so bass on headphones is judged as weaker than in the car at the same ear level.</li>
 <li><strong>Fit.</strong> Seal and placement change the bass by several dB from one listener to another.</li>
+<li><strong>Not validated in the car.</strong> The project has not compared judgements made on headphones with judgements made in the car; until that is done, agreement between the two is an assumption.</li>
 </ul>
 <p>The project's answer is to use the headphones for <em>comparisons</em> (tune A versus tune B on the same headphones, level-matched, Lecture 19), where most of these errors cancel, and to keep the final judgement for the car.</p>
 
@@ -152,7 +151,7 @@
 <li><em>(Harder.)</em> Why does the project correct headphones to the diffuse field rather than to the Harman target, and when would the Harman target be the right choice?
 <details><summary>Answer</summary>The binaural renderer is diffuse-field equalized: its output assumes diffuse-field-flat headphones. The car's own target curve, with its bass lift, is already in the tune; a Harman correction would add a second bass shelf. Harman would be right for plain stereo music listening without a renderer, where a listener's preferred in-room-like tonality is wanted from the headphone alone.</details></li>
 <li><em>(Harder.)</em> A listener reports that the bass sounds weaker on headphones than in the car, at the same measured ear level. Give two physical reasons.
-<details><summary>Answer</summary>(1) Body vibration: in the car, low frequencies are also felt through the seat, floor and chest; headphones deliver only the eardrum pressure. (2) Leakage: a headphone's seal is rarely perfect, and a small leak loses bass. A third: the occlusion effect and the difference between ear-simulator measurements and real ears.</details></li>
+<details><summary>Answer</summary>(1) Body vibration: in the car, low frequencies are also felt through the seat, floor and chest; headphones deliver only the eardrum pressure. (2) Physiological noise: a closed headphone seals the ear canal, so low-frequency body noise (pulse, blood flow, muscles) is trapped there and partly masks quiet bass. It is one explanation offered for the "missing 6 dB": at low frequencies, more pressure at the ear has long been reported to be needed over headphones than from loudspeakers for the same loudness. A third, if "the same level" was set from an ear-simulator measurement: a poorer seal on the real listener loses bass that the simulator did not show.</details></li>
 </ol>
 
 <h2 id="summary">Summary</h2>
@@ -173,6 +172,7 @@
 <li>F. Wefers, <em>Partitioned Convolution Algorithms for Real-Time Auralization</em>, Logos, 2015 [Wefers2015].</li>
 <li>U. Sandberg, J. A. Ejsmont, <em>Tyre/Road Noise Reference Book</em>, Informex, 2002 [SandbergEjsmont2002].</li>
 <li>R. K. Cook et al., "Measurement of correlation coefficients in reverberant sound fields," <em>J. Acoust. Soc. Am.</em> 27(6):1072–1077, 1955 [Cook1955].</li>
+<li>I. M. Lindevald, A. H. Benade, "Two-ear correlation in the statistical sound fields of rooms," <em>J. Acoust. Soc. Am.</em> 80(2):661–664, 1986 [Lindevald1986].</li>
 <li>J. Blauert, <em>Spatial Hearing</em>, rev. ed., MIT Press, 1997 [Blauert1997].</li>
 </ul>
 </div></main>
@@ -241,7 +241,8 @@
 }
 </script>
 <footer class="band"><div class="wrap pn"><a href="17-rendering.html"><small>Previous · Lecture 17</small>Spatial rendering in the car</a><a href="19-evaluation.html"><small>Next · Lecture 19</small>Judging sound fairly</a></div></footer>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
 </body>
 </html>

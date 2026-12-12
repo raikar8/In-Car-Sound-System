@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lecture 0 · The maths toolkit</title>
+<meta name="claude:search" content="Lecture 0 of a course on car audio: the mathematics the course uses, taught from scratch. Units and prefixes, logarithms and decibels, sines and radians, complex numbers and phasors, derivatives and the mass on a spring, sums and averages, vectors, matrices and least squares, probability and the binomial test. Interactive labs for decibels, phasors, resonance and coin-toss listening tests.">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="course.css">
+<script src="course.js"></script>
+</head>
+<body>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 0 · The maths toolkit</span></header>
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Lecture 0 · The maths toolkit</h1>
+      <p class="lede">Everything in this course is built from a small set of mathematical tools. This lecture teaches each one from scratch, with the car-audio question it answers, so that no later lecture assumes something you have not seen.</p>
+      <ul>
+        <li>Logarithms and decibels, the language of every level in audio</li>
+        <li>Sines, complex numbers and phasors, the language of frequency</li>
+        <li>Matrices and probability, the language of calibration and listening tests</li>
+      </ul>
+      <p class="dim">Relies on: school algebra. If you are comfortable with complex numbers, matrices and the binomial distribution, skim the summary and go to Lecture 1.</p>
+    </div>
+    <div class="lab" id="dbl">
+      <h4>A decibel is a ratio</h4>
+      <svg id="dbSvg" role="img" aria-label="Plot of level in decibels against the amplitude ratio on a logarithmic axis, with the chosen ratio marked"></svg>
+      <div class="controls">
+        <label>Level change <output for="dbv">+6 dB</output><input id="dbv" type="range" min="-40" max="40" step="0.5" value="6" aria-label="Level change in decibels"></label>
+      </div>
+      <div class="readout" id="dbRead"></div>
+      <p>The same number of decibels means one amplitude ratio and one power ratio. Try +3, +6, +10 and +20 dB.</p>
+    </div>
+  </div>
+</section>
+<nav class="toc" aria-label="Sections"><a href="#use">How to use it</a><a href="#units">Units</a><a href="#log">Logarithms</a><a href="#trig">Sines</a><a href="#cx">Complex numbers</a><a href="#calc">Rates of change</a><a href="#sums">Sums and averages</a><a href="#lin">Vectors and matrices</a><a href="#prob">Probability</a><a href="#plots">Reading plots</a><a href="#ex">Exercises</a><a href="#sum">Summary</a></nav>
+<main class="band"><div class="text">
+
+<h2 id="use">How to use this lecture and the course</h2>
+<p>Each section below starts with the question from car audio that the tool answers, then the tool itself, then a worked example. You do not need to master all of it before Lecture 1: read the sections on units, logarithms and sines now, and come back to the others when a lecture points here. Every lecture lists what it relies on at the top.</p>
+<p>The course has two tracks. The <strong>core track</strong> is what anyone tuning a car sound system should know: Lectures 1, 4–11, 13, 14, 16, 23–25 and the capstone, using the maths of sections 1–6 below. The <strong>advanced track</strong> adds the full signal-processing and research material: Lectures 2, 3, 12, 15, 17–22 and every "Going deeper" section, using all of this lecture. The <a href="glossary.html">glossary</a> defines every term and symbol in one place.</p>
+
+<h2 id="units">1. Units, prefixes and scientific notation</h2>
+<p><em>Question: how can 0.00002 Pa and 20 000 Hz appear in the same sentence without mistakes?</em></p>
+<p>Audio spans enormous ranges, so numbers are written with SI prefixes or powers of ten. A power of ten \(10^n\) is 1 followed by \(n\) zeros, and \(10^{-n}\) is one divided by that.</p>
+<div class="scroll"><table>
+<thead><tr><th>Prefix</th><th>Symbol</th><th>Factor</th><th>Example in this course</th></tr></thead>
+<tbody>
+<tr><td>micro</td><td>µ</td><td>\(10^{-6}\)</td><td>20 µPa, the threshold of hearing</td></tr>
+<tr><td>milli</td><td>m</td><td>\(10^{-3}\)</td><td>2.9 ms, the time sound needs for one metre</td></tr>
+<tr><td>kilo</td><td>k</td><td>\(10^{3}\)</td><td>48 kHz, the sample rate</td></tr>
+<tr><td>mega</td><td>M</td><td>\(10^{6}\)</td><td>a million operations per second of DSP work</td></tr>
+</tbody></table></div>
+<p>The units you will meet most: the <strong>pascal</strong> (Pa, one newton per square metre) for pressure; the <strong>hertz</strong> (Hz, one per second) for frequency; the <strong>second</strong> and millisecond for time; the <strong>metre</strong> for distance and wavelength; the <strong>watt</strong> (W) for power; the <strong>volt</strong> (V) and <strong>ohm</strong> (Ω) in amplifiers and speakers. Always carry units through a calculation: if the answer to "how long?" comes out in metres, something went wrong.</p>
+<p class="dim">Worked example. Sound travels 343 m/s. How long does it need for 1.2 m? \(t = 1.2\ \text{m} / 343\ \text{m/s} = 0.0035\ \text{s} = 3.5\ \text{ms}\). The metres cancel, leaving seconds.</p>
+
+<h2 id="log">2. Logarithms and the decibel</h2>
+<p><em>Question: the quietest sound we hear and the loudest we can bear differ by a factor of a million in pressure. How do we talk about that range?</em></p>
+<p>The logarithm answers "which power?": \(\log_{10} x = y\) means \(10^y = x\). So \(\log_{10} 1000 = 3\), \(\log_{10} 1 = 0\), \(\log_{10} 0.01 = -2\). Logarithms turn multiplication into addition, which is exactly why audio uses them: a chain of gains multiplies, but their decibels add.</p>
+\[ \log(ab) = \log a + \log b, \qquad \log\frac{a}{b} = \log a - \log b, \qquad \log a^n = n\log a \]
+<p>Two values worth memorizing: \(\log_{10} 2 \approx 0.301\) and \(\log_{10} 3 \approx 0.477\). With the rules above they give most others: \(\log_{10} 4 = 2 \times 0.301 = 0.602\), \(\log_{10} 5 = 1 - 0.301 = 0.699\).</p>
+<h3>The decibel</h3>
+<p>A decibel (dB) expresses a ratio on a logarithmic scale. For quantities that are powers (watts, intensity, energy) the ratio is multiplied by 10; for amplitudes (pressure, voltage, the gain of a filter), whose square is a power, by 20:</p>
+\[ L = 10\log_{10}\frac{P}{P_0}\ \text{dB (powers)}, \qquad L = 20\log_{10}\frac{p}{p_0}\ \text{dB (amplitudes)} \]
+<p>Both give the same answer for the same physical change, because doubling an amplitude quadruples the power: \(20\log_{10}2 = 10\log_{10}4 = 6.02\) dB. A decibel value is always relative to a reference \(P_0\) or \(p_0\). When the reference is fixed, the unit says so: dB SPL is relative to 20 µPa, dBFS to the largest number a digital system can hold. Lecture 1 builds on this.</p>
+<div class="idea"><b>Key idea.</b> +6 dB doubles an amplitude, +3 dB doubles a power, +10 dB multiplies a power by ten, +20 dB multiplies an amplitude by ten. Negative decibels are ratios below one. 0 dB is a ratio of exactly one.</div>
+<p>Going back from decibels to a ratio uses the inverse, the power of ten: amplitude ratio \(= 10^{L/20}\), power ratio \(= 10^{L/10}\). The lab at the top of the page does both.</p>
+<p class="dim">Worked example. An equalizer cuts 4 dB. By what factor does it multiply the pressure? \(10^{-4/20} = 10^{-0.2} = 0.63\). The power falls to \(10^{-0.4} = 0.40\), a little less than half.</p>
+<h3>The natural logarithm</h3>
+<p>Mathematics also uses the logarithm to base \(e \approx 2.718\), written \(\ln\). It appears wherever something decays at a rate proportional to its size, such as a reverberant sound or a charging capacitor: \(x(t) = x_0 e^{-t/\tau}\). Converting is a constant factor: \(\ln x = 2.303\log_{10} x\).</p>
+
+<h2 id="trig">3. Sines, radians and frequency</h2>
+<p><em>Question: what is a "tone", and how do we describe being "out of phase"?</em></p>
+<p>Imagine a point moving around a circle of radius \(A\) at a steady speed. Its height above the centre, plotted against time, is a <strong>sine wave</strong>; its horizontal position is a <strong>cosine</strong>. Angles are measured in <strong>radians</strong>: a full turn is \(2\pi\) radians (360°), so one radian is about 57.3°. If the point makes \(f\) turns per second, its angle grows at the <strong>angular frequency</strong> \(\omega = 2\pi f\) radians per second, and</p>
+\[ x(t) = A\cos(\omega t + \varphi) = A\cos(2\pi f t + \varphi) \]
+<p>\(A\) is the <strong>amplitude</strong>, \(f\) the <strong>frequency</strong> in hertz, \(T = 1/f\) the <strong>period</strong>, and \(\varphi\) the <strong>phase</strong>: where the point is on the circle at \(t = 0\). Sound is a tiny pressure that follows exactly this shape for a pure tone, and Lecture 2 shows that every sound is a sum of such tones.</p>
+<p>Two identities do most of the work later:</p>
+\[ \cos^2\theta + \sin^2\theta = 1, \qquad \cos(a)\cos(b) = \tfrac12\big[\cos(a - b) + \cos(a + b)\big] \]
+<p>The first says the point stays on the circle. The second says that multiplying two tones gives their difference and sum frequencies; it explains beats, distortion products and how a lock-in measurement works.</p>
+<p class="dim">Worked example. A delay of \(\tau = 0.5\) ms shifts a 1 kHz tone by \(2\pi f\tau = 2\pi \times 1000 \times 0.0005 = \pi\) radians, half a cycle: a copy delayed by 0.5 ms cancels the original at 1 kHz. At 500 Hz the same delay is only a quarter cycle.</p>
+
+<h2 id="cx">4. Complex numbers and phasors</h2>
+<p><em>Question: when two speakers play the same tone with different delays, how loud is the sum? Adding cosines with different phases by trigonometry is painful. Complex numbers make it arithmetic.</em></p>
+<p>A complex number \(z = a + jb\) is a point in a plane: \(a\) is its <strong>real part</strong> (horizontal), \(b\) its <strong>imaginary part</strong> (vertical), and \(j\) is a number with \(j^2 = -1\). (Mathematicians write \(i\); engineers use \(j\) because \(i\) is electric current.) The same point can be described by its distance from the origin, the <strong>magnitude</strong> \(|z|\), and its angle, the <strong>argument</strong> or <strong>phase</strong> \(\angle z\):</p>
+\[ |z| = \sqrt{a^2 + b^2}, \qquad \angle z = \operatorname{atan2}(b, a), \qquad z = |z|\,(\cos\angle z + j\sin\angle z) \]
+<p><strong>Euler's formula</strong> packs the angle into an exponential:</p>
+\[ e^{j\theta} = \cos\theta + j\sin\theta, \qquad\text{so}\qquad z = |z|\,e^{j\angle z} \]
+<p>The rules follow from ordinary algebra with \(j^2 = -1\):</p>
+<ul>
+<li><strong>Adding</strong> complex numbers adds their arrows tip to tail: \((a + jb) + (c + jd) = (a + c) + j(b + d)\).</li>
+<li><strong>Multiplying</strong> multiplies the magnitudes and adds the angles: \(r_1e^{j\theta_1}\cdot r_2e^{j\theta_2} = r_1r_2\,e^{j(\theta_1 + \theta_2)}\). Multiplying by a complex number is a scaling plus a rotation.</li>
+<li>The <strong>conjugate</strong> \(z^* = a - jb\) mirrors the point; \(zz^* = |z|^2\), a real number.</li>
+</ul>
+<h3>Phasors</h3>
+<p>A tone \(A\cos(\omega t + \varphi)\) is the real part of \(Ae^{j\varphi}\,e^{j\omega t}\). The rotating factor \(e^{j\omega t}\) is the same for every signal at that frequency, so we can drop it and represent the tone by one fixed complex number, its <strong>phasor</strong> \(Ae^{j\varphi}\). Then:</p>
+<ul>
+<li>Adding two tones of the same frequency means adding their phasors.</li>
+<li>Delaying a tone by \(\tau\) multiplies its phasor by \(e^{-j\omega\tau}\): a rotation by \(-\omega\tau\).</li>
+<li>Passing it through any linear filter multiplies its phasor by one complex number \(H\), the filter's <strong>frequency response</strong> at that frequency. \(|H|\) is the gain (20 log10 |H| in dB) and \(\angle H\) the phase shift. Lectures 3 and 4 are built on this single idea.</li>
+</ul>
+<div class="lab" id="ph">
+  <h4>Lab: add two tones as arrows</h4>
+  <svg id="phSvg" role="img" aria-label="Complex plane with two phasor arrows and their sum, next to the corresponding waveforms over time"></svg>
+  <div class="controls">
+    <label>Amplitude 2 <output for="pa">0.8</output><input id="pa" type="range" min="0" max="1.5" step="0.05" value="0.8" aria-label="Amplitude of the second tone"></label>
+    <label>Phase 2 <output for="pp" data-unit="°">120°</output><input id="pp" type="range" min="-180" max="180" step="5" value="120" data-unit="°" aria-label="Phase of the second tone in degrees"></label>
+  </div>
+  <div class="readout" id="phRead"></div>
+  <p>Tone 1 has amplitude 1 and phase 0. The yellow arrow is the sum; its length is the amplitude you hear. At 180° and equal amplitudes the arrows cancel.</p>
+</div>
+<p class="dim">Worked example. Two tones of amplitude 1 at phases 0 and 90°: phasors \(1\) and \(j\). Sum \(1 + j\), magnitude \(\sqrt2 = 1.41\), +3 dB, at phase 45°. Lecture 1 uses exactly this to explain "+3 dB" and "+6 dB".</p>
+
+<h2 id="calc">5. Rates of change: derivatives and a mass on a spring</h2>
+<p><em>Question: why does every loudspeaker have a resonance, and why does its cone move most at low frequencies?</em></p>
+<p>The <strong>derivative</strong> \(dx/dt\) (also written \(\dot x\)) is the rate at which \(x\) changes: the slope of its graph. Position, velocity and acceleration are each the derivative of the one before: \(v = \dot x\), \(a = \dot v = \ddot x\). For a tone the derivative is easy with phasors: differentiating \(e^{j\omega t}\) gives \(j\omega\,e^{j\omega t}\), so <strong>differentiating multiplies a phasor by \(j\omega\)</strong>: the amplitude grows in proportion to frequency and the phase advances by 90°. Integrating divides by \(j\omega\).</p>
+<p>A loudspeaker cone is, to a first approximation, a mass \(m\) on a spring of stiffness \(k\), with friction \(R\), pushed by a force \(F\). Newton's law \(F = ma\) with the spring and friction forces gives a <strong>differential equation</strong>:</p>
+\[ m\ddot x + R\dot x + kx = F(t) \]
+<p>For a tone, replace each derivative by \(j\omega\) and solve for the displacement phasor:</p>
+\[ X = \frac{F}{k - m\omega^2 + j\omega R}, \qquad \omega_0 = \sqrt{\frac{k}{m}}, \qquad Q = \frac{\sqrt{km}}{R} \]
+<p>Below the <strong>resonance</strong> \(f_0 = \omega_0/2\pi\) the spring dominates and \(X \approx F/k\): the displacement is constant. Above it the mass dominates and \(X \approx -F/(m\omega^2)\): displacement falls by a factor of four (12 dB) for every doubling of frequency. Near \(f_0\) the spring and mass forces cancel and only friction limits the motion; the <strong>quality factor</strong> \(Q\) says how much the response peaks there. Lecture 5 turns this into the Thiele–Small model of a real driver.</p>
+<div class="lab" id="ms">
+  <h4>Lab: a mass on a spring</h4>
+  <svg id="msSvg" role="img" aria-label="Displacement response of a mass on a spring against frequency, showing the resonance"></svg>
+  <div class="controls">
+    <label>Moving mass <output for="mm" data-unit=" g">20 g</output><input id="mm" type="range" min="5" max="150" step="1" value="20" data-unit=" g" aria-label="Moving mass in grams"></label>
+    <label>Stiffness <output for="mk" data-unit=" N/mm">1 N/mm</output><input id="mk" type="range" min="0.2" max="5" step="0.1" value="1" data-unit=" N/mm" aria-label="Spring stiffness in newtons per millimetre"></label>
+    <label>Damping Q <output for="mq">0.7</output><input id="mq" type="range" min="0.3" max="5" step="0.05" value="0.7" aria-label="Quality factor"></label>
+  </div>
+  <div class="readout" id="msRead"></div>
+  <p>Displacement for a constant force of 1 N, in decibels relative to 1 mm. Heavier cones resonate lower; stiffer springs higher; less damping (higher Q) gives a sharper peak.</p>
+</div>
+
+<h2 id="sums">6. Sums, averages and the root mean square</h2>
+<p><em>Question: a signal swings positive and negative. How strong is it?</em></p>
+<p>The sigma sign is shorthand for adding: \(\sum_{n=0}^{N-1} x_n = x_0 + x_1 + \dots + x_{N-1}\). The <strong>mean</strong> is \(\bar x = \frac1N\sum x_n\). A sound's pressure averages to zero, so its strength is the <strong>root mean square</strong> (rms): square each value, take the mean, take the square root.</p>
+\[ x_{\mathrm{rms}} = \sqrt{\frac1N\sum_{n=0}^{N-1} x_n^2} \qquad\text{(for a continuous signal: } \sqrt{\tfrac1T\textstyle\int_0^T x^2(t)\,dt}\text{)} \]
+<p>The integral \(\int_0^T x(t)\,dt\) is the continuous version of a sum: the area under the curve. For a sine of amplitude \(A\), \(x_{\mathrm{rms}} = A/\sqrt2\). Power is proportional to the square of the rms value, which is why decibels of power and of rms amplitude agree.</p>
+<p>One sum appears again and again, the <strong>geometric series</strong>: for \(|r| < 1\),</p>
+\[ \sum_{n=0}^{\infty} r^n = 1 + r + r^2 + \dots = \frac{1}{1 - r} \]
+<p>It describes a sound bouncing between two walls and losing a fraction each time, and a recursive (IIR) filter that feeds back a fraction of its output (Lecture 4).</p>
+
+<h2 id="lin">7. Vectors, matrices and least squares</h2>
+<p><em>Question: eleven speakers, twenty-four microphones. Which drive signals make the sound bright at one seat and quiet at another?</em></p>
+<p>A <strong>vector</strong> is a list of numbers, written as a column: the pressures at 24 microphones, or the gains of 11 speakers. A <strong>matrix</strong> is a table of numbers that turns one vector into another. If \(G_{mk}\) is the transfer function from speaker \(k\) to microphone \(m\) at one frequency, the pressures produced by drive signals \(\mathbf q\) are</p>
+\[ \mathbf p = G\,\mathbf q, \qquad p_m = \sum_k G_{mk}\,q_k \]
+<p>Each microphone's pressure is a weighted sum of the speakers' drives: superposition written compactly. The <strong>transpose</strong> \(G^{\mathsf T}\) swaps rows and columns; for complex matrices the <strong>conjugate transpose</strong> \(G^{\mathsf H}\) also conjugates every entry. The <strong>dot product</strong> \(\mathbf a^{\mathsf H}\mathbf b = \sum a_k^* b_k\) measures how much two vectors point the same way, and \(\|\mathbf a\|^2 = \mathbf a^{\mathsf H}\mathbf a\) is the squared length (the total energy).</p>
+<h3>Solving when there is no exact answer</h3>
+<p>We want pressures \(\mathbf p_{\text{target}}\) but have more microphones than speakers, so \(G\mathbf q = \mathbf p_{\text{target}}\) usually has no exact solution. <strong>Least squares</strong> chooses the \(\mathbf q\) that minimizes the squared error \(\|G\mathbf q - \mathbf p_{\text{target}}\|^2\). Setting its derivative to zero gives the <strong>normal equations</strong>; adding a penalty \(\beta\|\mathbf q\|^2\) on the drive effort (<strong>regularization</strong>) keeps the answer sensible when the matrix is nearly singular:</p>
+\[ \mathbf q = \left(G^{\mathsf H}G + \beta I\right)^{-1} G^{\mathsf H}\,\mathbf p_{\text{target}} \]
+<p>\(I\) is the identity matrix (ones on the diagonal) and \(^{-1}\) the matrix inverse, which undoes a matrix the way division undoes multiplication. Sound zones (Lecture 20) are exactly this equation; adaptive filters (Lecture 21) solve the same kind of problem one sample at a time. An <strong>eigenvalue</strong> \(\lambda\) of a square matrix \(R\) is a number for which some vector \(\mathbf v\) is only stretched, not turned: \(R\mathbf v = \lambda\mathbf v\). The spread between the largest and smallest eigenvalues tells how hard a problem is to solve (Lecture 21).</p>
+<p class="dim">Worked example. Two speakers, one microphone: \(G = [1\ \ 0.5]\), target \(p = 1\), \(\beta = 0\). Many \(\mathbf q\) work; the least-squares solution with the smallest effort is \(\mathbf q = G^{\mathsf T}(GG^{\mathsf T})^{-1}p = [1, 0.5]^{\mathsf T}/1.25 = [0.8, 0.4]^{\mathsf T}\). Check: \(0.8 + 0.5 \times 0.4 = 1\).</p>
+
+<h2 id="prob">8. Probability and the listening test</h2>
+<p><em>Question: a listener picks the new tune in 14 of 20 blind trials. Can they really hear a difference, or were they lucky?</em></p>
+<p>A <strong>probability</strong> is a number from 0 (impossible) to 1 (certain). For independent events probabilities multiply: two fair coins both land heads with probability \(\tfrac12\times\tfrac12 = \tfrac14\). A <strong>random variable</strong> has a <strong>mean</strong> (its average value, \(\mu\)) and a <strong>variance</strong> \(\sigma^2\) (the mean squared distance from the mean); \(\sigma\), the <strong>standard deviation</strong>, is its typical spread. Many measured quantities follow the bell-shaped <strong>normal distribution</strong>, which lies within \(\pm1\sigma\) of its mean 68% of the time and within \(\pm2\sigma\) 95% of the time.</p>
+<p>If a listener only guesses, each trial is a coin toss with \(p = \tfrac12\). The number of correct answers \(k\) out of \(n\) then follows the <strong>binomial distribution</strong>:</p>
+\[ P(k) = \binom{n}{k}\,p^k(1 - p)^{n - k}, \qquad \binom{n}{k} = \frac{n!}{k!\,(n - k)!} \]
+<p>The <strong>p-value</strong> is the probability of doing at least as well by guessing alone: \(P(K \ge k)\). By convention a result is called <strong>significant</strong> if that probability is below 0.05. For 14 of 20 it is 0.058: not quite significant. For 15 of 20 it is 0.021. Lecture 19 builds the full statistics of listening tests on this.</p>
+<div class="lab" id="bn">
+  <h4>Lab: could a guesser do this well?</h4>
+  <svg id="bnSvg" role="img" aria-label="Binomial distribution of correct answers for a guessing listener, with the outcomes at least as good as the chosen score highlighted"></svg>
+  <div class="controls">
+    <label>Trials <output for="bnn">20</output><input id="bnn" type="range" min="5" max="60" step="1" value="20" aria-label="Number of trials"></label>
+    <label>Correct answers <output for="bnk">14</output><input id="bnk" type="range" min="0" max="60" step="1" value="14" aria-label="Number of correct answers"></label>
+  </div>
+  <div class="readout" id="bnRead"></div>
+  <p>Bars show how often a pure guesser scores each number of correct answers. The highlighted bars are scores at least as good as yours; their total is the p-value.</p>
+</div>
+
+<h2 id="plots">9. Reading the plots in this course</h2>
+<ul>
+<li><strong>Logarithmic frequency axis.</strong> Equal distances are equal ratios: 20 to 200 Hz takes the same width as 2 to 20 kHz. Hearing works in ratios (Lecture 1), so audio plots almost always use this axis.</li>
+<li><strong>Decibel vertical axis.</strong> Equal distances are equal ratios too. A straight line on log–log axes is a power law: a filter slope of −12 dB per octave means the amplitude falls with \(1/f^2\).</li>
+<li><strong>Octaves and decades.</strong> An octave is a factor of 2 in frequency, a decade a factor of 10 (about 3.3 octaves). "−6 dB per octave" equals "−20 dB per decade".</li>
+<li><strong>Phase plots</strong> show \(\angle H\) in degrees. They often jump by 360° where the angle wraps around; the jump is not real, only a change of label.</li>
+<li><strong>Bode plot:</strong> magnitude in dB and phase, both against log frequency, one above the other. This is how every filter in the course is drawn.</li>
+</ul>
+
+<h2 id="ex">Exercises</h2>
+<ol class="ex">
+<li>Express 0.02 Pa, 0.0035 s and 48 000 Hz with SI prefixes.
+<details><summary>Answer</summary>20 mPa, 3.5 ms, 48 kHz.</details></li>
+<li>Without a calculator, find the amplitude ratio for +26 dB and the power ratio for −13 dB.
+<details><summary>Answer</summary>+26 dB = 20 + 6 dB: 10 × 2 = 20. −13 dB = −10 − 3 dB: 0.1 × 0.5 = 0.05.</details></li>
+<li>Three amplifier stages have gains of +12 dB, −4 dB and +6 dB. What is the total gain in dB and as an amplitude ratio?
+<details><summary>Answer</summary>Decibels of a chain add: +14 dB. Ratio \(10^{14/20} = 5.0\). (Check: 3.98 × 0.63 × 2.0 = 5.0.)</details></li>
+<li>Write \(z = -1 + j\) in polar form. What are \(z^2\) and \(|z|^2\)?
+<details><summary>Answer</summary>\(|z| = \sqrt2\), \(\angle z = 135°\), so \(z = \sqrt2\,e^{j3\pi/4}\). \(z^2 = 2e^{j3\pi/2} = -2j\) (check: \((-1 + j)^2 = 1 - 2j + j^2 = -2j\)). \(|z|^2 = zz^* = 2\).</details></li>
+<li>A tone passes through a filter with \(H = 0.5e^{-j\pi/2}\). Describe what happens to it.
+<details><summary>Answer</summary>Its amplitude halves (−6 dB) and its phase is delayed by 90°, a quarter of a cycle.</details></li>
+<li>A cone of 30 g moving mass sits on a suspension of 1.5 N/mm. Where is its resonance? How does its displacement change from 200 Hz to 400 Hz at constant force?
+<details><summary>Answer</summary>\(f_0 = \frac{1}{2\pi}\sqrt{1500/0.030} = 35.6\) Hz. Far above resonance the displacement falls with \(1/f^2\): a factor of 4, −12 dB.</details></li>
+<li>Find the rms value of a square wave that alternates between +1 and −1, and of a sine of amplitude 1. Which is louder?
+<details><summary>Answer</summary>Square: every \(x^2 = 1\), rms 1. Sine: \(1/\sqrt2 = 0.707\). The square wave carries 3 dB more power at the same peak.</details></li>
+<li>A listener gets 9 of 10 trials right. Is it significant at 0.05?
+<details><summary>Answer</summary>\(P(K \ge 9) = (\binom{10}{9} + \binom{10}{10})/2^{10} = 11/1024 = 0.011\). Yes.</details></li>
+<li>(Harder.) Show that \(|1 + re^{-j\theta}|^2 = 1 + r^2 + 2r\cos\theta\). What does it say about a direct sound plus a reflection of relative level \(r\) and phase lag \(\theta\)?
+<details><summary>Answer</summary>Multiply by the conjugate: \((1 + re^{-j\theta})(1 + re^{j\theta}) = 1 + re^{j\theta} + re^{-j\theta} + r^2 = 1 + r^2 + 2r\cos\theta\). The sum is strongest, \((1 + r)^2\), where the reflection arrives in phase (\(\theta = 0, 2\pi, \dots\)) and weakest, \((1 - r)^2\), where it is half a cycle late: the comb filter of Lecture 1.</details></li>
+</ol>
+
+<h2 id="sum">Summary</h2>
+<ul>
+<li>Decibels are logarithms of ratios: 10 log10 for powers, 20 log10 for amplitudes. Gains in dB add along a chain.</li>
+<li>A tone is \(A\cos(2\pi ft + \varphi)\). Its phasor \(Ae^{j\varphi}\) turns adding, delaying and filtering into complex arithmetic; a filter's frequency response \(H\) is one complex number per frequency.</li>
+<li>Differentiating multiplies a phasor by \(j\omega\). A mass on a spring resonates at \(\frac1{2\pi}\sqrt{k/m}\); above resonance its displacement falls 12 dB per octave.</li>
+<li>Rms measures strength; the geometric series describes repeated reflections and feedback.</li>
+<li>Matrices express superposition over many speakers and microphones; regularized least squares chooses the best compromise.</li>
+<li>The binomial distribution tells whether a listening-test score beats guessing.</li>
+</ul>
+
+<h2 id="read">Reading</h2>
+<ul>
+<li>K. A. Stroud, D. J. Booth, <em>Engineering Mathematics</em>, 8th ed., Red Globe Press, 2020: complex numbers, differentiation, matrices, statistics, with many worked examples.</li>
+<li>G. Strang, <em>Introduction to Linear Algebra</em>, 6th ed., Wellesley-Cambridge Press, 2023, and his free MIT OpenCourseWare course 18.06.</li>
+<li>S. W. Smith, <em>The Scientist and Engineer's Guide to Digital Signal Processing</em>, California Technical Publishing, 1997, free at dspguide.com: chapters 30–31 on complex numbers and phasors.</li>
+</ul>
+</div></main>
+<script>
+{
+  const C = window.C;
+  // decibels
+  const dbSvg = document.getElementById("dbSvg");
+  C.lab("dbl", () => {
+    const L = C.val("dbv"), ra = 10 ** (L / 20), rp = 10 ** (L / 10);
+    document.querySelector('output[for="dbv"]').textContent = `${L > 0 ? "+" : ""}${L} dB`;
+    const x = C.logspace(0.01, 100, 300);
+    C.plot(dbSvg, [
+      { x, y: x.map(v => 20 * Math.log10(v)), color: C.col.teal, label: "amplitude ratio: 20 log10" },
+      { x, y: x.map(v => 10 * Math.log10(v)), color: C.col.blue, dash: "5 4", label: "power ratio: 10 log10" },
+      { x: [ra], y: [L], type: "dots", color: C.col.yellow },
+      { x: [rp], y: [L], type: "dots", color: C.col.yellow, r: 3 },
+    ], { xmin: 0.01, xmax: 100, xlog: true, xticks: [0.01, 0.1, 1, 10, 100], xfmt: v => `${v}`, ymin: -40, ymax: 40, xlabel: "ratio", ylabel: "dB", h: 240 });
+    const f = v => v >= 100 ? C.fmt(v, 0) : v >= 10 ? C.fmt(v, 1) : v >= 0.1 ? C.fmt(v, 2) : v.toPrecision(2);
+    document.getElementById("dbRead").innerHTML = `<span><b>× ${f(ra)}</b>amplitude (pressure, voltage)</span><span><b>× ${f(rp)}</b>power (watts, intensity)</span>`;
+  });
+
+  // phasors
+  const phSvg = document.getElementById("phSvg");
+  C.lab("ph", () => {
+    const A2 = C.val("pa"), p2 = C.val("pp") * Math.PI / 180;
+    const s = [1 + A2 * Math.cos(p2), A2 * Math.sin(p2)], As = Math.hypot(...s), ps = Math.atan2(s[1], s[0]);
+    const W = Math.max(phSvg.clientWidth, 260), H = 250;
+    phSvg.setAttribute("viewBox", `0 0 ${W} ${H}`); phSvg.style.height = `${H}px`; phSvg.replaceChildren();
+    const R = Math.min(105, (W * 0.42) / 2.6), cx0 = Math.min(W * 0.22, R * 1.35 + 10), cy0 = H / 2;
+    const P = (x, y) => [cx0 + x * R, cy0 - y * R];
+    C.el("line", { x1: cx0 - 1.3 * R, x2: cx0 + 2.6 * R > W * 0.46 ? W * 0.46 : cx0 + 2.6 * R, y1: cy0, y2: cy0, stroke: C.col.axis }, phSvg);
+    C.el("line", { x1: cx0, x2: cx0, y1: 8, y2: H - 8, stroke: C.col.axis }, phSvg);
+    C.el("text", { x: cx0 + 4, y: 18, fill: C.col.dim, "font-size": 12, text: "imaginary" }, phSvg);
+    C.el("text", { x: cx0 - 1.3 * R, y: cy0 + 16, fill: C.col.dim, "font-size": 12, text: "real" }, phSvg);
+    const k = Math.min(1, 2.4 / Math.max(As, 1, 1 + A2));
+    const arrow = (a, b, color, w) => {
+      const [x1, y1] = P(a[0] * k, a[1] * k), [x2, y2] = P(b[0] * k, b[1] * k);
+      C.el("line", { x1, y1, x2, y2, stroke: color, "stroke-width": w, "stroke-linecap": "round" }, phSvg);
+      const ang = Math.atan2(y2 - y1, x2 - x1), h = 8;
+      if (Math.hypot(x2 - x1, y2 - y1) > 4) C.el("path", { d: `M${x2},${y2}L${x2 - h * Math.cos(ang - 0.4)},${y2 - h * Math.sin(ang - 0.4)}L${x2 - h * Math.cos(ang + 0.4)},${y2 - h * Math.sin(ang + 0.4)}Z`, fill: color }, phSvg);
+    };
+    arrow([0, 0], [1, 0], C.col.teal, 2.5);
+    arrow([1, 0], s, C.col.blue, 2.5);
+    arrow([0, 0], s, C.col.yellow, 3);
+    // waveforms on the right
+    const x0 = W * 0.5, w = W - x0 - 8, t = C.linspace(0, 2, 200), yA = H * 0.5, sc = (H * 0.42) / Math.max(1 + A2, 1);
+    for (const [amp, ph, color, dash] of [[1, 0, C.col.teal, null], [A2, p2, C.col.blue, "5 4"], [As, ps, C.col.yellow, null]]) {
+      const d = t.map((v, i) => `${i ? "L" : "M"}${(x0 + v / 2 * w).toFixed(1)},${(yA - sc * amp * Math.cos(2 * Math.PI * v + ph)).toFixed(1)}`).join("");
+      C.el("path", { d, fill: "none", stroke: color, "stroke-width": color === C.col.yellow ? 2.5 : 1.5, "stroke-dasharray": dash }, phSvg);
+    }
+    C.el("text", { x: x0, y: 16, fill: C.col.dim, "font-size": 12, text: "two cycles of each tone and of the sum" }, phSvg);
+    document.getElementById("phRead").innerHTML = `<span><b>${C.fmt(As, 2)}</b>amplitude of the sum</span><span><b>${As < 1e-6 ? "−∞" : C.fmt(C.db(As), 1)} dB</b>relative to tone 1</span><span><b>${C.fmt(ps * 180 / Math.PI, 0)}°</b>phase of the sum</span>`;
+  });
+
+  // mass on a spring
+  const msSvg = document.getElementById("msSvg");
+  C.lab("ms", () => {
+    const m = C.val("mm") / 1000, k = C.val("mk") * 1000, Q = C.val("mq");
+    const w0 = Math.sqrt(k / m), Rm = Math.sqrt(k * m) / Q, f0 = w0 / (2 * Math.PI);
+    const f = C.logspace(5, 1000, 500);
+    const X = f.map(v => { const w = 2 * Math.PI * v; return 1000 / Math.hypot(k - m * w * w, w * Rm); });
+    C.plot(msSvg, [{ x: f, y: X.map(C.db), color: C.col.teal, label: "displacement for 1 N" }],
+      { xmin: 5, xmax: 1000, xlog: true, ymin: -60, ymax: 30, xlabel: "frequency (Hz)", ylabel: "dB re 1 mm", h: 250, top: 28, legend: false, marks: [{ x: f0, label: "f0" }] });
+    document.getElementById("msRead").innerHTML = `<span><b>${C.fmt(f0, 1)} Hz</b>resonance f0</span><span><b>${C.fmt(1000 / k, 2)} mm</b>below resonance, F / k</span><span><b>${C.fmt(1000 / (w0 * Rm), 2)} mm</b>at resonance, Q × F / k</span>`;
+  });
+
+  // binomial
+  const bnSvg = document.getElementById("bnSvg");
+  const lnFact = n => { let s = 0; for (let i = 2; i <= n; i++) s += Math.log(i); return s; };
+  C.lab("bn", () => {
+    const n = C.val("bnn"), kIn = document.getElementById("bnk");
+    kIn.max = n; if (+kIn.value > n) kIn.value = n;
+    const k = +kIn.value; document.querySelector('output[for="bnk"]').textContent = k;
+    const P = Array.from({ length: n + 1 }, (_, i) => Math.exp(lnFact(n) - lnFact(i) - lnFact(n - i) - n * Math.LN2));
+    const pv = P.slice(k).reduce((a, b) => a + b, 0);
+    const ymax = Math.max(...P) * 1.15;
+    const r = C.plot(bnSvg, [], { xmin: -0.5, xmax: n + 0.5, ymin: 0, ymax, xlabel: "correct answers", ylabel: "probability", h: 240, top: 28, yfmt: v => `${+(v * 100).toFixed(1)}%` });
+    let crit = n + 1; for (let i = 0, t = 1; i <= n; t -= P[i], i++) if (t <= 0.05) { crit = i; break; }
+    const bw = Math.max(1, (r.xs(1) - r.xs(0)) * 0.8);
+    P.forEach((p, i) => C.el("rect", { x: r.xs(i) - bw / 2, y: r.ys(p), width: bw, height: r.ys(0) - r.ys(p), rx: Math.min(3, bw / 3), fill: i >= k ? C.col.yellow : C.col.teal, opacity: i >= k ? 1 : 0.6 }, r.g));
+    document.getElementById("bnRead").innerHTML = `<span><b>${pv < 0.001 ? pv.toExponential(1) : C.fmt(pv, 3)}</b>p-value P(K ≥ ${k})</span><span><b>${pv < 0.05 ? "yes" : "no"}</b>significant at 0.05</span><span><b>${crit <= n ? crit + " of " + n : "none"}</b>needed for significance</span>`;
+  });
+}
+</script>
+<footer class="band"><div class="wrap pn"><a href="index.html"><small>Back to</small>Course overview</a><a href="01-sound.html"><small>Start · Lecture 1</small>Sound and decibels</a></div></footer>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+</body>
+</html>

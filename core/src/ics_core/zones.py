@@ -8,19 +8,21 @@ formulation is regularized pressure matching [Cheer2013], [Elliott2012]:
 
 - G_b, G_d: transfer functions from every speaker to microphones around the bright and dark
   heads (6 per head, as in calibration). p_t is the target at the bright seat: what the
-  calibrated tune's seat preset plays through that seat's own speakers (headrests, nearest door:
-  their crossovers, EQ, delays and levels), delayed by a modelling delay so the filters can be
-  causal. The zone therefore sounds like the tune at that seat, at the same level.
+  calibrated tune's seat preset plays there for a centred signal (FL and FR) through all its
+  non-sub speakers (their crossovers, EQ, delays and levels), delayed by a modelling delay so the
+  filters can be causal. The zone therefore sounds like the tune at that seat, at the same level.
 - beta limits array effort: without it the solution drives speakers hard against each other,
-  which wastes excursion and falls apart as soon as a head moves [Elliott2012]. beta is chosen
-  per frequency as the smallest value that keeps the total drive within EFFORT_MAX_DB of the
-  reference drive (the seat's own speakers alone).
+  which wastes excursion and falls apart as soon as a head moves [Elliott2012]. beta (in units of the mean
+  eigenvalue tr(A)/L) is chosen per frequency as the smallest of 25 values that keeps the total
+  drive within EFFORT_MAX_DB of the reference drive (what the tune's seat preset sends to the
+  speakers); if none does, that frequency falls back to the seat's own speakers.
 - Each module's protective high-pass is part of the plant, so the solver never asks a tweeter
   for bass, and part of the final filter, so the protection check still passes.
 
-Physics sets the useful band. Below about 80 Hz the cabin is smaller than half a wavelength and
-moves as one pressure chamber: every seat hears the same bass and no filter can change that
-[Cheer2013]. At high frequencies the sound field changes over a few centimetres, so filters fit
+Physics sets the useful band. Below about 60 Hz the cabin is shorter than half a wavelength and its
+room field moves as one pressure chamber: an array of distant speakers cannot make one seat louder
+than another [Cheer2013] (only a speaker very close to a head still favours it, by its near field).
+Control starts a little above the first mode, at 80 Hz. At high frequencies the sound field changes over a few centimetres, so filters fit
 at the microphones stop working a little way off; there the seat's own nearby speakers
 (headrests) already give the natural contrast of being close [Druyvesteyn1997]. The controlled
 band is CONTROL_HZ; outside it every filter fades to the seat's own speakers.

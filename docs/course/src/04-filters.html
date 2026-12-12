@@ -9,7 +9,7 @@
         <li>What Q means, precisely</li>
         <li>How analog filter designs become digital ones, and where they bend near Nyquist</li>
       </ul>
-      <p class="dim">Relies on: Lectures 2–3.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, logarithms), Lectures 2–3.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Design a biquad</h4>
@@ -66,7 +66,7 @@
 \[ h[n] \propto r^n \sin\big((n+1)\theta\big), \qquad f_{\text{ring}} = \frac{\theta}{2\pi} f_s, \qquad \tau = \frac{-1}{f_s \ln r}\ \text{seconds} \]
 <p>For \(r\) close to 1, the −3 dB bandwidth of the peak is approximately</p>
 \[ B \approx \frac{(1 - r)\, f_s}{\pi}\ \text{Hz} \]
-<p>The <strong>quality factor</strong> is the centre frequency divided by that bandwidth, \(Q = f_0/B\). A high Q means a narrow peak, poles close to the circle, and a long ring: the resonance stores energy for about \(Q/\pi\) cycles before it decays to \(1/e\) in amplitude. A cabin mode with Q = 8 at 60 Hz rings for about 40 ms: that lingering is what "boomy" bass sounds like.</p>
+<p>The <strong>quality factor</strong> is the centre frequency divided by that bandwidth, \(Q = f_0/B\). A high Q means a narrow peak, poles close to the circle, and a long ring: the resonance stores energy for about \(Q/\pi\) cycles before it decays to \(1/e\) in amplitude. A cabin mode with Q = 8 at 60 Hz has a time constant of about 40 ms (\(Q/(\pi f_0)\)) and needs about 0.3 s to decay by 60 dB, far longer than the cabin's mid- and high-frequency reverberation (Lecture 3): that lingering is what "boomy" bass sounds like.</p>
 <div class="lab" id="res">
   <h4>Lab: place a pole pair</h4>
   <svg id="resIr" role="img" aria-label="Impulse response of a two-pole resonator"></svg>
@@ -114,7 +114,7 @@
 </tbody></table></div>
 <p>(The shelves are a little longer; they are in <code>dsp.py</code> and <code>course.js</code>.) Divide everything by \(a_0\) to normalize. Notice how much the table reveals:</p>
 <ul>
-<li>All of them share the same denominator family: the poles depend only on \(f_0\) and Q. The type is decided by where the zeros go.</li>
+<li>The low-pass, high-pass, band-pass, notch and allpass share one denominator: their poles depend only on \(f_0\) and Q, and the type is decided by where the zeros go. The peaking filter (and the shelves) also move the poles with the gain.</li>
 <li>The notch puts its zeros exactly on the unit circle at \(\pm\omega_0\): an infinitely deep null.</li>
 <li>The allpass numerator is the denominator reversed: zeros at the mirror images \(1/p^*\) of the poles, so every frequency has gain exactly 1, while the phase turns by 360° around \(f_0\). Used to match the phase of two paths (Lecture 6).</li>
 <li>The peaking filter with gain \(-G\) swaps \(A\) for \(1/A\), which swaps numerator and denominator: <strong>a cut is the exact inverse of the boost with the same Q</strong>. Its gain at \(f_0\) is \(A^2\) (that is, G dB) and it is 0 dB far away. The Q here is defined so the boost and cut bells are mirror images in dB.</li>
@@ -125,15 +125,15 @@
 <thead><tr><th>Filter</th><th>Job</th><th>Where</th></tr></thead>
 <tbody>
 <tr><td>High-pass</td><td>Protective: keep bass out of small drivers (below each module's <code>hpMinHz</code>)</td><td><code>topology.py</code>, <code>graph.py</code></td></tr>
-<tr><td>Cascaded low/high-pass</td><td>Linkwitz–Riley crossovers between woofer, mid, tweeter; bass management at 80 Hz</td><td><code>crossover.py</code>, <code>dsp.linkwitz_riley</code></td></tr>
+<tr><td>Cascaded low/high-pass</td><td>Linkwitz–Riley crossovers between woofer, mid, tweeter; bass management at 80 Hz</td><td><code>crossover.py</code>, <code>topology.py</code> (<code>BASS_XO_HZ</code>), <code>dsp.linkwitz_riley</code></td></tr>
 <tr><td>Peaking</td><td>Cabin EQ: up to 8 bands per output, cuts to −12 dB, boosts to +3 dB</td><td><code>eqfit.py</code></td></tr>
 <tr><td>Shelves</td><td>Tone controls (bass/treble ±6 dB), the dynamic bass EQ (at 1.5× box resonance), loudness compensation</td><td><code>graph.py</code>, <code>engine/dynamics.py</code>, <code>iso226.py</code></td></tr>
-<tr><td>Allpass</td><td>Phase matching between paths of different crossover order</td><td><code>dsp.lr_allpass</code></td></tr>
+<tr><td>Allpass</td><td>Phase matching: gives paths that bypass a crossover the same phase as the crossed-over paths they are summed with</td><td><code>dsp.lr_allpass</code></td></tr>
 <tr><td>Band-limiting low-pass</td><td>Anti-aliasing in the ANC chain (4th-order Butterworth at 700 Hz)</td><td><code>anc.py</code></td></tr>
 </tbody></table></div>
 
 <h2 id="cascade">Cascades and implementation structures</h2>
-<p>Higher-order filters are built as <strong>cascades of second-order sections</strong> (SOS), never as one big polynomial. A 4th-order Butterworth low-pass is two biquads with \(Q = 0.5412\) and \(Q = 1.3066\); in general, for order \(N\),</p>
+<p>Higher-order filters are built as <strong>cascades of second-order sections</strong> (SOS), never as one big polynomial. A 4th-order Butterworth low-pass is two biquads with \(Q = 0.5412\) and \(Q = 1.3066\); in general, for even order \(N\) (odd orders add one first-order section),</p>
 \[ Q_k = \frac{1}{2\cos\left(\frac{(2k-1)\pi}{2N}\right)}, \qquad k = 1, \dots, N/2 \]
 <p>Why not one big polynomial? Its roots are extremely sensitive to rounding of the coefficients: a tiny error in one coefficient of a 10th-order denominator can move a pole outside the unit circle. In a cascade each pole pair depends only on its own two coefficients.</p>
 <h3>Direct forms</h3>
@@ -145,14 +145,14 @@
 <h3>Why the bilinear transform preserves stability</h3>
 <p>Invert the mapping: \(z = \frac{1 + sT/2}{1 - sT/2}\). For \(s = \sigma + j\Omega\), \(|z|^2 = \frac{(1+\sigma T/2)^2 + (\Omega T/2)^2}{(1-\sigma T/2)^2 + (\Omega T/2)^2}\), which is less than 1 exactly when \(\sigma < 0\). So stable analog poles (left half-plane) become stable digital poles, and the imaginary axis \(\sigma = 0\) maps onto \(|z| = 1\). On it, \(z = e^{j\omega}\) gives \(s = \frac{2}{T}\,j\tan(\omega/2)\): the warping law.</p>
 <h3>Bandwidth of a pole pair</h3>
-<p>Near the pole, \(|e^{j\omega} - re^{j\theta}| \approx \sqrt{(1-r)^2 + (\omega - \theta)^2}\). The gain falls by \(\sqrt 2\) (−3 dB) when \(|\omega - \theta| = 1 - r\), so the bandwidth is \(2(1-r)\) radians per sample, i.e. \(B = (1-r)f_s/\pi\) Hz, provided the conjugate pole is far away (\(\theta\) not too close to 0 or \(\pi\)).</p>
+<p>Near the pole, \(|e^{j\omega} - re^{j\theta}| \approx \sqrt{(1-r)^2 + (\omega - \theta)^2}\). The gain falls by \(\sqrt 2\) (−3 dB) when \(|\omega - \theta| = 1 - r\), so the bandwidth is \(2(1-r)\) radians per sample, i.e. \(B = (1-r)f_s/\pi\) Hz, provided the conjugate pole is much further away than the circle: \(1 - r \ll \theta\) and \(1 - r \ll \pi - \theta\).</p>
 <h3>Deriving the peaking filter</h3>
 <p>Start from the analog bell \(H(s) = \frac{s^2 + s\,(A/Q) + 1}{s^2 + s/(AQ) + 1}\) (normalized to \(\omega_0 = 1\)). At \(s = j\), \(H = A^2\); for \(s \to 0\) or \(\infty\), \(H \to 1\). Apply the prewarped bilinear transform \(s \leftarrow \frac{1}{\tan(\omega_0/2)}\frac{1-z^{-1}}{1+z^{-1}}\), multiply through by \((1+z^{-1})^2\), and use \(\alpha = \sin\omega_0/(2Q)\) with the identities \(\frac{1-\cos\omega_0}{1+\cos\omega_0} = \tan^2(\omega_0/2)\): the cookbook coefficients drop out. (Try it; it is half a page.)</p>
 
 <h2 id="ex">Exercises</h2>
 <ol class="ex">
 <li>A biquad has poles at \(0.98\,e^{\pm j\,0.0131}\) at 48 kHz. At what frequency does it ring, how wide is its peak, and what is its Q?
-<details><summary>Answer</summary>f = 0.0131/(2π) × 48 000 = 100 Hz. B ≈ 0.02 × 48 000/π = 306 Hz, Q ≈ 0.33. (So this is not a sharp peak; r must be much closer to 1 for a narrow resonance at low frequency: r = 0.998 gives B ≈ 31 Hz, Q ≈ 3.3.)</details></li>
+<details><summary>Answer</summary>The pole angle gives f = 0.0131/(2π) × 48 000 = 100 Hz. But the bandwidth formula assumes each pole is much closer to the circle than to its conjugate partner, 1 − r ≪ θ (see "Bandwidth of a pole pair"). Here 1 − r = 0.02 is even larger than θ = 0.0131, so the formula does not apply. The response has no peak at all; it is a low-pass, −3 dB near 150 Hz, and the impulse response dies away (time constant about 1 ms) long before it completes one 10 ms cycle, so it does not ring and has no meaningful Q. For a resonance at 100 Hz, r must be much closer to 1: r = 0.998 gives B ≈ 0.002 × 48 000/π ≈ 31 Hz and Q ≈ 3.3.</details></li>
 <li>Compute the normalized coefficients of a Butterworth (Q = 0.7071) low-pass at 1 kHz, 48 kHz.
 <details><summary>Answer</summary>ω₀ = 0.1309, cos ω₀ = 0.99144, sin ω₀ = 0.13053, α = 0.09230. a₀ = 1.0923: b = [0.003916, 0.007832, 0.003916], a = [1, −1.81534, 0.83100]. Check: Σb/Σa = 0.01566/0.01566 = 1 at DC.</details></li>
 <li>Show that a peaking boost of +6 dB followed by a peaking cut of −6 dB with the same f₀ and Q is exactly flat.
@@ -162,7 +162,7 @@
 <li><em>(Harder.)</em> Design a digital notch at 50 Hz (fs = 48 kHz) with a −3 dB width of 2 Hz using the cookbook. Then show that its poles are at radius about \(1 - \pi B/f_s\).
 <details><summary>Answer</summary>Q = 50/2 = 25. ω₀ = 0.006545, α = sin(ω₀)/(2Q) = 1.309e−4. Denominator (normalized) a₂ = (1 − α)/(1 + α), so r = √a₂ ≈ 1 − α = 1 − 1.309e−4; and πB/f_s = π·2/48 000 = 1.309e−4. ✓</details></li>
 <li><em>(Harder.)</em> A first-order IIR smoother \(y[n] = (1-c)\,x[n] + c\,y[n-1]\) is used to follow an envelope. What \(c\) gives a time constant of 0.3 s at 48 kHz? Where is its pole and what is its −3 dB frequency?
-<details><summary>Answer</summary>c = e^{−1/(0.3·48 000)} = 0.999931. Pole at z = c on the real axis. −3 dB at f ≈ (1 − c) f_s / (2π) = 0.53 Hz (= 1/(2π · 0.3 s)). The dynamic bass EQ's release uses exactly such a smoother.</details></li>
+<details><summary>Answer</summary>c = e^{−1/(0.3·48 000)} = 0.999931. Pole at z = c on the real axis. −3 dB at f ≈ (1 − c) f_s / (2π) = 0.53 Hz (= 1/(2π · 0.3 s)). The dynamic bass EQ's release uses the same smoother with a 0.3 s time constant, but updated once per block of samples, so its coefficient is \(c^{\text{block}}\) (<code>engine/dynamics.py</code>).</details></li>
 <li><em>(Harder.)</em> Why does the allpass with numerator = reversed denominator have unit magnitude everywhere?
 <details><summary>Answer</summary>Numerator z⁻²A(z⁻¹) for real coefficients. On the unit circle, |A(e^{−jω})| = |A(e^{jω})*| = |A(e^{jω})| and |e^{−2jω}| = 1, so |H| = 1.</details></li>
 </ol>
@@ -210,7 +210,7 @@
     C.el("circle", { cx: cx0, cy: cy0, r: R, fill: "none", stroke: C.col.axis, "stroke-width": 1.5 }, svg);
     const w = 2 * Math.PI * f0 / fs, [ux, uy] = P([Math.cos(w), Math.sin(w)]);
     C.el("circle", { cx: ux, cy: uy, r: 4, fill: C.col.yellow }, svg);
-    C.el("text", { x: 6, y: 16, fill: C.col.dim, "font-size": 12, text: zoom ? `z-plane, zoomed ×${C.fmt(0.72 / span * 1.33, 0)} near z = 1` : "z-plane" }, svg);
+    C.el("text", { x: 6, y: 16, fill: C.col.dim, "font-size": 12, text: zoom ? `z-plane, zoomed ×${C.fmt(0.5 / (0.36 * span), 0)} near z = 1` : "z-plane" }, svg);
     for (const z of roots(cur.b)) { const [x, y] = P(z); if (Math.abs(x) < 5 * W && Math.abs(y) < 5 * W) C.el("circle", { cx: x, cy: y, r: 6, fill: "none", stroke: C.col.teal, "stroke-width": 2.2 }, svg); }
     for (const p of roots(cur.a)) { const [x, y] = P(p); C.el("path", { d: `M${x - 5},${y - 5}L${x + 5},${y + 5}M${x - 5},${y + 5}L${x + 5},${y - 5}`, stroke: C.col.red, "stroke-width": 2.4 }, svg); }
     C.el("text", { x: 6, y: H - 8, fill: C.col.dim, "font-size": 12, text: "× poles  ○ zeros" }, svg);

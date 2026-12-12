@@ -9,6 +9,7 @@
         <li>Why a 50 Hz note is bigger than the car and a 10 kHz note is smaller than your ear</li>
         <li>How sounds add, cancel, and what "+3 dB" and "+6 dB" really mean</li>
       </ul>
+      <p class="dim">Relies on: Lecture 0 (logarithms, sines, complex numbers; one exercise uses probability).</p>
     </div>
     <div class="lab" id="hero">
       <h4>How big is a frequency, compared with the car?</h4>
@@ -27,7 +28,7 @@
 <h2 id="what">What sound is</h2>
 <p>Air is made of molecules that are always moving and bumping into each other. Together they push on every surface with the <strong>atmospheric pressure</strong>, about 101 325 pascals (Pa). A loudspeaker cone that moves forward squeezes the air in front of it a little: the pressure there rises slightly above atmospheric. That squeezed layer pushes on the next layer, which pushes on the next, and the disturbance travels outward. When the cone moves back, it leaves a layer of slightly thinned air (a <em>rarefaction</em>) that travels outward in the same way.</p>
 <p>The molecules themselves hardly go anywhere. Each one jiggles back and forth around its average position; only the <em>pattern</em> of squeezing and thinning travels. This is a <strong>longitudinal wave</strong>: the air moves along the direction the wave travels, not across it like a wave on a rope.</p>
-<p>The quantity we measure is the <strong>sound pressure</strong> \(p(t)\): the small difference between the actual pressure and the atmospheric pressure. It is astonishingly small. Loud music at 94 dB (we will define dB shortly) is a pressure swing of only 1 Pa, one hundred-thousandth of atmospheric pressure. The quietest sound a young ear can hear is 20 micropascals, five billionths of atmospheric pressure. Your ear is a pressure sensor of extraordinary range.</p>
+<p>The quantity we measure is the <strong>sound pressure</strong> \(p(t)\): the small difference between the actual pressure and the atmospheric pressure. It is astonishingly small. Loud music at 94 dB (we will define dB shortly) is a pressure swing of only 1 Pa, one hundred-thousandth of atmospheric pressure. The quietest sound a young ear can hear is 20 micropascals, about two ten-billionths of atmospheric pressure (one part in five billion). Your ear is a pressure sensor of extraordinary range.</p>
 
 <h3>How fast sound travels</h3>
 <p>The speed of sound \(c\) depends on how stiff and how heavy the air is. For an ideal gas:</p>
@@ -36,7 +37,7 @@
 <div class="idea"><b>Key idea.</b> Sound is a travelling pattern of tiny pressure changes. It moves at about 343 m/s, or 2.9 ms per metre, at room temperature.</div>
 
 <h3>Pressure, particle velocity and intensity</h3>
-<p>Along with the pressure, the air has a small back-and-forth <strong>particle velocity</strong> \(u\). Far from a source, in a plane wave, the two are locked together by the <strong>characteristic impedance</strong> of air, \(\rho c \approx 1.2 \times 343 \approx 413\) Pa·s/m:</p>
+<p>Along with the pressure, the air has a small back-and-forth <strong>particle velocity</strong> \(u\). Far from a source, in a plane wave, the two are locked together by the <strong>characteristic impedance</strong> of air, \(\rho c \approx 1.204 \times 343 \approx 413\) Pa·s/m:</p>
 \[ p = \rho c\, u, \qquad I = \overline{p\,u} = \frac{p_{\mathrm{rms}}^2}{\rho c} \]
 <p>\(I\) is the <strong>intensity</strong>, the power flowing through each square metre. One pascal rms carries about 2.4 milliwatts per square metre. A loudspeaker turns electrical watts into acoustic watts with an efficiency of only about 0.5 to 2 percent; the rest becomes heat in its voice coil (Lecture 5).</p>
 
@@ -56,9 +57,9 @@
 </tbody></table></div>
 <p>This table explains most of car acoustics. Move the slider in the lab at the top of the page and watch:</p>
 <ul>
-<li><strong>Below about 60 Hz</strong> the whole cabin is smaller than half a wavelength. The cabin cannot hold a wave; instead the pressure rises and falls everywhere at once, like air in a bicycle pump. Every seat hears nearly the same bass. This is <em>cabin gain</em> (Lecture 7), and it is why one subwoofer in the trunk serves every seat, and why bass cannot be sent to just one seat (Lecture 20).</li>
+<li><strong>Below about 60 Hz</strong> the whole cabin is smaller than half a wavelength. The cabin cannot hold a wave; instead the pressure rises and falls everywhere at once, like air in a bicycle pump. Every seat hears nearly the same bass. This is the pressure-chamber regime, which also lifts the bass level as frequency falls (<em>cabin gain</em>, Lecture 7). It is why one subwoofer in the trunk serves every seat, and why bass cannot be sent to just one seat (Lecture 20).</li>
 <li><strong>From about 60 to 300 Hz</strong> the wavelength is comparable with the cabin. Waves reflect from the walls and form standing-wave patterns: some seats get too much of some notes and too little of others. These <em>modes</em> are the main problem in tuning bass.</li>
-<li><strong>Above about 1 kHz</strong> the wavelength is smaller than a head and smaller than most surfaces. Sound behaves more like light: it travels in rays, casts shadows (your head shadows one ear), and reflects from glass like a mirror. A speaker larger than the wavelength beams its sound forward.</li>
+<li><strong>Above about 2 kHz</strong> the wavelength is no larger than a head and much smaller than most surfaces. Sound behaves more like light: it travels in rays, casts shadows (your head shadows one ear), and reflects from glass like a mirror. A speaker larger than the wavelength beams its sound forward.</li>
 </ul>
 <div class="idea"><b>Key idea.</b> Compare the wavelength with the size of things. Much bigger than the cabin: one pressure chamber. Similar to the cabin: standing waves. Much smaller than the head: rays, shadows and beaming.</div>
 
@@ -138,7 +139,7 @@
 <h3>Other decibels you will meet</h3>
 <ul>
 <li><strong>dBFS</strong> (decibels re full scale): digital level relative to the largest number the system can represent. 0 dBFS is the clipping point; every real signal is negative. The engine in this project limits its outputs to −1 dBFS (<code>LIMIT_DBFS</code> in <code>engine/runtime.py</code>).</li>
-<li><strong>Loudspeaker sensitivity</strong>, in dB SPL at 1 m for 1 W (or 2.83 V into 8 Ω). The 165 mm woofer module in the examples has 89 dB; the tweeter 91 dB; the headrest speaker 84 dB.</li>
+<li><strong>Loudspeaker sensitivity</strong>, in dB SPL at 1 m for 1 W (2.0 V into the 4 Ω typical of car speakers; beware data sheets that quote 2.83 V, which is 1 W into 8 Ω but 2 W, +3 dB, into 4 Ω). The 165 mm woofer module in the examples has 89 dB; the tweeter 91 dB; the headrest speaker 84 dB.</li>
 <li><strong>dB gain</strong> of a filter or amplifier: \(20\log_{10}|H|\) of its output over its input amplitude.</li>
 <li><strong>dB(A), dB(K)</strong>: levels with a frequency weighting that imitates hearing (Lecture 10).</li>
 </ul>
@@ -153,7 +154,7 @@
 \[ L_\Sigma = 10\log_{10}\left(\sum_i 10^{L_i/10}\right) \]
 <p>For identical, in-phase (coherent) sources the pressures add instead:</p>
 \[ L_\Sigma = 20\log_{10}\left(\sum_i 10^{L_i/20}\right) \]
-<div class="lab" id="add">
+<div class="lab" id="addLab">
   <h4>Lab: add three sources</h4>
   <div class="controls">
     <label>Source 1 <output for="a1"></output><input id="a1" type="range" min="40" max="100" value="70" data-unit=" dB"></label>
@@ -166,21 +167,21 @@
 
 <h2 id="levels">Everyday levels</h2>
 <div class="bars" id="levelBars"></div>
-<p class="dim">Typical values, about ±5 dB. The car at 100 km/h is the "typical cabin" of this project's road-noise model (<code>roadnoise.py</code>), which reproduces a speed law in that range.</p>
+<p class="dim">Typical values, about ±5 dB. The car value is A-weighted, dB(A). The car at 100 km/h is the "typical cabin" of this project's road-noise model (<code>roadnoise.py</code>), which reproduces a speed law in that range.</p>
 <p>Hearing damage depends on level and time. A common occupational rule allows 85 dB(A) for 8 hours, and every +3 dB halves the allowed time. Long drives with loud music are a real exposure; the speed-dependent volume in this project raises music only as much as road noise masks it (Lecture 18).</p>
 
 <h2 id="bands">Octaves, bands and the logarithmic frequency axis</h2>
 <p>Hearing treats frequency ratios, not differences, as equal steps. 100 to 200 Hz sounds like the same musical interval (an <strong>octave</strong>) as 1000 to 2000 Hz. So frequency axes in audio are logarithmic, and we group frequencies in bands of constant <em>ratio</em>:</p>
 <ul>
 <li><strong>Octave bands</strong>: each band twice as wide as the one below. Audible range, 20 Hz to 20 kHz, is about 10 octaves.</li>
-<li><strong>Third-octave bands</strong> (IEC 61260): three per octave, centre frequencies \(f_k = 1000 \cdot 2^{k/3}\) Hz, nominally 20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250 ... Hz. Each band runs from \(f_k\,2^{-1/6}\) to \(f_k\,2^{1/6}\), a width of 23% of its centre. The seat analysis in this project (<code>analysis.py</code>) and the road-noise spectra use them.</li>
+<li><strong>Third-octave bands</strong> (IEC 61260): three per octave, exact centre frequencies \(f_k = 1000 \cdot 10^{k/10} \approx 1000 \cdot 2^{k/3}\) Hz, nominally 20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250 ... Hz. Each band runs from about \(f_k\,2^{-1/6}\) to \(f_k\,2^{1/6}\), a width of 23% of its centre. The seat analysis in this project (<code>analysis.py</code>) and the road-noise spectra use them.</li>
 <li><strong>Fractional-octave smoothing</strong>: averaging a response over a sliding band of fixed ratio width, for example 1/12 octave in the bass and 1/3 octave in the treble (<code>eqfit.py</code>, Lecture 13).</li>
 </ul>
 <p>The project's speaker modules each cover part of the range:</p>
 <div class="bars" id="rangeBars"></div>
 <p class="dim">Usable bands (−6 dB) from the module descriptors in <code>examples/modules/</code>, on a logarithmic axis from 20 Hz to 20 kHz.</p>
 <h3>White and pink noise</h3>
-<p>Test signals are often noise. <strong>White noise</strong> has equal power in every hertz, so each octave holds twice the power of the one below: on a log axis it rises 3 dB per octave and sounds hissy. <strong>Pink noise</strong> has equal power in every octave, falling 3 dB per octave per hertz; it sounds balanced and is the standard signal for level matching (Lecture 19) and for measuring seat responses in the app.</p>
+<p>Test signals are often noise. <strong>White noise</strong> has equal power in every hertz, so each octave holds twice the power of the one below: on a log axis it rises 3 dB per octave and sounds hissy. <strong>Pink noise</strong> has equal power in every octave: its power per hertz falls as \(1/f\), 3 dB per octave; it sounds balanced and is the standard signal for level matching (Lecture 19) and for measuring seat responses in the app.</p>
 
 <h2 id="project">Where this lives in the project</h2>
 <div class="code"><b>Code map.</b>
@@ -201,11 +202,11 @@
 </ol>
 <p>Differentiate the first law in time and the second in space, and eliminate \(u\) and \(\rho'\):</p>
 \[ \frac{\partial^2 p}{\partial x^2} = \frac{1}{c^2}\frac{\partial^2 p}{\partial t^2} \qquad\text{(in 3-D: } \nabla^2 p = \tfrac{1}{c^2}\,\ddot p\text{)} \]
-<p>This is the <strong>wave equation</strong>. Any shape \(p = f(x - ct)\) solves it: a pattern that travels unchanged at speed \(c\). Putting \(p = A e^{j(\omega t - kx)}\) in gives \(\omega = ck\), with wavenumber \(k = 2\pi/\lambda\): that is \(\lambda = c/f\) again. Newton's law then gives \(u = p/(\rho_0 c)\), the characteristic impedance. With \(P_0 = 101\,325\) Pa and \(\rho_0 = 1.204\) kg/m³ at 20 °C, \(c = \sqrt{1.4 \times 101\,325/1.204} = 343\) m/s. (Newton himself assumed isothermal compression, \(\gamma = 1\), and got 290 m/s; Laplace corrected him in 1816.)</p>
+<p>This is the <strong>wave equation</strong>. Any shape \(p = f(x - ct)\) solves it: a pattern that travels unchanged at speed \(c\). Putting \(p = A e^{j(\omega t - kx)}\) in gives \(\omega = ck\), with wavenumber \(k = 2\pi/\lambda\): that is \(\lambda = c/f\) again. Newton's law then gives \(u = p/(\rho_0 c)\), the characteristic impedance. With \(P_0 = 101\,325\) Pa and \(\rho_0 = 1.204\) kg/m³ at 20 °C, \(c = \sqrt{1.4 \times 101\,325/1.204} = 343\) m/s. (Newton himself assumed isothermal compression, \(\gamma = 1\), which gives 290 m/s at 20 °C, about 15% too low; Laplace corrected him in 1816.)</p>
 <h3>Spherical waves and the near field</h3>
 <p>A small source radiates equally in all directions. In spherical coordinates the wave equation has the solution</p>
 \[ p(r, t) = \frac{A}{r}\,e^{j(\omega t - kr)}, \qquad u(r,t) = \frac{p}{\rho_0 c}\left(1 + \frac{1}{jkr}\right) \]
-<p>The \(1/r\) in pressure is the inverse-square law in intensity. The extra term in the velocity matters when \(kr \lesssim 1\), within about \(\lambda/2\pi\) of the source: in this <strong>near field</strong> the air sloshes back and forth without carrying power away, pressure and velocity are out of phase, and simple level rules fail. At 50 Hz the near field reaches about 1.1 m, so a subwoofer in a car never has a "far field" at all; in a car most bass listening happens in the near field and in the pressure-chamber regime of Lecture 7.</p>
+<p>The \(1/r\) in pressure is the inverse-square law in intensity. The extra term in the velocity matters when \(kr \lesssim 1\), within about \(\lambda/2\pi\) of the source: in this <strong>near field</strong> the air sloshes back and forth without carrying power away, pressure and velocity are nearly 90° out of phase, and simple level rules fail. At 50 Hz the near field reaches about 1.1 m, so a subwoofer in a car never has a "far field" at all; in a car most bass listening happens in the near field and in the pressure-chamber regime of Lecture 7.</p>
 
 <h2 id="ex">Exercises</h2>
 <ol class="ex">
@@ -218,13 +219,12 @@
 <li>A reflection from the side window travels 0.4 m further than the direct sound. Where is the first notch? The second?
 <details><summary>Answer</summary>343 / (2 × 0.4) = 429 Hz, then 3 × 429 = 1286 Hz, then 2144 Hz, and so on.</details></li>
 <li>A car parked in the sun reaches 50 °C inside. By how much does the speed of sound change, and does the time alignment still hold?
-<details><summary>Answer</summary>c ≈ 331.3 + 0.606 × 50 = 361.6 m/s, 5.4% faster than at 20 °C. Every arrival is 5.4% earlier, so the differences between arrivals shrink by 5.4% too: a 1.6 ms alignment becomes 0.09 ms too long. At a 3.7 kHz crossover that is a phase error of about 115°, audible as a slightly different blend until the cabin cools.</details></li>
+<details><summary>Answer</summary>c ≈ 331.3 + 0.606 × 50 = 361.6 m/s, about 5% faster than at 20 °C (331.3 + 0.606 × 20 = 343.4 m/s). Every travel time shrinks by the same factor, 343.4/361.6, about 5%, so the differences between arrivals shrink by 5% too: the near tweeter now needs a delay of only 1.52 ms, and the 1.60 ms set at 20 °C is about 0.08 ms too long. At 3.7 kHz, in the tweeters' band, that is a phase error of about 107° between the two tweeters, enough to shift the stereo image slightly until the cabin cools.</details></li>
 <li>An amplifier goes from 50 W to 200 W. How much louder can the speaker play (ignoring its limits)?
 <details><summary>Answer</summary>10 log10(200/50) = 6 dB.</details></li>
 <li><em>(Harder.)</em> A small source radiates 10 mW of acoustic power uniformly. What SPL does it produce at 1 m in free space? What electrical power does that take for a driver of 1% efficiency, and what is its sensitivity in dB/W/m?
 <details><summary>Answer</summary>I = W / (4πr²) = 0.01 / 12.57 = 7.96 × 10⁻⁴ W/m². p_rms = √(Iρc) = √(7.96e−4 × 413) = 0.573 Pa → 89.1 dB SPL. Electrical power 1 W; sensitivity 89 dB/W/m, like the woofer module. In half space (mounted in a large baffle) the same power gives +3 dB.</details></li>
-<li><em>(Harder.)</em> Starting from \(p = \frac{A}{r}e^{j(\omega t - kr)}\) and Newton's law \(
-ho_0\,\partial u/\partial t = -\partial p/\partial r\), derive the particle velocity and show that \(p/u \to \rho_0 c\) as \(kr \to \infty\).
+<li><em>(Harder.)</em> Starting from \(p = \frac{A}{r}e^{j(\omega t - kr)}\) and Newton's law \(\rho_0\,\partial u/\partial t = -\partial p/\partial r\), derive the particle velocity and show that \(p/u \to \rho_0 c\) as \(kr \to \infty\).
 <details><summary>Answer</summary>∂p/∂r = −(1/r + jk) p. With ∂u/∂t = jωu: jωρ₀u = (1/r + jk)p, so u = p (1 + 1/(jkr)) / (ρ₀ c) using ω = ck. As kr → ∞ the bracket → 1 and p/u → ρ₀c.</details></li>
 <li><em>(Harder.)</em> N identical speakers play the same signal. At the ear their arrivals have random, uniformly distributed phases. What is the expected level relative to one speaker? What if all are in phase?
 <details><summary>Answer</summary>Random phases: E|Σ e^{jφᵢ}|² = N (cross terms average to zero), so +10 log10 N dB. In phase: |N|² = N², so +20 log10 N dB. Four speakers: +6 dB versus +12 dB. In a car, low frequencies tend to the coherent case and high frequencies to the random one.</details></li>
@@ -240,7 +240,7 @@ ho_0\,\partial u/\partial t = -\partial p/\partial r\), derive the particle velo
 </ul>
 <h2 id="read">Reading</h2>
 <ul>
-<li>L. E. Kinsler, A. R. Frey, A. B. Coppens, J. V. Sanders, <em>Fundamentals of Acoustics</em>, 4th ed., Wiley, 2000: chapters 5–7 (the wave equation, plane and spherical waves, intensity and levels).</li>
+<li>L. E. Kinsler, A. R. Frey, A. B. Coppens, J. V. Sanders, <em>Fundamentals of Acoustics</em>, 4th ed., Wiley, 2000: chapter 5 (the wave equation, plane and spherical waves, intensity and levels) and chapters 6–7 (reflection, radiation).</li>
 <li>A. D. Pierce, <em>Acoustics: An Introduction to Its Physical Principles and Applications</em>, 3rd ed., Springer, 2019: a rigorous graduate treatment.</li>
 <li>L. L. Beranek, T. J. Mellow, <em>Acoustics: Sound Fields, Transducers and Vibration</em>, 2nd ed., Academic Press, 2019: radiation, near fields and loudspeakers, used again in Lecture 5.</li>
 </ul>
@@ -319,7 +319,7 @@ ho_0\,\partial u/\partial t = -\partial p/\partial r\), derive the particle velo
   });
 
   // decibel adder
-  C.lab("add", () => {
+  C.lab("addLab", () => {
     const L = [C.val("a1"), C.val("a2"), C.val("a3")];
     const inc = 10 * Math.log10(L.reduce((s, x) => s + 10 ** (x / 10), 0));
     const coh = 20 * Math.log10(L.reduce((s, x) => s + 10 ** (x / 20), 0));
@@ -329,7 +329,7 @@ ho_0\,\partial u/\partial t = -\partial p/\partial r\), derive the particle velo
   });
 
   // static bars
-  const lv = [["Threshold of hearing", 0], ["Quiet bedroom", 25], ["Conversation at 1 m", 60], ["Car at 100 km/h", 67], ["Music in a car", 80], ["Calibrator (1 Pa)", 94], ["Loud concert", 105], ["Pain threshold", 125]];
+  const lv = [["Threshold of hearing", 0], ["Quiet bedroom", 25], ["Conversation at 1 m", 60], ["Car at 100 km/h", 67], ["Music in a car", 80], ["Calibrator (1 Pa)", 94], ["Loud concert", 105], ["Pain threshold", 120]];
   document.getElementById("levelBars").innerHTML = lv.map(([n, v]) => `<div><span>${n}</span><i style="width:${v / 130 * 100}%"></i><span>${v} dB</span></div>`).join("");
   const mods = [["Subwoofer 250", 25, 200], ["Woofer 165", 45, 5000], ["Coax 165", 50, 20000], ["Coax 100", 95, 20000], ["Height 100", 110, 20000], ["Center 90", 130, 18000], ["Mid 80", 180, 9000], ["Headrest 50", 220, 18000], ["Tweeter 25", 1500, 20000]];
   const lx = f => Math.log(f / 20) / Math.log(1000) * 100;

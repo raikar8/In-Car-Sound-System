@@ -5,15 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Measuring sound in a car</title>
 <meta name="claude:search" content="Lecture on acoustic measurement for car audio calibration: impulse responses, test signals and crest factor, the exponential sine sweep, regularized (Kirkeby) deconvolution, separating harmonic distortion, signal-to-noise ratio and averaging, gating, measurement microphones and calibration files, spatial averaging with a six-microphone array, fractional-octave smoothing, sound-card latency, arrival time and polarity by cross-correlation, installation checks, and locating a module by multilateration.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="course.css">
 <script src="course.js"></script>
 </head>
 <body>
-<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 9 of 23</span></header>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 9 of 26</span></header>
 <section class="band">
   <div class="wrap hero">
     <div>
@@ -24,7 +22,7 @@
         <li>How dividing two spectra, carefully, gives the impulse response, and pushes distortion aside</li>
         <li>How timing alone finds a wrongly wired module, or even where a module is</li>
       </ul>
-      <p class="dim">Relies on: Lectures 2, 3, 7, 8.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, logarithms, matrices, probability), Lectures 2, 3, 7, 8.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Lab: measure a distorting speaker with a sweep</h4>
@@ -33,10 +31,10 @@
         <label>Sweep length <output for="eT"></output><input id="eT" type="range" min="0.25" max="2" step="0.05" value="1" data-unit=" s"></label>
         <label>2nd harmonic <output for="e2"></output><input id="e2" type="range" min="-60" max="-10" value="-30" data-unit=" dB"></label>
         <label>3rd harmonic <output for="e3"></output><input id="e3" type="range" min="-60" max="-10" value="-30" data-unit=" dB"></label>
-        <label>Background noise <output for="en"></output><input id="en" type="range" min="-80" max="-20" value="-50" data-unit=" dB"></label>
+        <label>Background noise <output for="en"></output><input id="en" type="range" min="-40" max="-10" value="-30" data-unit=" dB"></label>
       </div>
       <div class="readout" id="esRead"></div>
-      <p>A 50 Hz–7 kHz sweep through a speaker with a resonance and some distortion, recorded with noise, then divided out. The linear response sits at its true delay of 3 ms; each harmonic's response lands <em>earlier</em>, where it can be cut away. (The harmonic peaks sit lower than their slider settings because the speaker's 4 kHz low-pass removes the upper part of each harmonic.)</p>
+      <p>A 50 Hz–7 kHz sweep through a speaker with a resonance and some distortion, recorded with noise, then divided out. The linear response sits at its true delay of 3 ms; each harmonic's response lands <em>earlier</em>, where it can be cut away. The noise floor is read 60–290 ms after the linear response, where neither it nor any harmonic reaches: double the sweep length and it drops by about 3 dB. (The harmonic peaks come out up to about 5 dB away from their slider settings: each harmonic passes through the speaker's resonance and low-pass at <em>k</em> times the frequency, and is divided by the sweep spectrum at that higher frequency.)</p>
     </div>
   </div>
 </section>
@@ -62,7 +60,7 @@
 <div class="scroll"><table>
 <thead><tr><th>Signal</th><th>Crest factor</th><th>Notes</th></tr></thead>
 <tbody>
-<tr><td>Impulse (one sample in N)</td><td>\(\sqrt N\): 45 dB for 1 s at 48 kHz</td><td>Hopeless SNR</td></tr>
+<tr><td>Impulse (one sample in N)</td><td>\(\sqrt N\): 47 dB for 1 s at 48 kHz</td><td>Hopeless SNR</td></tr>
 <tr><td>White or pink noise</td><td>≈ 4 (12 dB)</td><td>Needs long averaging; distortion spreads as noise</td></tr>
 <tr><td>Maximum-length sequence (MLS)</td><td>1 (0 dB)</td><td>Efficient, but distortion appears as spurious spikes all over the response</td></tr>
 <tr><td>Sine sweep</td><td>\(\sqrt2\) (3 dB)</td><td>Nearly as efficient; distortion can be separated (below)</td></tr>
@@ -72,13 +70,13 @@
 <h2 id="ess">The exponential sine sweep</h2>
 <p>An exponential sweep starts at \(f_1\) and ends at \(f_2\) after \(T\) seconds, with its frequency rising by the same factor every second:</p>
 \[ f(t) = f_1\,e^{tR/T}, \qquad R = \ln\frac{f_2}{f_1}, \qquad x(t) = \sin\!\left(\frac{2\pi f_1 T}{R}\left(e^{tR/T} - 1\right)\right) \]
-<p>(the phase is the integral of \(2\pi f(t)\)). It spends the same time in every octave, \(T\ln 2/R\), so its spectrum falls at 3 dB per octave (pink), which matches the background noise in cars (mostly low-frequency road and wind noise) better than a flat spectrum would. Short raised-cosine fades at both ends stop clicks. This is <code>ess_sweep()</code> in <code>measure.py</code>; calibration uses 15 Hz–22 kHz in 0.5 s per module.</p>
+<p>(the phase is the integral of \(2\pi f(t)\)). It spends the same time in every octave, \(T\ln 2/R\), so its spectrum falls at 3 dB per octave (pink), which matches the background noise in cars (mostly low-frequency road and wind noise) better than a flat spectrum would. (Car noise actually falls faster than pink, so the bass still has the worst SNR.) Short raised-cosine fades at both ends stop clicks. This is <code>ess_sweep()</code> in <code>measure.py</code>; calibration uses 15 Hz–22 kHz in 0.5 s per module.</p>
 <div class="idea"><b>Key idea.</b> An exponential sweep is a sine whose frequency rises by a constant factor per second. It has almost the lowest possible crest factor, a pink spectrum, and a hidden bonus: each frequency is played at a known moment, so anything that responds at a different frequency (distortion) lands at a different time.</div>
 
 <h2 id="deconv">Deconvolution: from recording to impulse response</h2>
 <p>The microphone records \(y = h * x + n\). In the frequency domain \(Y = HX + N\), so in principle \(H = Y/X\). Outside the sweep's range \(X\) is nearly zero, and dividing by it amplifies noise enormously. The fix is <strong>regularized division</strong> (Kirkeby and Nelson [Kirkeby1998]):</p>
 \[ \hat H(f) = \frac{Y(f)\,X^*(f)}{|X(f)|^2 + \varepsilon(f)} \]
-<p>Where \(|X|^2 \gg \varepsilon\) this is \(Y/X\); where the sweep has no energy it tends smoothly to zero instead of to noise divided by nothing. The project uses \(\varepsilon = 10^{-6}\max|X|^2\) inside \([f_1, f_2]\) and \(\max|X|^2\) outside (<code>deconvolve()</code>). An inverse impulse response gives the same result in the time domain: Farina's "inverse sweep" is the time-reversed sweep with a +3 dB/octave amplitude correction, and convolving the recording with it compresses the sweep into an impulse.</p>
+<p>Where \(|X|^2 \gg \varepsilon\) this is \(Y/X\); where the sweep has no energy it tends smoothly to zero instead of to noise divided by nothing. The project uses \(\varepsilon = 10^{-6}\max|X|^2\) inside \([f_1, f_2]\) and \(\max|X|^2\) outside (<code>deconvolve()</code>). Strictly, the band where \(\varepsilon\) is small should stop short of the sweep's fade-in and fade-out, where its level is reduced; otherwise the division amplifies the noise there. (The lab at the top does this.) An inverse impulse response gives the same result in the time domain: Farina's "inverse sweep" is the time-reversed sweep with its amplitude rising 6 dB per octave of the frequency it plays (so its spectrum rises 3 dB per octave, cancelling the sweep's pink tilt; Exercise 5), and convolving the recording with it compresses the sweep into an impulse.</p>
 
 <h2 id="harm">Separating distortion</h2>
 <p>A non-linear speaker driven at frequency \(f\) also radiates \(2f, 3f, \dots\). During the sweep, the \(k\)-th harmonic of the instantaneous frequency \(f(t)\) is the frequency \(k f(t)\), which the sweep itself reaches later, at \(t + T\ln k/R\). After deconvolution, which "un-delays" each frequency to the moment the sweep played it, the harmonic's response therefore arrives <strong>earlier</strong> than the linear one, by</p>
@@ -86,7 +84,7 @@
 <p>With \(T = 1\) s from 50 Hz to 7 kHz, \(R = 4.94\): the 2nd harmonic response sits 140 ms before the linear one, the 3rd 222 ms before. In a circular deconvolution "before" means at the end of the buffer. A window around the linear response removes all harmonics; a window around each harmonic measures the distortion separately. The lab at the top shows it: raise the distortion and the early responses grow while the linear one is untouched. <code>fieldmeasure.py</code> uses exactly this to report distortion when measuring real speakers.</p>
 
 <h2 id="snr">Noise, SNR and averaging</h2>
-<p>Deconvolution gathers the sweep's energy into the impulse, while uncorrelated noise stays spread out. Doubling the sweep length doubles the signal energy collected but leaves the noise floor of the impulse response unchanged per sample, so the SNR improves by 3 dB per doubling (10 log T). Averaging \(N\) repeats gives the same 10 log N, provided nothing moves between them. Try the sweep-length slider.</p>
+<p>Deconvolution gathers the sweep's energy into the impulse, while uncorrelated noise stays spread out. After division by the sweep spectrum, the linear impulse response has the same height whatever the sweep length, but the noise behind it has been averaged over a longer sweep: doubling the sweep length lowers the noise floor of the impulse response by 3 dB, so the SNR improves by 3 dB per doubling (10 log T), provided the noise is steady. Averaging \(N\) repeats gives the same 10 log N, provided nothing moves between them. Try the sweep-length slider.</p>
 <p>The project estimates SNR per measurement by comparing the energy in the first 50 ms (the direct sound and early reflections) with the noise in the last 20% of the response (<code>_snr_db()</code>). A module whose median SNR across microphones is under 20 dB (<code>min_snr_db</code>) is declared dead or disconnected. For real measurements, <code>fieldmeasure.py</code> records a silent take through the same chain and compares, per third octave, the measurement with that noise floor [ISO18233].</p>
 <h3>Gating</h3>
 <p>Loudspeaker engineers often <strong>gate</strong> an impulse response: keep only the first few milliseconds, before the first reflection, to get a quasi-anechoic response. The price is resolution: a window of length \(T_g\) cannot resolve details finer than about \(1/T_g\) in frequency, so a 3 ms gate is useless below a few hundred hertz. In a car the first reflection arrives within 1–2 ms, so gating is impractical; the in-car approach is the opposite: keep everything the listener hears and average over space instead.</p>
@@ -99,7 +97,7 @@
 </ul>
 
 <h2 id="space">Spatial averaging: six microphones per head</h2>
-<p>Above a few hundred hertz the response changes within centimetres (comb filters from strong reflections, Lecture 8), and a listener's two ears are 17 cm apart and their head moves. Correcting the response at one point would fix that point and make others worse. In-car practice therefore measures at several points around each head and averages [AES-TCAA]. The project uses six per seat: both ears (±8 cm), front and back (±6 cm), up and down (±5 cm): 24 microphones for four seats (<code>MIC_OFFSETS</code>).</p>
+<p>Above a few hundred hertz the response changes within centimetres (comb filters from strong reflections, Lecture 8), and a listener's two ears are 17 cm apart and their head moves. Correcting the response at one point would fix that point and make others worse. Multipoint equalization therefore measures at several points and fits one correction to all of them together [Elliott1989]; in-car practice places several microphones around each head and averages. The project uses six per seat: both ears (±8 cm), front and back (±6 cm), up and down (±5 cm): 24 microphones for four seats (<code>MIC_OFFSETS</code>).</p>
 <p>How to average matters:</p>
 <ul>
 <li><strong>Power average</strong>, \(\overline{|H|^2} = \frac1M\sum_i |H_i|^2\): what a listener moving around the area receives on average. Dips at one microphone are filled by the others. Used for level and EQ.</li>
@@ -118,7 +116,7 @@
 </div>
 
 <h2 id="smooth">Fractional-octave smoothing</h2>
-<p>Even averaged, a response has fine ripple that no EQ should chase: it changes with every head movement and is often inaudible (we hear in critical bands of roughly 1/4 to 1/3 octave, Lecture 10). <strong>Fractional-octave smoothing</strong> replaces each point by the mean power over a band of fixed width in octaves around it. The project's width grows with frequency (<code>smoothing_width_oct()</code>): 1/12 octave below 200 Hz, where modes are real, stable and worth correcting, rising to 1/3 octave above 3 kHz, where only broad trends are reliable. In between it is interpolated on a log scale. Power is smoothed, not dB, so a deep notch does not dominate.</p>
+<p>Even averaged, a response has fine ripple that no EQ should chase: it changes with every head movement and is often inaudible (we hear in critical bands roughly 1/6 to 1/3 octave wide above about 500 Hz, and wider in the bass; Lecture 10). <strong>Fractional-octave smoothing</strong> replaces each point by the mean power over a band of fixed width in octaves around it. The project's width grows with frequency (<code>smoothing_width_oct()</code>): 1/12 octave below 200 Hz, where modes are real, stable and worth correcting, rising to 1/3 octave above 3 kHz, where only broad trends are reliable. In between it is interpolated on a log scale. Power is smoothed, not dB, so a deep notch does not dominate.</p>
 
 <h2 id="timing">Timing and polarity</h2>
 <h3>The latency problem</h3>
@@ -128,7 +126,7 @@
 \[ \delta = \frac{1}{2}\,\frac{y_{-1} - y_{+1}}{y_{-1} - 2y_0 + y_{+1}} \]
 <p>One sample at 48 kHz is 21 µs, or 7 mm of travel; the interpolation reaches a few µs.</p>
 <h3>Polarity</h3>
-<p>The sign of the correlation peak is the polarity of the direct sound. A module wired backwards gives a negative peak at most microphones. The project takes the sign of the sum across the seat's microphones, which survives a few odd ones.</p>
+<p>The sign of the correlation peak is the polarity of the direct sound. A module wired backwards gives a negative peak at most microphones. The project takes the majority sign over all 24 microphones (the sign of the sum of the per-microphone signs), which survives a few odd ones.</p>
 
 <h2 id="checks">Installation checks</h2>
 <p>Before tuning, <code>check_installation()</code> compares what was measured with what the vehicle profile predicts, for every module:</p>
@@ -188,7 +186,7 @@
 <li><em>(Harder.)</em> Show that Farina's inverse filter, the time-reversed sweep, must have an amplitude proportional to the frequency it is playing at each moment (6 dB per octave) for the deconvolution to come out flat.
 <details><summary>Answer</summary>The sweep spends dτ/df = T/(R f) seconds per hertz, so its power spectrum is ∝ 1/f and |X(f)| ∝ 1/√f. Time reversal does not change the magnitude spectrum, so the plain reversed sweep also has |X_rev| ∝ 1/√f and the product falls as 1/f. Multiplying the reversed sweep's amplitude by f(t), the frequency it plays at that moment, makes |X_inv| ∝ f/√f = √f, and |X·X_inv| is constant: a flat impulse.</details></li>
 <li><em>(Harder.)</em> With 24 microphones roughly surrounding a module and timing noise σ_t = 20 µs, estimate the position accuracy.
-<details><summary>Answer</summary>σ_r = 343 × 20 × 10⁻⁶ = 6.9 mm. For well-spread directions, UᵀU ≈ (24/3)·I, so σ per axis ≈ 6.9/√8 = 2.4 mm. A module in a corner, seen from one side, can be several times worse along the poorly observed direction.</details></li>
+<details><summary>Answer</summary>σ_r = 343 × 20 × 10⁻⁶ = 6.9 mm. For well-spread directions, UᵀU ≈ (24/3)·I, so σ per axis ≈ 6.9/√8 = 2.4 mm. A module in a corner, seen from one side, can be several times worse along the poorly observed direction. In this project the 24 microphones lie almost in one horizontal plane (head height ± 5 cm), so they do not surround most modules. For a module near head height (a headrest, the rear deck, the dash) every \(\mathbf u_i\) is nearly horizontal, \(\mathbf U\) has tiny z-components, and height is the poorly observed direction: with σ_t = 20 µs, about 2–4 mm across but 15–40 mm vertically. Modules well above or below the heads (roof, lower door) are fixed in all three directions.</details></li>
 </ol>
 
 <h2 id="summary">Summary</h2>
@@ -205,6 +203,7 @@
 <li>A. Farina, "Simultaneous measurement of impulse response and distortion with a swept-sine technique," 108th AES Convention, preprint 5093, 2000 [Farina2000].</li>
 <li>S. Müller, P. Massarani, "Transfer-function measurement with sweeps," <em>J. Audio Eng. Soc.</em> 49(6):443–471, 2001 [Muller2001].</li>
 <li>O. Kirkeby, P. A. Nelson et al., "Fast deconvolution of multichannel systems using regularization," <em>IEEE Trans. Speech Audio Process.</em> 6(2):189–194, 1998 [Kirkeby1998].</li>
+<li>S. J. Elliott, P. A. Nelson, "Multiple-point equalization in a room using adaptive digital filters," <em>J. Audio Eng. Soc.</em> 37(11):899–907, 1989 [Elliott1989].</li>
 <li>S. M. Kay, <em>Fundamentals of Statistical Signal Processing, Vol. I: Estimation Theory</em>, Prentice Hall, 1993 [Kay1993].</li>
 <li>ISO 18233, <em>Acoustics: application of new measurement methods in building and room acoustics</em>, 2006 [ISO18233].</li>
 </ul>
@@ -216,28 +215,35 @@
   const ifft = (re, im) => { for (let i = 0; i < im.length; i++) im[i] = -im[i]; C.fft(re, im); const n = re.length; for (let i = 0; i < n; i++) { re[i] /= n; im[i] = -im[i] / n; } };
   C.lab("hero", () => {
     const fs = 16000, f1 = 50, f2 = 7000, T = C.val("eT"), d2 = 10 ** (C.val("e2") / 20), d3 = 10 ** (C.val("e3") / 20), nl = 10 ** (C.val("en") / 20);
-    const R = Math.log(f2 / f1), Ns = Math.round(T * fs), N = Ns + Math.round(0.15 * fs);
+    const R = Math.log(f2 / f1), Ns = Math.round(T * fs), N = Ns + Math.round(0.3 * fs);
     let n = 1; while (n < 2 * N) n <<= 1;
     const x = new Float64Array(n), nf = Math.round(0.01 * fs);
-    for (let i = 0; i < Ns; i++) { const t = i / fs; let v = Math.sin(2 * Math.PI * f1 * T / R * (Math.exp(t * R / T) - 1)); const w = i < nf ? 0.5 - 0.5 * Math.cos(Math.PI * i / nf) : i >= Ns - nf ? 0.5 - 0.5 * Math.cos(Math.PI * (Ns - 1 - i) / nf) : 1; x[i] = v * w; }
-    // speaker: memoryless distortion (Chebyshev terms give pure harmonics), then a resonance, a low-pass and a 3 ms delay
+    // speaker: 2nd and 3rd harmonics of the instantaneous frequency (kept only below Nyquist, so nothing aliases), then a resonance, a low-pass and a 3 ms delay
     let y = new Float64Array(n);
-    for (let i = 0; i < Ns; i++) { const v = x[i]; y[i] = v + d2 * (2 * v * v - 1) + d3 * (4 * v * v * v - 3 * v); }
+    for (let i = 0; i < Ns; i++) {
+      const t = i / fs, ph = 2 * Math.PI * f1 * T / R * (Math.exp(t * R / T) - 1), fi = f1 * Math.exp(t * R / T);
+      const w = i < nf ? 0.5 - 0.5 * Math.cos(Math.PI * i / nf) : i >= Ns - nf ? 0.5 - 0.5 * Math.cos(Math.PI * (Ns - 1 - i) / nf) : 1;
+      x[i] = Math.sin(ph) * w;
+      y[i] = x[i] - (2 * fi < fs / 2 ? d2 * w * w * Math.cos(2 * ph) : 0) - (3 * fi < fs / 2 ? d3 * w * w * w * Math.sin(3 * ph) : 0);
+    }
     y = C.filter(C.rbj("peaking", 800, fs, 2, 6), y); y = C.filter(C.rbj("lowpass", 4000, fs, 0.707, 0), y); y = C.filter(C.rbj("highpass", 60, fs, 0.707, 0), y);
     const D = Math.round(0.003 * fs), r = C.rng(5), yr = new Float64Array(n), yi = new Float64Array(n);
     for (let i = 0; i < N; i++) yr[i] = (i >= D ? y[i - D] : 0) + nl * C.gauss(r);
     const xr = Float64Array.from(x), xi = new Float64Array(n);
     C.fft(xr, xi); C.fft(yr, yi);
     let pmax = 0; for (let k = 0; k < n; k++) pmax = Math.max(pmax, xr[k] * xr[k] + xi[k] * xi[k]);
+    // trusted band: inside the 10 ms fades of the shortest sweep (61 Hz-5.7 kHz), with eps rising smoothly to max|X|^2 over the octave inside each edge
+    const fa = f1 * Math.exp(R * 0.01 / 0.25), fb = f2 * Math.exp(-R * 0.01 / 0.25);
     const hr = new Float64Array(n), hi = new Float64Array(n);
     for (let k = 0; k < n; k++) {
-      const f = Math.min(k, n - k) * fs / n, p = xr[k] * xr[k] + xi[k] * xi[k], eps = (f >= f1 && f <= f2 ? 1e-6 : 1) * pmax;
+      const f = Math.max(Math.min(k, n - k) * fs / n, 1e-3), p = xr[k] * xr[k] + xi[k] * xi[k];
+      const s = Math.min(1, Math.max(0, Math.min(Math.log2(f / fa), Math.log2(fb / f)))), eps = pmax * 10 ** (-6 * (0.5 - 0.5 * Math.cos(Math.PI * s)));
       const ar = yr[k] * xr[k] + yi[k] * xi[k], ai = yi[k] * xr[k] - yr[k] * xi[k];
       hr[k] = ar / (p + eps); hi[k] = ai / (p + eps);
     }
     ifft(hr, hi);
-    // time axis from -260 ms to +40 ms (negative times wrap to the end)
-    const t0 = -0.26, t1 = 0.04, bins = 700, tt = [], yy = [];
+    // time axis from just before the 3rd harmonic to +300 ms (negative times wrap to the end)
+    const t0 = -(T * Math.log(3) / R + 0.04), t1 = 0.3, bins = 700, tt = [], yy = [];
     let peak = 0; for (let i = 0; i < Math.round(0.02 * fs); i++) peak = Math.max(peak, Math.abs(hr[i]));
     for (let b = 0; b < bins; b++) {
       const a = Math.round((t0 + (t1 - t0) * b / bins) * fs), e = Math.round((t0 + (t1 - t0) * (b + 1) / bins) * fs);
@@ -247,8 +253,11 @@
     const dt2 = T * Math.log(2) / R * 1000, dt3 = T * Math.log(3) / R * 1000;
     C.plot(document.getElementById("esSvg"), [{ x: tt, y: yy, color: C.col.yellow, width: 1.4, label: "measured impulse response (dB re peak)" }],
       { xmin: t0 * 1000, xmax: t1 * 1000, ymin: -100, ymax: 5, xlabel: "time (ms)", ylabel: "dB", h: 240, marks: [{ x: 3 - dt2, label: "2nd", color: C.col.teal }, { x: 3 - dt3, label: "3rd", color: C.col.blue }, { x: 3, label: "linear", color: C.col.red }] });
-    const tail = yy.filter((_, i) => tt[i] > -60 && tt[i] < -20), floor = tail.reduce((a, b) => a + b, 0) / tail.length;
-    document.getElementById("esRead").innerHTML = `<span><b>−${C.fmt(dt2, 0)} / −${C.fmt(dt3, 0)} ms</b>harmonic advance, T ln k / R</span><span><b>${C.fmt(floor, 0)} dB</b>noise floor of the response</span>`;
+    // noise floor: RMS from +60 to +290 ms, where neither the response nor any harmonic reaches and the whole sweep overlaps recorded noise
+    let ss = 0; const w0 = Math.round(0.06 * fs), w1 = Math.round(0.29 * fs);
+    for (let i = w0; i < w1; i++) ss += hr[i] * hr[i];
+    const floor = 10 * Math.log10(ss / (w1 - w0) / (peak * peak) + 1e-30);
+    document.getElementById("esRead").innerHTML = `<span><b>−${C.fmt(dt2, 0)} / −${C.fmt(dt3, 0)} ms</b>harmonic advance, T ln k / R</span><span><b>${C.fmt(floor, 1)} dB</b>noise floor of the response (RMS, 60–290 ms)</span>`;
   });
 
   // ---------- spatial averaging lab ----------
@@ -313,7 +322,8 @@
 }
 </script>
 <footer class="band"><div class="wrap pn"><a href="08-reflections.html"><small>Previous · Lecture 8</small>The cabin at high frequencies</a><a href="10-hearing.html"><small>Next · Lecture 10</small>How we hear loudness and pitch</a></div></footer>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
 </body>
 </html>

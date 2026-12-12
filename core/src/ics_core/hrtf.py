@@ -12,8 +12,9 @@ SOFA "SimpleFreeFieldHRIR" files store, for each measured direction, a pair of i
 - maps a direction in the car to the set's frame (SOFA: x forward, y LEFT, z up; azimuth
   counter-clockwise from the front, so +90 deg is the left ear) and picks the nearest measured
   direction. With a dense set (SADIE II KEMAR: 8 802 directions, a few degrees apart) the
-  error of nearest-neighbour lookup is of the order of the localisation blur of real listeners
-  (about 1 deg ahead, several degrees to the side) [Blauert1997];
+  error of nearest-neighbour lookup, 2.4 deg on average and at most 7.5 deg between the elevation
+  rings near ear height, is of the order of the localisation blur of real listeners (about 3.6 deg
+  ahead, about 10 deg to the side, more in elevation) [Blauert1997];
 - references every response to the head centre: the common propagation delay of the measurement
   (loudspeaker distance and system latency) is removed using the frontal direction, where both
   ears are as far from the source as the head centre. Interaural differences are kept;

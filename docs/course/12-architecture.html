@@ -5,15 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>A plug-and-play sound system</title>
 <meta name="claude:search" content="Lecture on the architecture of a modular plug-and-play car audio system: requirements, separating module, topology, cabin and listener, smart modules on an A2B bus, the control plane and audio plane, module descriptors and signed or generic mode, vehicle profiles and slots, the topology solver (tiers, crossovers, bass management, allpass compensation), the virtual channel bed and fold-down rules, the DSP graph, the safe default tune, and how the hub reacts when a module is plugged in. Lab: plug modules into a car and see the topology the solver computes.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono&family=Red+Hat+Text:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="course.css">
 <script src="course.js"></script>
 </head>
 <body>
-<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 12 of 23</span></header>
+<header class="top"><a href="index.html">Car audio from first principles</a><span>Lecture 12 of 26</span></header>
 <section class="band">
   <div class="wrap hero">
     <div>
@@ -24,7 +22,7 @@
         <li>How a self-describing module tells the hub everything it needs</li>
         <li>How the solver turns a set of modules into groups, crossovers, bass routing and a DSP graph</li>
       </ul>
-      <p class="dim">Relies on: Lectures 4–6, 9, 11.</p>
+      <p class="dim">Relies on: Lecture 0 (complex numbers, logarithms), Lectures 4–6, 9, 11.</p>
     </div>
     <div class="lab" id="hero">
       <h4>Lab: build a car, watch the solver</h4>
@@ -52,7 +50,7 @@
 <li>Acceptable sound immediately after any change (a <strong>safe default tune</strong>), and better sound after a guided microphone calibration.</li>
 <li>Stereo is upmixed to whatever spatial speakers exist; presets for the driver, the front seats or all seats.</li>
 <li>Safety sounds (chimes, alerts) always have a path to the listeners.</li>
-<li>Main-path latency under 15 ms (lip sync, chimes); a change applied in under 500 ms and without clicks; the same inputs always give the bit-identical configuration; and no configuration can ever send a module energy outside its safe band.</li>
+<li>Main-path latency under 15 ms (lip sync, chimes): a 64-sample block at 48 kHz (2.7 ms), the limiter's 6 ms look-ahead and the upmixer's 5.3 ms already add up to about 14 ms, which rules out long linear-phase FIR filters; a change applied in under 500 ms and without clicks; the same inputs always give the bit-identical configuration; and no configuration can ever send a module energy outside its safe band.</li>
 </ul>
 
 <h2 id="split">The core rule: separate what is portable</h2>
@@ -69,7 +67,7 @@
 <div class="idea"><b>Key idea.</b> Each layer only knows what it can know. The module knows its driver, the hub knows which modules are where, the calibration knows the cabin, and the listener knows what they like. A change in one layer recomputes only that layer and those after it.</div>
 
 <h2 id="hw">Hardware and the two planes</h2>
-<p>The proposed hardware: one hub box (application processor plus a real-time DSP) and smart modules, each with its own amplifier and small DSP, daisy-chained on <strong>A2B</strong> buses (Automotive Audio Bus, a twisted pair carrying audio, control and discovery; up to 16 nodes per bus). Modules draw power from the car's 12 V harness, because amplifiers need more than the bus supplies. Passive speakers can still be driven by amplifiers in the hub, in a reduced mode.</p>
+<p>The proposed hardware: one hub box (application processor plus a real-time DSP) and smart modules, each with its own amplifier and small DSP, daisy-chained on <strong>A2B</strong> buses (Automotive Audio Bus, a twisted pair carrying audio, control and discovery; up to 10 subordinate nodes per bus with AD242x transceivers, more with the newer AD243x family, for which the architecture document plans 16). Modules draw power from the car's 12 V harness, because amplifiers need more than the bus supplies. Passive speakers can still be driven by amplifiers in the hub, in a reduced mode.</p>
 <p>Inside the hub, two worlds with very different rules:</p>
 <ul>
 <li>The <strong>control plane</strong> (Linux on the application processor, best effort, milliseconds to seconds): discovery, topology solving, calibration mathematics, storage, the phone app. It compiles everything into a <strong>DSP graph config</strong>.</li>
@@ -104,7 +102,7 @@
 <li><strong>Groups.</strong> Collect the placed modules of each group.</li>
 <li><strong>Tiers.</strong> Within a group, modules of one kind form a tier; tiers are sorted by the centre of their band (woofer, midrange, tweeter).</li>
 <li><strong>Crossovers</strong> between neighbouring tiers by the rule of Lecture 6 (LR4 in the window, LR8 if narrow, a warning on a gap, never below <code>hpMinHz</code>). A group whose top tier is a woofer or midrange gets an info: reduced high frequencies.</li>
-<li><strong>Bass management.</strong> Each group's lowest tier gets a high-pass at its lower edge (at least 80 Hz if there is a subwoofer). What it removes is redirected: to the subwoofer for the front mains or when the corner is at most 150 Hz; otherwise to a larger same-side front group (headrests to FL/FR); the centre's bass is split to FL and FR at −3 dB. Without a target the high-pass is purely protective.</li>
+<li><strong>Bass management.</strong> Each group gets a high-pass at its lowest tier's lower edge (at least 80 Hz if there is a subwoofer): on every tier if the bass is redirected, so the redirect acts as one more crossover below all the tiers; on the lowest tier only if it is purely protective. What it removes is redirected: to the subwoofer for the front mains or when the corner is at most 150 Hz; otherwise to a larger same-side front group (headrests to FL/FR); the centre's bass is split to FL and FR at −3 dB. Without a target the high-pass is purely protective.</li>
 <li><strong>Per-output filters.</strong> With crossovers \(x_1 < x_2 < \dots\), tier \(i\) gets a high-pass for every crossover below it, a low-pass at its own upper crossover, and an <strong>allpass</strong> for every crossover above it. Then the sum over all tiers is exactly an allpass (proved in "Going deeper"). Every path that receives redirected bass gets the allpass chain of the paths it joins (Lecture 6, "Matching phase").</li>
 <li><strong>Routing</strong> of the channel bed to the groups present (next section).</li>
 </ol>
@@ -124,7 +122,8 @@
 <tr><td>TFL / TFR</td><td>SL / SR, else BL / BR, else FL / FR, all at −3 dB</td></tr>
 <tr><td>TBL / TBR</td><td>BL / BR or SL / SR at −3 dB; else FL / FR at −6 dB</td></tr>
 </tbody></table></div>
-<p>Why −3 dB when one channel is split into two groups? The content of one channel is coherent in both, so at a point equidistant from both the pressures add (+6 dB); but averaged over the cabin, with path differences, the powers add (+3 dB). −3 dB per side keeps the total power, the usual downmix convention. A dropped FL, FR or C is an error; anything else a warning. In the lab, remove the rear speakers and watch SL, SR, BL and BR fold forward.</p>
+<p>Why −3 dB when one channel is split into two groups? The content of one channel is coherent in both, so at a point equidistant from both the pressures add (+6 dB); but averaged over the cabin at mid and high frequencies, where the path differences exceed a wavelength, the powers add (+3 dB). −3 dB per side keeps the total power, the usual downmix convention. (In the bass the two copies add in pressure everywhere, so the split then plays about 3 dB loud.) The single-target −3 dB entries follow the ITU downmix convention of mixing one channel into another at 0.707 (−3 dB). A dropped FL, FR or C is an error; anything else a warning. In the lab, remove the rear speakers and watch SL, SR, BL and BR fold forward.</p>
+<p>The LFE channel is a special case. By the usual cinema and broadcast convention it is recorded 10 dB low and reproduced with +10 dB of in-band gain relative to the main channels, so wherever LFE is played, on the subwoofer or folded into FL and FR, it needs that gain (many standard downmixes simply drop it instead; Lecture 17). The project does not yet apply it, so LFE content from 5.1 and 7.1.4 sources plays 10 dB quiet. And because the LFE band is bass, its two folded copies add in pressure throughout the cabin: −6 dB per side, not −3 dB, would keep its level.</p>
 <div class="lab" id="rt">
   <h4>Routing of the bed for the car above</h4>
   <div class="scroll"><table id="tRoute"></table></div>
@@ -147,7 +146,7 @@
 <li><strong>Delays</strong>: every output's sound should arrive at the preset's reference point at the same time. With distance \(r_k\), module latency \(L_k\) samples and acoustic offset \(o_k\), the arrival is \(t_k = (r_k + o_k)/c + L_k/f_s\); each output is delayed by \(\max_j t_j - t_k\).</li>
 <li><strong>Levels</strong>: a point-source estimate \(S_k - 20\log_{10}r_k\) (sensitivity at 1 m minus spreading) per output; the louder outputs are attenuated to match the quietest. It never boosts, so it never costs headroom.</li>
 </ul>
-<p>This is crude (it knows nothing about reflections, modes or the mounting), but it is safe, immediate and already centres the image for the preset seat as well as geometry allows. Calibration (Lectures 13–14) replaces it with measured values.</p>
+<p>This is crude (it knows nothing about reflections, modes, directivity or the mounting, and the 1/r level law is only a rough guide in a reflective cabin), but it is safe and immediate, and its delays already centre the image for the preset seat as well as geometry allows. Calibration (Lectures 13–14) replaces it with measured values.</p>
 
 <h2 id="hub">When a module is plugged in</h2>
 <p>On every bus event the hub (<code>hub.py</code>) does, in order:</p>
@@ -177,11 +176,11 @@
 <h3>Why the tier filters sum to an allpass</h3>
 <p>Write \(L_i, H_i\) for the LR low- and high-pass at crossover \(i\), and \(A_i = L_i + H_i\) for their allpass sum (Lecture 6). For three tiers with crossovers 1 and 2 the rule gives: tier 0: \(L_1A_2\); tier 1: \(H_1L_2\); tier 2: \(H_1H_2\). Summing,</p>
 \[ L_1A_2 + H_1(L_2 + H_2) = L_1A_2 + H_1A_2 = (L_1 + H_1)A_2 = A_1A_2 \]
-<p>an allpass. By induction the same holds for any number of tiers: the allpass factors on the lower tiers make every partial sum look like "one tier" to the crossovers above it. Without them (tier 0 as plain \(L_1\)), the sum would be \(L_1 + H_1A_2\), which is not allpass: the woofer and the mid/tweeter pair would be out of phase around \(x_2\).</p>
+<p>an allpass. By induction the same holds for any number of tiers: the allpass factors on the lower tiers make every partial sum look like "one tier" to the crossovers above it. Without them (tier 0 as plain \(L_1\)), the sum would be \(L_1 + H_1A_2 = A_1A_2 + L_1(1 - A_2)\), which is not allpass. The error term \(L_1(1 - A_2)\) matters around \(x_1\), where woofer and mid overlap: the mid already carries part of the phase shift of the \(x_2\) crossover and the woofer does not, so they no longer add exactly in phase there. The closer the two crossovers, the larger the error.</p>
 <h3>Determinism</h3>
-<p>The solver sorts everything it iterates over (slots, groups, tiers) and rounds frequencies to 0.1 Hz before they enter the graph. The graph is serialized as canonical JSON and hashed, so two hubs given the same car produce the same hash, and a field report can be reproduced exactly from the installation file. This is a requirement, not a nicety: without it, a bug seen in one car could not be replayed in simulation.</p>
+<p>The solver sorts everything it iterates over (slots, groups, tiers) and rounds frequencies to 0.1 Hz before they enter the graph. The graph is serialized as canonical JSON (sorted keys, rounded numbers), and the topology is identified by a hash of the vehicle and the module model in each slot, so two hubs given the same car produce the same hash and, from the same inputs, byte-identical graphs, and a field report can be reproduced exactly from the installation file. This is a requirement, not a nicety: without it, a bug seen in one car could not be replayed in simulation.</p>
 <h3>Cost of the graph</h3>
-<p>A 3-way group's tweeter output carries an LR4 high-pass at each of two crossovers (two biquads each), plus the bass allpass for the redirect (two biquads): about six biquads before EQ, plus up to eight EQ biquads. Twenty outputs at about 14 biquads each is 280 biquads; at 5 multiply-adds per biquad and 48 000 samples per second that is 67 million multiply-adds per second. Comfortable for a modern automotive DSP, and the reason the main path uses IIR filters, not long FIRs (Lecture 15).</p>
+<p>A 3-way group's tweeter output carries an LR4 high-pass at each of two crossovers (two biquads each), plus the LR4 bass-management high-pass that every tier of a redirecting group gets (two biquads): about six biquads before EQ, plus up to eight EQ biquads. Twenty outputs at about 14 biquads each is 280 biquads; at 5 multiply-adds per biquad and 48 000 samples per second that is 67 million multiply-adds per second. Comfortable for a modern automotive DSP, and the reason the main path uses IIR filters, not long FIRs (Lecture 15).</p>
 
 <h2 id="ex">Exercises</h2>
 <ol class="ex">
@@ -289,7 +288,8 @@
 }
 </script>
 <footer class="band"><div class="wrap pn"><a href="11-spatial.html"><small>Previous · Lecture 11</small>How we hear direction</a><a href="13-eq.html"><small>Next · Lecture 13</small>Calibration I: the target and the EQ</a></div></footer>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<p class="licence">Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Lab code: MIT. Found an error? <a href="https://github.com/raikar8/In-Car-Sound-System/issues">Report it</a>; corrections are listed in the <a href="errata.html">errata</a>.</p>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
 </body>
 </html>
